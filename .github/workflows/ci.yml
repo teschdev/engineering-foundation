@@ -1,3 +1,4 @@
+# Temporary positive control for required checks.
 name: Repository checks
 on:
   pull_request:
@@ -16,7 +17,7 @@ jobs:
           set -euo pipefail
           cd "$(mktemp -d)"
           git init -q
-          printf 'sample \n' > sample.txt
+          printf 'sample\n' > sample.txt
           git add sample.txt
           git diff --cached --check
           printf 'invalid \n' > sample.txt
