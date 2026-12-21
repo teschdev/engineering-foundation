@@ -1,0 +1,58 @@
+# SPDX-License-Identifier: MPL-2.0
+name: Contribution checks
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, reopened, synchronize, edited, ready_for_review]
+permissions: {}
+jobs:
+  dco:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check DCO 1.1 on every incoming commit
+        shell: bash
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          cd "$(mktemp -d)"
+          git init --bare -q
+          # Public objects only. Never check out or execute PR files.
+          git fetch --no-tags --filter=tree:0 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" "$BASE" "$HEAD_SHA"
+          python3 -I - <<'PY'
+          import os
+          import re
+          import subprocess
+
+          def git(*args, data=None):
+              return subprocess.check_output(["git", *args], input=data)
+
+          def signed(sha):
+              raw = git("show", "-s", "--format=%an <%ae>%x00%B", sha)
+              author, message = raw.split(b"\0", 1)
+              required = {author}
+              signers = set()
+              trailers = git("interpret-trailers", "--parse", "--no-divider", data=message)
+              for line in trailers.split(b"\n"):
+                  key, _, value = line.partition(b":")
+                  if key.lower() == b"co-authored-by":
+                      required.add(value.strip())
+                  if key.lower() == b"signed-off-by":
+                      signers.add(value.strip())
+              return required <= signers and all(
+                  re.fullmatch(rb"[^<>\r\n]+ <[^\s<>@]+@[^\s<>@]+>", person)
+                  for person in required
+              )
+
+          commits = git("rev-list", os.environ["BASE"] + ".." + os.environ["HEAD_SHA"]).splitlines()
+          if not commits:
+              raise SystemExit("Empty commit range")
+          failures = [sha.decode() for sha in commits if not signed(sha)]
+          for sha in failures:
+              print(f"::error::{sha} requires matching Signed-off-by trailers for author and co-authors")
+          print(f"Checked {len(commits)} commits, {len(failures)} failed")
+          if failures:
+              raise SystemExit("See https://developercertificate.org/ and git commit --signoff")
+          PY
