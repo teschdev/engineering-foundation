@@ -32,9 +32,16 @@ jobs:
           def signed(sha):
               raw = git("show", "-s", "--format=%an <%ae>%x00%B", sha)
               author, message = raw.split(b"\0", 1)
+              return signed_message(author, message)
+
+          def signed_message(author, message):
               required = {author}
               signers = set()
               trailers = git("interpret-trailers", "--parse", "--no-divider", data=message)
+              # Git parses only the final trailer paragraph. Reject detached declarations.
+              fields = rb"(?im)^(?:co-authored-by|signed-off-by)[ \t]*:"
+              if len(re.findall(fields, message)) != len(re.findall(fields, trailers)):
+                  return False
               for line in trailers.split(b"\n"):
                   key, _, value = line.partition(b":")
                   if key.lower() == b"co-authored-by":
@@ -46,6 +53,19 @@ jobs:
                   for person in required
               )
 
+          # Exercise both layouts before checking incoming commits.
+          ana = b"Ana <ana@example.org>"
+          bob = b"Bob <bob@example.org>"
+          pair = b"Update docs\n\nCo-authored-by: " + bob
+          sign = b"Signed-off-by: "
+          for gap in (b"\n", b"\n\n"):
+              message = pair + gap + sign + ana + b"\n"
+              if signed_message(ana, message):
+                  raise SystemExit("Regression: unsigned co-author accepted")
+              complete = message + sign + bob + b"\n"
+              if signed_message(ana, complete) != (gap == b"\n"):
+                  raise SystemExit("Regression: incorrect trailer block handling")
+
           commits = git("rev-list", os.environ["BASE"] + ".." + os.environ["HEAD_SHA"]).splitlines()
           if not commits:
               raise SystemExit("Empty commit range")
@@ -54,5 +74,6 @@ jobs:
               print(f"::error::{sha} requires matching Signed-off-by trailers for author and co-authors")
           print(f"Checked {len(commits)} commits, {len(failures)} failed")
           if failures:
+              print("Keep Co-authored-by and Signed-off-by together in one final block. Remove blank lines between entries.")
               raise SystemExit("See https://developercertificate.org/ and git commit --signoff")
           PY
