@@ -1,30 +1,43 @@
-name: Repository checks
+# SPDX-License-Identifier: MPL-2.0
+name: Foundation
 on:
-  pull_request:
-    branches: [main]
   push:
     branches: [main]
-permissions: {}
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
 jobs:
   verify:
     runs-on: ubuntu-latest
-    timeout-minutes: 3
+    timeout-minutes: 20
     steps:
-      - name: Exercise whitespace checks with synthetic files
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - name: Check tracked links and list changes for review
         shell: bash
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
         run: |
           set -euo pipefail
-          cd "$(mktemp -d)"
-          git init -q
-          printf 'sample\n' > sample.txt
-          git add sample.txt
-          git diff --cached --check
-          printf 'invalid \n' > sample.txt
-          git add sample.txt
-          status=0
-          git diff --cached --check > result.txt || status=$?
-          test "$status" -eq 2
-          grep -Fq 'sample.txt:1: trailing whitespace' result.txt
-      - name: Record the revision under test
-        shell: bash
-        run: printf '%s %s\n' "$GITHUB_EVENT_NAME" "$GITHUB_SHA"
+          [[ "$BASE" =~ ^[0-9a-f]{40}$ ]]
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+            test "$(git show -s --format=%P HEAD)" = "$BASE $PR_HEAD"
+          elif [[ "$BASE" == 0000000000000000000000000000000000000000 ]]; then
+            BASE=$(git mktree </dev/null)
+          fi
+          git cat-file -e "$BASE^{tree}"
+          git show -s --format='commit=%H tree=%T parents=%P' HEAD
+          git diff --check "$BASE" HEAD
+          node scripts/community-check.mts "$BASE"
+      - run: corepack pnpm install --frozen-lockfile --ignore-scripts
+      - run: corepack pnpm verify
+      - run: corepack pnpm package:check

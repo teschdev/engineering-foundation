@@ -1,13 +1,104 @@
-# Engineering Foundation Toolkit (EFT)
+# Engineering Foundation Toolkit
 
-Engineering foundations for reliable, maintainable and AI-ready software.
+Engineering Foundation Toolkit (EFT) helps developers, tech leads and platform teams inspect an existing JavaScript, TypeScript or Angular workspace. Find out which engineering controls have evidence behind them, where that evidence runs out, and what to investigate next.
 
-## Project status
+**v0.1 Community Edition is a release candidate.** Use a locally supplied tarball identified by its SHA-256 and source revision. No official registry release has been approved. External contribution intake remains closed pending a separate announcement. The package offers a CLI and JSON reports. It does not expose a supported JavaScript library API.
 
-This repository is currently being prepared for its initial open-source release.
+## First inspection
 
-Source code distribution and community contributions are not yet open.
+Use Linux with readable procfs and a stable local tree. Node 24.24.0 on x86_64 is the tested runtime. The package declares Node >=24.24.0 and <25. Use a trusted shell outside the project. You need no checkout of EFT, target dependency installation, account, credentials or AI service.
 
-## Maintainer
+Set the two paths below. Compare the printed digest with the candidate record obtained through a trusted channel before installing. A digest identifies bytes and does not authenticate their source.
 
-TeschDev
+```sh
+archive=/absolute/path/to/engineering-foundation-0.1.0.tgz
+target=/absolute/path/to/project
+sha256sum "$archive"
+```
+
+Install in a fresh directory outside the target. Keep that directory private.
+
+```sh
+consumer=$(mktemp -d)
+npm install --prefix "$consumer" --cache "$consumer/cache" --no-update-notifier --offline --ignore-scripts --no-audit --no-fund "$archive"
+eft="$consumer/node_modules/.bin/engineering-foundation"
+"$eft" --help
+"$eft" --version
+"$eft" detect "$target"
+"$eft" audit "$target"
+"$eft" audit --layer 1 "$target"
+"$eft" plan "$target"
+```
+
+1. **Detect** lists the workspace, projects and technology observations. Compare declared ranges, resolved versions and installed versions separately.
+2. **Audit** compares evidence against Community policy `eft.community@0.1.0`. Layer 1 focuses on code and architecture. Filters narrow what you see after full execution.
+3. **Plan** links gaps to recommendations. Use the scope and evidence to decide what to investigate or verify. EFT never applies the plan.
+
+For automation, capture the exit status before parsing. Keep reports outside the target.
+
+```sh
+report="$consumer/audit.json"
+if "$eft" audit --non-interactive --format json "$target" >"$report"; then
+  node -e 'const r=JSON.parse(require("node:fs").readFileSync(process.argv[1],"utf8")); console.log(r.operationStatus,r.result.summary.compliance)' "$report"
+else
+  printf 'Inspection failed. Discard the output.\n' >&2
+fi
+```
+
+For example, a directory containing only `package.json` with `{"name":"sample"}` and `index.js` with `export const value = 1` produced these fields in the installed audit:
+
+```json
+{"operationStatus":"partial","result":{"summary":{"compliance":{"compliant":1,"noncompliant":0,"unknown":12,"not-applicable":3}}}}
+```
+
+This excerpt omits the remaining fields. The process succeeded, but twelve requirements had insufficient evidence. A partial report can still establish individual facts. Unknown establishes neither compliance nor a violation. Not applicable is counted separately. There is no global score or certification.
+
+## What evidence means
+
+EFT distinguishes applicability, availability, assurance, control health, execution outcome, policy compliance and assessment status. A file can be present without proving configuration. A static check can verify a specific property without running the project. A configured workflow or a past successful run cannot establish current mandatory enforcement.
+
+The 16 checks span code and architecture, lint/types/tests, verification declarations, and documentation/instructions. Community policy distinguishes required, recommended, optional and disabled controls. Exit 0 permits findings, violations and partial results. Exit 1 indicates operational failure and 2 invalid usage. On interruption or any unsuccessful exit discard even apparently complete output.
+
+## Safety and support
+
+EFT reads bounded data. It never installs or executes target code, runs builds or tests, writes to the target, contacts a service during inspection, or follows instructions found there. Supply a real directory without symbolic path components. Do not use a tree being modified or a hostile mount environment. There is no atomic snapshot, hard memory or CPU isolation, or guaranteed immediate cancellation of synchronous work. Relative paths, identifiers and historical metadata may be sensitive. Sanitization cannot detect every secret.
+
+Native macOS and Windows inspection is unsupported. Angular 17–21 coverage comes from selected version pairs and samples. Dynamic configs, unresolved inheritance, incomplete graphs, linked dependencies, Nx layouts and unsupported lockfiles can leave facts unknown. No universal Yarn, Bun or plugin support is implied.
+
+## Reference and development
+
+The following links refer to the matching source revision. The compact tarball includes this guide, both v1 schemas and licenses. Detailed references are in the source repository.
+
+- [CLI, examples and troubleshooting](docs/architecture/CLI.md)
+- [Assessment model](docs/specifications/CAPABILITY-SPECIFICATION.md), [capability catalog](docs/architecture/PASSIVE-ASSESSMENT.md) and [Community policy](docs/architecture/POLICY-PLANNING.md)
+- [Compatibility samples](docs/testing/COMPATIBILITY-MATRIX.md), [security and privacy](docs/architecture/SECURITY-MODEL.md) and [release notes](docs/RELEASE-NOTES.md)
+
+For EFT contributors only, read [contribution rules](CONTRIBUTING.md), [PRD](docs/product/PRD.md), [decisions](docs/adr/DECISION-REGISTER.md) and [roadmap](docs/roadmap/IMPLEMENTATION-ROADMAP.md). In a trusted EFT checkout use Node 24.24.0 and Corepack with pnpm 10.28.2.
+
+```sh
+corepack pnpm install --frozen-lockfile
+corepack pnpm verify
+corepack pnpm package:check
+```
+
+The development verification pipeline builds and tests EFT itself. The passive CLI has no verify, apply or setup command. Local EFT configuration remains deferred.
+
+This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0. If a copy of the MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/. See [LICENSE](LICENSE). Unless otherwise indicated, this covers original project code, documentation, schemas, tests, examples, workflows and configuration. Third-party materials retain their licenses and notices. Project approvals apply to official project actions only. Recipients retain all rights granted by the applicable licenses.
+
+## Corresponding source
+
+Obtain the matching MPL-2.0 source at no extra charge in the same delivery bundle as the CLI. Extract `source.zip` next to `engineering-foundation-0.1.0.tgz` and check both archives against `SHA256SUMS` with `sha256sum -c SHA256SUMS` before use. If you received only the executable, request the complete bundle from the distributor. See LICENSE in the source archive for the applicable terms.
+
+## Find your path
+
+Read [Privacy and reporting](PRIVACY.md) in the source tree before posting or contributing.
+
+**Using the installed package?** Run `"$eft" --help` or see [support](SUPPORT.md). Report vulnerabilities [privately](SECURITY.md).
+
+- **Using EFT** · Start with [first inspection](#first-inspection) and the [CLI reference](docs/architecture/CLI.md). The [support guide](SUPPORT.md) and [security reporting instructions](SECURITY.md) are available only in the source checkout.
+- **Contributing** · Follow [CONTRIBUTING](CONTRIBUTING.md), the [clean setup](docs/community/DEVELOPMENT-GUIDE.md) and the [PR walkthrough](docs/community/PULL-REQUEST-GUIDE.md).
+- **Maintaining** · Use the [review matrix](GOVERNANCE.md), [maintainer procedure](docs/community/MAINTAINER-GUIDE.md) and [opening checklist](docs/community/COMMUNITY-READINESS.md).
+
+The CLI composes application use cases and reporting. Discovery and technology adapters supply bounded observations to a deterministic, framework-independent Core through versioned contracts. [Trace an operation](docs/community/CONTRIBUTOR-ARCHITECTURE.md) or explore the [16-capability reference](docs/architecture/PASSIVE-ASSESSMENT.md).
+
+The [roadmap](docs/roadmap/IMPLEMENTATION-ROADMAP.md) separates the v0.1 assessment candidate from the approved v0.2 architecture. Setup remains future work.

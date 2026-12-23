@@ -1,0 +1,51 @@
+# Decision register
+
+Accepted conceptual decisions; implementation details remain subject to evidence.
+
+- ADR-001: Deterministic core, optional advisory AI — Accepted.
+- ADR-002: Hybrid architecture discovery/reference — Accepted.
+- ADR-003: Capability/implementation/policy separation — Accepted.
+- ADR-004: Multidimensional assessment — Accepted.
+- ADR-005: Plugin-ready, not plugin-first — Accepted.
+- ADR-006: Freemium — Accepted.
+- ADR-007: Advanced official customization commercial — Accepted.
+- ADR-008: Core independent of entitlements — Accepted.
+- ADR-009: Commercial-ready, not commercial-first — Accepted.
+- ADR-010: BYOK optional AI — Accepted.
+- ADR-011: Open Core — Accepted.
+- ADR-012: Separate public/private repositories — Accepted.
+- ADR-013: MPL-2.0 public core — Accepted.
+- ADR-014: TypeScript and Node.js — Accepted.
+- ADR-015: pnpm workspaces — Accepted.
+- ADR-016: JSON Schema and AJV — Accepted.
+- ADR-017: Passive default — Accepted.
+- ADR-018: Local persistence — Accepted.
+- ADR-019: Angular first — Accepted.
+- ADR-020: Initially private repository — Accepted.
+- ADR-021: Dogfooding and enforcement tests — Accepted.
+- ADR-022: Multi-project and multi-technology model — Accepted.
+
+Pending: exact dependency versions, Angular proven matrix, npm name availability, legal publication review, commercial prices. Refinements proposed in capability spec (health vs compliance) and CLI exit semantics must be reviewed before M1/M6 respectively.
+
+## J · Foundation Setup decisions
+
+The Product Owner approved the M9 design on 2026-12-15. The decisions below
+govern the [roadmap](../roadmap/IMPLEMENTATION-ROADMAP.md). Implementation and
+platform qualification remain separate gates. Earlier version and CLI questions
+have partial answers in [development prerequisites](../community/DEVELOPMENT-GUIDE.md), [v1 contracts](../specifications/DOMAIN-CONTRACTS.md)
+and [CLI behavior](../architecture/CLI.md). Keep historical records intact.
+
+| Decision and context | Alternatives and accepted direction | Consequence and residual risk | Related decisions |
+|---|---|---|---|
+| ADR-023 (J1) Passive and active paths | Keep descriptive plan. Prefer a separate setup namespace and internal consent over extending plan or a global apply | Preserves compatibility at the cost of another explicit journey | ADR-001, 003, 017 |
+| ADR-024 (J2) Local observation and D5 | Capture a v0.2 snapshot with explicit external export instead of deferring all baseline work or versioning .eft | Supports comparisons. Operator owns retention and sensitive data. Local configuration remains deferred | ADR-004, 018, 022 |
+| ADR-025 (J3) Closed contracts | Choose independent versioned envelopes over extending or replacing v1 unions | Protects old readers. Requires semantic reference validation and explicit migration | ADR-003, 016 |
+| ADR-026 (J4) Official preparation | Resolve providers per phase and qualify restricted insertion and creation instead of whole templates or arbitrary callbacks | Preserves existing projects. Automation depends on version and format evidence | ADR-002, 003, 005, 019, 022 |
+| ADR-027 (J5) Scope of consent | Prefer an exact single-session plan or rederived subset over reusable approvals | Prevents implicit expansion and replay. No unattended CI apply | ADR-017, 018 |
+| ADR-028 (J6) Publication and recovery | Require qualified per-file publication, durable journal and conditional manual recovery over direct writes or assumed transactions | Limits damage but requires private storage. Some changes may be infeasible in the current runtime | ADR-014, 017, 018, 021 |
+| ADR-029 (J7) Installation and active verification | Choose configuration guidance and manual installation (A) with automation deferred (D). Reject manifest-only editing (B) and isolated installation (C) for v0.2 | Avoids stale lockfiles, network, lifecycle scripts and transitive execution. Setup may need human work and tool results stay unknown | ADR-014, 015, 017 |
+
+J8 confirms the existing Open Core direction in the Community safety commitments below.
+Edition-dependent safety would weaken Community guarantees. Retain all
+controls in Community and budget their maintenance there. ADR-006 through
+ADR-013 and ADR-020 remain unchanged.

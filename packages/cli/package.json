@@ -1,0 +1,12 @@
+{
+  "name": "@eft/cli",
+  "private": true,
+  "type": "module",
+  "license": "MPL-2.0",
+  "exports": "./src/index.ts",
+  "dependencies": {
+    "@eft/reporting": "workspace:*",
+    "@eft/application": "workspace:*"
+  },
+  "version": "0.1.0"
+}

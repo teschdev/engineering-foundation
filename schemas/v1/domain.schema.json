@@ -1,0 +1,1419 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:eft:domain:v1",
+  "$comment": "SPDX-License-Identifier: MPL-2.0",
+  "title": "DomainDocument",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "schemaVersion": {
+      "type": "string",
+      "enum": [
+        "1"
+      ]
+    },
+    "data": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Workspace"
+        },
+        {
+          "$ref": "#/$defs/Project"
+        },
+        {
+          "$ref": "#/$defs/Technology"
+        },
+        {
+          "$ref": "#/$defs/AssessmentScope"
+        },
+        {
+          "$ref": "#/$defs/CapabilityDefinition"
+        },
+        {
+          "$ref": "#/$defs/Policy"
+        },
+        {
+          "$ref": "#/$defs/Assessment"
+        },
+        {
+          "$ref": "#/$defs/Evidence"
+        },
+        {
+          "$ref": "#/$defs/Finding"
+        },
+        {
+          "$ref": "#/$defs/AssessmentContext"
+        },
+        {
+          "$ref": "#/$defs/AssessmentResult"
+        },
+        {
+          "$ref": "#/$defs/ApplicabilityResult"
+        }
+      ]
+    }
+  },
+  "required": [
+    "schemaVersion",
+    "data"
+  ],
+  "$defs": {
+    "WorkspaceId": {
+      "title": "WorkspaceId",
+      "type": "string",
+      "pattern": "\\S"
+    },
+    "ProjectId": {
+      "title": "ProjectId",
+      "type": "string",
+      "pattern": "\\S"
+    },
+    "CapabilityId": {
+      "title": "CapabilityId",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]*(\\.[a-z][a-z0-9-]*)+$"
+    },
+    "ImplementationId": {
+      "title": "ImplementationId",
+      "type": "string",
+      "pattern": "\\S"
+    },
+    "EvidenceId": {
+      "title": "EvidenceId",
+      "type": "string",
+      "pattern": "\\S"
+    },
+    "PolicyId": {
+      "title": "PolicyId",
+      "type": "string",
+      "pattern": "\\S"
+    },
+    "FindingId": {
+      "title": "FindingId",
+      "type": "string",
+      "pattern": "\\S"
+    },
+    "ModuleId": {
+      "title": "ModuleId",
+      "type": "string",
+      "pattern": "\\S"
+    },
+    "JsonObject": {
+      "title": "JsonObject",
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/$defs/JsonValue"
+      }
+    },
+    "JsonValue": {
+      "title": "JsonValue",
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "number"
+        },
+        {
+          "type": "null"
+        },
+        {
+          "$ref": "#/$defs/JsonObject"
+        },
+        {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/JsonValue"
+          }
+        }
+      ]
+    },
+    "TechnologyVersion": {
+      "title": "TechnologyVersion",
+      "anyOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "state": {
+              "type": "string",
+              "enum": [
+                "known"
+              ]
+            },
+            "value": {
+              "type": "string",
+              "pattern": "\\S"
+            },
+            "source": {
+              "type": "string",
+              "pattern": "\\S"
+            }
+          },
+          "required": [
+            "state",
+            "value",
+            "source"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "state": {
+              "type": "string",
+              "enum": [
+                "unknown"
+              ]
+            },
+            "source": {
+              "type": "string",
+              "pattern": "\\S"
+            }
+          },
+          "required": [
+            "state"
+          ]
+        }
+      ]
+    },
+    "Technology": {
+      "title": "Technology",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "name": {
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "category": {
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "source": {
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "declaredVersion": {
+          "$ref": "#/$defs/TechnologyVersion"
+        },
+        "resolvedVersion": {
+          "$ref": "#/$defs/TechnologyVersion"
+        },
+        "installedVersion": {
+          "$ref": "#/$defs/TechnologyVersion"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "category",
+        "source",
+        "declaredVersion",
+        "resolvedVersion",
+        "installedVersion"
+      ]
+    },
+    "ProjectRelationship": {
+      "title": "ProjectRelationship",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "targetProjectId": {
+          "$ref": "#/$defs/ProjectId"
+        },
+        "kind": {
+          "type": "string",
+          "pattern": "\\S"
+        }
+      },
+      "required": [
+        "targetProjectId",
+        "kind"
+      ]
+    },
+    "Project": {
+      "title": "Project",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/ProjectId"
+        },
+        "name": {
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "relativePath": {
+          "type": "string",
+          "pattern": "^(?!/|[A-Za-z]:)(?!.*(?:^|/)\\.\\.(?:/|$))(?=.*\\S)[^\\\\\\r\\n]+$"
+        },
+        "technologies": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Technology"
+          }
+        },
+        "relationships": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ProjectRelationship"
+          }
+        },
+        "kind": {
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "metadata": {
+          "$ref": "#/$defs/JsonObject"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "relativePath",
+        "technologies",
+        "relationships"
+      ]
+    },
+    "Workspace": {
+      "title": "Workspace",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/WorkspaceId"
+        },
+        "name": {
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "location": {
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "projects": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Project"
+          }
+        },
+        "technologies": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Technology"
+          }
+        },
+        "metadata": {
+          "$ref": "#/$defs/JsonObject"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "location",
+        "projects",
+        "technologies"
+      ]
+    },
+    "AssessmentScope": {
+      "title": "AssessmentScope",
+      "anyOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "type": "string",
+              "enum": [
+                "workspace"
+              ]
+            },
+            "workspaceId": {
+              "$ref": "#/$defs/WorkspaceId"
+            }
+          },
+          "required": [
+            "kind",
+            "workspaceId"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "type": "string",
+              "enum": [
+                "project"
+              ]
+            },
+            "workspaceId": {
+              "$ref": "#/$defs/WorkspaceId"
+            },
+            "projectId": {
+              "$ref": "#/$defs/ProjectId"
+            }
+          },
+          "required": [
+            "kind",
+            "workspaceId",
+            "projectId"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "type": "string",
+              "enum": [
+                "module"
+              ]
+            },
+            "workspaceId": {
+              "$ref": "#/$defs/WorkspaceId"
+            },
+            "projectId": {
+              "$ref": "#/$defs/ProjectId"
+            },
+            "moduleId": {
+              "$ref": "#/$defs/ModuleId"
+            }
+          },
+          "required": [
+            "kind",
+            "workspaceId",
+            "projectId",
+            "moduleId"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "type": "string",
+              "enum": [
+                "file"
+              ]
+            },
+            "workspaceId": {
+              "$ref": "#/$defs/WorkspaceId"
+            },
+            "relativePath": {
+              "type": "string",
+              "pattern": "^(?!/|[A-Za-z]:)(?!.*(?:^|/)\\.\\.(?:/|$))(?=.*\\S)[^\\\\\\r\\n]+$"
+            },
+            "projectId": {
+              "$ref": "#/$defs/ProjectId"
+            }
+          },
+          "required": [
+            "kind",
+            "workspaceId",
+            "relativePath"
+          ]
+        }
+      ]
+    },
+    "EngineeringLayer": {
+      "title": "EngineeringLayer",
+      "type": "string",
+      "enum": [
+        "code-architecture",
+        "lint-types-tests",
+        "verification",
+        "text-instructions"
+      ]
+    },
+    "CapabilityDefinition": {
+      "title": "CapabilityDefinition",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/CapabilityId"
+        },
+        "name": {
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "description": {
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "layer": {
+          "$ref": "#/$defs/EngineeringLayer"
+        },
+        "category": {
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "version": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "description",
+        "layer",
+        "category",
+        "version"
+      ]
+    },
+    "Applicability": {
+      "title": "Applicability",
+      "type": "string",
+      "enum": [
+        "applicable",
+        "not-applicable",
+        "unknown"
+      ]
+    },
+    "Availability": {
+      "title": "Availability",
+      "type": "string",
+      "enum": [
+        "present",
+        "missing",
+        "unknown"
+      ]
+    },
+    "Assurance": {
+      "title": "Assurance",
+      "type": "string",
+      "enum": [
+        "none",
+        "configured",
+        "verified",
+        "enforced",
+        "unknown"
+      ]
+    },
+    "ControlHealth": {
+      "title": "ControlHealth",
+      "type": "string",
+      "enum": [
+        "healthy",
+        "degraded",
+        "failed",
+        "unknown"
+      ]
+    },
+    "ExecutionOutcome": {
+      "title": "ExecutionOutcome",
+      "type": "string",
+      "enum": [
+        "pass",
+        "fail",
+        "skipped",
+        "error",
+        "not-run"
+      ]
+    },
+    "PolicyCompliance": {
+      "title": "PolicyCompliance",
+      "type": "string",
+      "enum": [
+        "compliant",
+        "noncompliant",
+        "unknown",
+        "not-applicable"
+      ]
+    },
+    "AssessmentStatus": {
+      "title": "AssessmentStatus",
+      "type": "string",
+      "enum": [
+        "completed",
+        "partial",
+        "not-assessed",
+        "error"
+      ]
+    },
+    "PolicyRequirement": {
+      "title": "PolicyRequirement",
+      "type": "string",
+      "enum": [
+        "required",
+        "recommended",
+        "optional",
+        "disabled"
+      ]
+    },
+    "FindingSeverity": {
+      "title": "FindingSeverity",
+      "type": "string",
+      "enum": [
+        "info",
+        "low",
+        "medium",
+        "high",
+        "critical"
+      ]
+    },
+    "FindingCategory": {
+      "title": "FindingCategory",
+      "type": "string",
+      "enum": [
+        "violation",
+        "missing-control",
+        "control-failure",
+        "insufficient-evidence",
+        "risk",
+        "improvement",
+        "assessment-error"
+      ]
+    },
+    "Policy": {
+      "title": "Policy",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "capabilityId": {
+          "$ref": "#/$defs/CapabilityId"
+        },
+        "scope": {
+          "$ref": "#/$defs/AssessmentScope"
+        },
+        "id": {
+          "$ref": "#/$defs/PolicyId"
+        },
+        "version": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$"
+        },
+        "requirement": {
+          "$ref": "#/$defs/PolicyRequirement"
+        },
+        "expectedAssurance": {
+          "type": "string",
+          "enum": [
+            "none",
+            "configured",
+            "verified",
+            "enforced"
+          ]
+        },
+        "parameters": {
+          "$ref": "#/$defs/JsonObject"
+        }
+      },
+      "required": [
+        "capabilityId",
+        "scope",
+        "id",
+        "version",
+        "requirement",
+        "expectedAssurance",
+        "parameters"
+      ]
+    },
+    "PolicyReference": {
+      "title": "PolicyReference",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "policyId": {
+          "$ref": "#/$defs/PolicyId"
+        },
+        "policyVersion": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$"
+        }
+      },
+      "required": [
+        "policyId",
+        "policyVersion"
+      ]
+    },
+    "AssessmentError": {
+      "title": "AssessmentError",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "message": {
+          "type": "string",
+          "pattern": "\\S"
+        }
+      },
+      "required": [
+        "code",
+        "message"
+      ]
+    },
+    "ApplicabilityResult": {
+      "title": "ApplicabilityResult",
+      "anyOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "limitations": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "\\S"
+              }
+            },
+            "applicability": {
+              "type": "string",
+              "enum": [
+                "applicable",
+                "unknown"
+              ]
+            },
+            "applicabilityReason": {
+              "type": "string",
+              "pattern": "\\S"
+            }
+          },
+          "required": [
+            "limitations",
+            "applicability"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "limitations": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "\\S"
+              }
+            },
+            "applicability": {
+              "type": "string",
+              "enum": [
+                "not-applicable"
+              ]
+            },
+            "applicabilityReason": {
+              "type": "string",
+              "pattern": "\\S"
+            }
+          },
+          "required": [
+            "limitations",
+            "applicability",
+            "applicabilityReason"
+          ]
+        }
+      ]
+    },
+    "Assessment": {
+      "title": "Assessment",
+      "anyOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "capabilityId": {
+              "$ref": "#/$defs/CapabilityId"
+            },
+            "scope": {
+              "$ref": "#/$defs/AssessmentScope"
+            },
+            "evidenceIds": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/EvidenceId"
+              }
+            },
+            "policy": {
+              "$ref": "#/$defs/PolicyReference"
+            },
+            "limitations": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "\\S"
+              }
+            },
+            "implementationId": {
+              "$ref": "#/$defs/ImplementationId"
+            },
+            "availability": {
+              "$ref": "#/$defs/Availability"
+            },
+            "assurance": {
+              "$ref": "#/$defs/Assurance"
+            },
+            "controlHealth": {
+              "$ref": "#/$defs/ControlHealth"
+            },
+            "executionOutcome": {
+              "$ref": "#/$defs/ExecutionOutcome"
+            },
+            "policyCompliance": {
+              "$ref": "#/$defs/PolicyCompliance"
+            },
+            "status": {
+              "$ref": "#/$defs/AssessmentStatus"
+            },
+            "errors": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/AssessmentError"
+              }
+            },
+            "applicability": {
+              "type": "string",
+              "enum": [
+                "applicable",
+                "unknown"
+              ]
+            },
+            "applicabilityReason": {
+              "type": "string",
+              "pattern": "\\S"
+            }
+          },
+          "required": [
+            "capabilityId",
+            "scope",
+            "evidenceIds",
+            "limitations",
+            "availability",
+            "assurance",
+            "controlHealth",
+            "executionOutcome",
+            "policyCompliance",
+            "status",
+            "applicability"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "capabilityId": {
+              "$ref": "#/$defs/CapabilityId"
+            },
+            "scope": {
+              "$ref": "#/$defs/AssessmentScope"
+            },
+            "evidenceIds": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/EvidenceId"
+              }
+            },
+            "policy": {
+              "$ref": "#/$defs/PolicyReference"
+            },
+            "limitations": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "\\S"
+              }
+            },
+            "implementationId": {
+              "$ref": "#/$defs/ImplementationId"
+            },
+            "availability": {
+              "$ref": "#/$defs/Availability"
+            },
+            "assurance": {
+              "$ref": "#/$defs/Assurance"
+            },
+            "controlHealth": {
+              "$ref": "#/$defs/ControlHealth"
+            },
+            "executionOutcome": {
+              "$ref": "#/$defs/ExecutionOutcome"
+            },
+            "policyCompliance": {
+              "$ref": "#/$defs/PolicyCompliance"
+            },
+            "status": {
+              "$ref": "#/$defs/AssessmentStatus"
+            },
+            "errors": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/AssessmentError"
+              }
+            },
+            "applicability": {
+              "type": "string",
+              "enum": [
+                "not-applicable"
+              ]
+            },
+            "applicabilityReason": {
+              "type": "string",
+              "pattern": "\\S"
+            }
+          },
+          "required": [
+            "capabilityId",
+            "scope",
+            "evidenceIds",
+            "limitations",
+            "availability",
+            "assurance",
+            "controlHealth",
+            "executionOutcome",
+            "policyCompliance",
+            "status",
+            "applicability",
+            "applicabilityReason"
+          ]
+        }
+      ]
+    },
+    "EvidenceType": {
+      "title": "EvidenceType",
+      "type": "string",
+      "enum": [
+        "file",
+        "configuration",
+        "static-analysis",
+        "command-execution",
+        "test-result",
+        "ci-configuration",
+        "external-state",
+        "human-confirmation",
+        "ai-analysis"
+      ]
+    },
+    "Evidence": {
+      "title": "Evidence",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "capabilityId": {
+          "$ref": "#/$defs/CapabilityId"
+        },
+        "scope": {
+          "$ref": "#/$defs/AssessmentScope"
+        },
+        "id": {
+          "$ref": "#/$defs/EvidenceId"
+        },
+        "type": {
+          "$ref": "#/$defs/EvidenceType"
+        },
+        "source": {
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "description": {
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "collectedAt": {
+          "type": "string",
+          "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](\\.[0-9]+)?Z$"
+        },
+        "limitations": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "\\S"
+          }
+        },
+        "observedAt": {
+          "type": "string",
+          "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](\\.[0-9]+)?Z$"
+        },
+        "location": {
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "payload": {
+          "$ref": "#/$defs/JsonObject"
+        }
+      },
+      "required": [
+        "capabilityId",
+        "scope",
+        "id",
+        "type",
+        "source",
+        "description",
+        "collectedAt",
+        "limitations"
+      ]
+    },
+    "Finding": {
+      "title": "Finding",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "capabilityId": {
+          "$ref": "#/$defs/CapabilityId"
+        },
+        "scope": {
+          "$ref": "#/$defs/AssessmentScope"
+        },
+        "evidenceIds": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/EvidenceId"
+          }
+        },
+        "policy": {
+          "$ref": "#/$defs/PolicyReference"
+        },
+        "limitations": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "\\S"
+          }
+        },
+        "id": {
+          "$ref": "#/$defs/FindingId"
+        },
+        "code": {
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "severity": {
+          "$ref": "#/$defs/FindingSeverity"
+        },
+        "category": {
+          "$ref": "#/$defs/FindingCategory"
+        },
+        "description": {
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "recommendation": {
+          "type": "string",
+          "pattern": "\\S"
+        }
+      },
+      "required": [
+        "capabilityId",
+        "scope",
+        "evidenceIds",
+        "limitations",
+        "id",
+        "code",
+        "severity",
+        "category",
+        "description"
+      ]
+    },
+    "AssessmentContext": {
+      "title": "AssessmentContext",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "workspace": {
+          "$ref": "#/$defs/Workspace"
+        },
+        "scope": {
+          "$ref": "#/$defs/AssessmentScope"
+        }
+      },
+      "required": [
+        "workspace",
+        "scope"
+      ]
+    },
+    "AssessmentResult": {
+      "title": "AssessmentResult",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "assessment": {
+          "$ref": "#/$defs/Assessment"
+        },
+        "evidence": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Evidence"
+          }
+        }
+      },
+      "required": [
+        "assessment",
+        "evidence"
+      ]
+    },
+    "EvaluationId": {
+      "title": "EvaluationId",
+      "type": "string",
+      "pattern": "\\S"
+    },
+    "GapId": {
+      "title": "GapId",
+      "type": "string",
+      "pattern": "\\S"
+    },
+    "RecommendationId": {
+      "title": "RecommendationId",
+      "type": "string",
+      "pattern": "\\S"
+    },
+    "PlanId": {
+      "title": "PlanId",
+      "type": "string",
+      "pattern": "\\S"
+    },
+    "PolicyDefinition": {
+      "title": "PolicyDefinition",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "reference": {
+          "$ref": "#/$defs/PolicyReference"
+        },
+        "name": {
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "description": {
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "origin": {
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "requirements": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Policy"
+          },
+          "minItems": 1
+        }
+      },
+      "required": [
+        "reference",
+        "name",
+        "description",
+        "origin",
+        "requirements"
+      ]
+    },
+    "PolicyEvaluation": {
+      "title": "PolicyEvaluation",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/EvaluationId"
+        },
+        "policy": {
+          "$ref": "#/$defs/PolicyReference"
+        },
+        "requirement": {
+          "$ref": "#/$defs/Policy"
+        },
+        "implementationIds": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ImplementationId"
+          },
+          "minItems": 0
+        },
+        "compliance": {
+          "$ref": "#/$defs/PolicyCompliance"
+        },
+        "reasons": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "disabled",
+              "optional-absent",
+              "outside-scope",
+              "satisfied",
+              "missing",
+              "configuration",
+              "enforcement",
+              "verification",
+              "evidence",
+              "assessment",
+              "conflict",
+              "execution",
+              "health"
+            ]
+          },
+          "minItems": 1
+        },
+        "evidenceIds": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/EvidenceId"
+          },
+          "minItems": 0
+        },
+        "findingIds": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/FindingId"
+          },
+          "minItems": 0
+        },
+        "limitations": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "\\S"
+          },
+          "minItems": 0
+        }
+      },
+      "required": [
+        "id",
+        "policy",
+        "requirement",
+        "implementationIds",
+        "compliance",
+        "reasons",
+        "evidenceIds",
+        "findingIds",
+        "limitations"
+      ]
+    },
+    "Gap": {
+      "title": "Gap",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/GapId"
+        },
+        "evaluationId": {
+          "$ref": "#/$defs/EvaluationId"
+        },
+        "category": {
+          "type": "string",
+          "enum": [
+            "control",
+            "configuration",
+            "verification",
+            "enforcement",
+            "evidence",
+            "assessment"
+          ]
+        },
+        "reason": {
+          "type": "string",
+          "pattern": "\\S"
+        }
+      },
+      "required": [
+        "id",
+        "evaluationId",
+        "category",
+        "reason"
+      ]
+    },
+    "ChangeRecommendation": {
+      "title": "ChangeRecommendation",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/RecommendationId"
+        },
+        "scope": {
+          "$ref": "#/$defs/AssessmentScope"
+        },
+        "capabilityIds": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/CapabilityId"
+          },
+          "minItems": 1
+        },
+        "gapIds": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/GapId"
+          },
+          "minItems": 1
+        },
+        "action": {
+          "type": "string",
+          "enum": [
+            "investigate",
+            "configure",
+            "correct",
+            "verify",
+            "strengthen",
+            "document"
+          ]
+        },
+        "property": {
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "guidance": {
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "justification": {
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "validation": {
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "priority": {
+          "type": "string",
+          "enum": [
+            "high",
+            "medium",
+            "low",
+            "informational"
+          ]
+        },
+        "priorityReason": {
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "dependencies": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RecommendationId"
+          },
+          "minItems": 0
+        },
+        "limitations": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "\\S"
+          },
+          "minItems": 0
+        }
+      },
+      "required": [
+        "id",
+        "scope",
+        "capabilityIds",
+        "gapIds",
+        "action",
+        "property",
+        "guidance",
+        "justification",
+        "validation",
+        "priority",
+        "priorityReason",
+        "dependencies",
+        "limitations"
+      ]
+    },
+    "ChangePlan": {
+      "title": "ChangePlan",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/PlanId"
+        },
+        "policy": {
+          "$ref": "#/$defs/PolicyReference"
+        },
+        "workspaceId": {
+          "$ref": "#/$defs/WorkspaceId"
+        },
+        "scopes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/AssessmentScope"
+          },
+          "minItems": 1
+        },
+        "recommendations": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ChangeRecommendation"
+          },
+          "minItems": 0
+        },
+        "limitations": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "\\S"
+          },
+          "minItems": 0
+        }
+      },
+      "required": [
+        "id",
+        "policy",
+        "workspaceId",
+        "scopes",
+        "recommendations",
+        "limitations"
+      ]
+    },
+    "PlanningResult": {
+      "title": "PlanningResult",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "evaluations": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PolicyEvaluation"
+          },
+          "minItems": 1
+        },
+        "gaps": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Gap"
+          },
+          "minItems": 0
+        },
+        "plan": {
+          "$ref": "#/$defs/ChangePlan"
+        }
+      },
+      "required": [
+        "evaluations",
+        "gaps",
+        "plan"
+      ]
+    },
+    "PlanningDocument": {
+      "title": "PlanningDocument",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "schemaVersion": {
+          "type": "string",
+          "enum": [
+            "1"
+          ]
+        },
+        "data": {
+          "$ref": "#/$defs/PlanningResult"
+        }
+      },
+      "required": [
+        "schemaVersion",
+        "data"
+      ]
+    }
+  }
+}

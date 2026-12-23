@@ -1,0 +1,32 @@
+{
+  "name": "engineering-foundation",
+  "private": true,
+  "license": "MPL-2.0",
+  "type": "module",
+  "packageManager": "pnpm@10.28.2",
+  "scripts": {
+    "lint": "eslint . --max-warnings 0",
+    "typecheck": "tsc --noEmit",
+    "boundaries": "node scripts/boundaries.mts",
+    "test": "vitest run",
+    "build": "tsc -p tsconfig.build.json",
+    "contracts:generate": "node scripts/contracts.mts --write",
+    "contracts:check": "node scripts/contracts.mts",
+    "verify": "corepack pnpm lint && corepack pnpm typecheck && corepack pnpm boundaries && corepack pnpm contracts:check && corepack pnpm test && corepack pnpm build && node scripts/package.mts build && corepack pnpm test:package",
+    "cli": "node scripts/package.mts cli",
+    "package:build": "corepack pnpm build && node scripts/package.mts build",
+    "package:check": "node scripts/package.mts check",
+    "test:cli": "vitest run tests/m6",
+    "test:package": "node scripts/package.mts test"
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "@types/node": "24.10.1",
+    "ajv": "8.20.0",
+    "eslint": "10.15.0",
+    "json-schema-to-typescript": "15.0.4",
+    "typescript": "5.9.3",
+    "typescript-eslint": "8.73.0",
+    "vitest": "4.1.12"
+  }
+}

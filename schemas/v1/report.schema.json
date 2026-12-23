@@ -1,0 +1,639 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:eft:report:v1",
+  "$comment": "SPDX-License-Identifier: MPL-2.0",
+  "title": "ReportDocument",
+  "oneOf": [
+    {
+      "$ref": "#/$defs/Detect"
+    },
+    {
+      "$ref": "#/$defs/Audit"
+    },
+    {
+      "$ref": "#/$defs/Plan"
+    }
+  ],
+  "$defs": {
+    "Count": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "available": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "presented": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "omitted": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "available",
+        "presented",
+        "omitted"
+      ]
+    },
+    "Summary": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "assessments": {
+          "$ref": "#/$defs/Count"
+        },
+        "decisions": {
+          "$ref": "#/$defs/Count"
+        },
+        "targets": {
+          "$ref": "#/$defs/Count"
+        },
+        "diagnostics": {
+          "$ref": "#/$defs/Count"
+        },
+        "findings": {
+          "$ref": "#/$defs/Count"
+        },
+        "partialAssessments": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "withoutAssessment": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "compliance": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "compliant": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "noncompliant": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "unknown": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "not-applicable": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "compliant",
+            "noncompliant",
+            "unknown",
+            "not-applicable"
+          ]
+        }
+      },
+      "required": [
+        "assessments",
+        "decisions",
+        "targets",
+        "diagnostics",
+        "findings",
+        "partialAssessments",
+        "withoutAssessment",
+        "compliance"
+      ]
+    },
+    "Capability": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "urn:eft:domain:v1#/$defs/CapabilityId"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "layer": {
+          "$ref": "urn:eft:domain:v1#/$defs/EngineeringLayer"
+        },
+        "number": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "layer",
+        "number"
+      ]
+    },
+    "Diagnostic": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "scope": {
+          "$ref": "urn:eft:domain:v1#/$defs/AssessmentScope"
+        },
+        "capabilityId": {
+          "$ref": "urn:eft:domain:v1#/$defs/CapabilityId"
+        },
+        "code": {
+          "type": "string",
+          "minLength": 1
+        },
+        "phase": {
+          "type": "string",
+          "enum": [
+            "resolution",
+            "execution",
+            "validation",
+            "consolidation"
+          ]
+        },
+        "implementationId": {
+          "$ref": "urn:eft:domain:v1#/$defs/ImplementationId"
+        }
+      },
+      "required": [
+        "scope",
+        "capabilityId",
+        "code",
+        "phase"
+      ]
+    },
+    "Resolution": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "scope": {
+          "$ref": "urn:eft:domain:v1#/$defs/AssessmentScope"
+        },
+        "capabilityId": {
+          "$ref": "urn:eft:domain:v1#/$defs/CapabilityId"
+        },
+        "selected": {
+          "type": "array",
+          "items": {
+            "$ref": "urn:eft:domain:v1#/$defs/ImplementationId"
+          }
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1
+        },
+        "candidates": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "implementationId": {
+                "$ref": "urn:eft:domain:v1#/$defs/ImplementationId"
+              },
+              "compatibility": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
+                      "unknown",
+                      "error"
+                    ]
+                  }
+                ]
+              },
+              "applicability": {
+                "$ref": "urn:eft:domain:v1#/$defs/ApplicabilityResult"
+              }
+            },
+            "required": [
+              "implementationId",
+              "compatibility"
+            ]
+          }
+        }
+      },
+      "required": [
+        "scope",
+        "capabilityId",
+        "selected",
+        "candidates"
+      ]
+    },
+    "Execution": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "scope": {
+          "$ref": "urn:eft:domain:v1#/$defs/AssessmentScope"
+        },
+        "capabilityId": {
+          "$ref": "urn:eft:domain:v1#/$defs/CapabilityId"
+        },
+        "implementationId": {
+          "$ref": "urn:eft:domain:v1#/$defs/ImplementationId"
+        },
+        "assessment": {
+          "$ref": "urn:eft:domain:v1#/$defs/Assessment"
+        },
+        "evidence": {
+          "type": "array",
+          "items": {
+            "$ref": "urn:eft:domain:v1#/$defs/Evidence"
+          }
+        },
+        "findings": {
+          "type": "array",
+          "items": {
+            "$ref": "urn:eft:domain:v1#/$defs/Finding"
+          }
+        }
+      },
+      "required": [
+        "scope",
+        "capabilityId",
+        "implementationId",
+        "assessment",
+        "evidence",
+        "findings"
+      ]
+    },
+    "Detect": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "schemaVersion": {
+          "const": "1.0.0"
+        },
+        "toolVersion": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$"
+        },
+        "operationStatus": {
+          "type": "string",
+          "enum": [
+            "completed",
+            "partial"
+          ]
+        },
+        "target": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "root": {
+              "const": "."
+            }
+          },
+          "required": [
+            "root"
+          ]
+        },
+        "limitations": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "selection": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "execution": {
+              "const": "full"
+            },
+            "presentation": {
+              "const": "full"
+            }
+          },
+          "required": [
+            "execution",
+            "presentation"
+          ]
+        },
+        "command": {
+          "const": "detect"
+        },
+        "diagnostics": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Diagnostic"
+          },
+          "maxItems": 0
+        },
+        "result": {
+          "oneOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "recognition": {
+                  "const": "recognized"
+                },
+                "workspace": {
+                  "$ref": "urn:eft:domain:v1#/$defs/Workspace"
+                }
+              },
+              "required": [
+                "recognition",
+                "workspace"
+              ]
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "recognition": {
+                  "type": "string",
+                  "enum": [
+                    "unrecognized",
+                    "inconclusive"
+                  ]
+                }
+              },
+              "required": [
+                "recognition"
+              ]
+            }
+          ]
+        }
+      },
+      "required": [
+        "schemaVersion",
+        "toolVersion",
+        "operationStatus",
+        "target",
+        "limitations",
+        "selection",
+        "command",
+        "diagnostics",
+        "result"
+      ]
+    },
+    "Audit": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "schemaVersion": {
+          "const": "1.0.0"
+        },
+        "toolVersion": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$"
+        },
+        "operationStatus": {
+          "type": "string",
+          "enum": [
+            "completed",
+            "partial"
+          ]
+        },
+        "target": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "root": {
+              "const": "."
+            }
+          },
+          "required": [
+            "root"
+          ]
+        },
+        "limitations": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "selection": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "execution": {
+              "const": "full"
+            },
+            "presentation": {
+              "type": "string",
+              "enum": [
+                "partial",
+                "full"
+              ]
+            },
+            "layer": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 4
+            },
+            "capability": {
+              "$ref": "urn:eft:domain:v1#/$defs/CapabilityId"
+            },
+            "project": {
+              "$ref": "urn:eft:domain:v1#/$defs/ProjectId"
+            }
+          },
+          "required": [
+            "execution",
+            "presentation"
+          ]
+        },
+        "policy": {
+          "$ref": "urn:eft:domain:v1#/$defs/PolicyReference"
+        },
+        "diagnostics": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Diagnostic"
+          }
+        },
+        "command": {
+          "const": "audit"
+        },
+        "result": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "workspace": {
+              "$ref": "urn:eft:domain:v1#/$defs/Workspace"
+            },
+            "catalog": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Capability"
+              }
+            },
+            "resolutions": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Resolution"
+              }
+            },
+            "executions": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Execution"
+              }
+            },
+            "summary": {
+              "$ref": "#/$defs/Summary"
+            },
+            "evaluations": {
+              "type": "array",
+              "items": {
+                "$ref": "urn:eft:domain:v1#/$defs/PolicyEvaluation"
+              }
+            }
+          },
+          "required": [
+            "workspace",
+            "catalog",
+            "resolutions",
+            "executions",
+            "summary",
+            "evaluations"
+          ]
+        }
+      },
+      "required": [
+        "schemaVersion",
+        "toolVersion",
+        "operationStatus",
+        "target",
+        "limitations",
+        "selection",
+        "policy",
+        "diagnostics",
+        "command",
+        "result"
+      ]
+    },
+    "Plan": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "schemaVersion": {
+          "const": "1.0.0"
+        },
+        "toolVersion": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$"
+        },
+        "operationStatus": {
+          "type": "string",
+          "enum": [
+            "completed",
+            "partial"
+          ]
+        },
+        "target": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "root": {
+              "const": "."
+            }
+          },
+          "required": [
+            "root"
+          ]
+        },
+        "limitations": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "selection": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "execution": {
+              "const": "full"
+            },
+            "presentation": {
+              "const": "full"
+            }
+          },
+          "required": [
+            "execution",
+            "presentation"
+          ]
+        },
+        "policy": {
+          "$ref": "urn:eft:domain:v1#/$defs/PolicyReference"
+        },
+        "diagnostics": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Diagnostic"
+          }
+        },
+        "command": {
+          "const": "plan"
+        },
+        "result": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "workspace": {
+              "$ref": "urn:eft:domain:v1#/$defs/Workspace"
+            },
+            "catalog": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Capability"
+              }
+            },
+            "resolutions": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Resolution"
+              }
+            },
+            "executions": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Execution"
+              }
+            },
+            "summary": {
+              "$ref": "#/$defs/Summary"
+            },
+            "document": {
+              "$ref": "urn:eft:domain:v1#/$defs/PlanningDocument"
+            }
+          },
+          "required": [
+            "workspace",
+            "catalog",
+            "resolutions",
+            "executions",
+            "summary",
+            "document"
+          ]
+        }
+      },
+      "required": [
+        "schemaVersion",
+        "toolVersion",
+        "operationStatus",
+        "target",
+        "limitations",
+        "selection",
+        "policy",
+        "diagnostics",
+        "command",
+        "result"
+      ]
+    }
+  }
+}

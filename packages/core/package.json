@@ -1,0 +1,8 @@
+{
+  "name": "@eft/core",
+  "private": true,
+  "type": "module",
+  "license": "MPL-2.0",
+  "dependencies": { "@eft/contracts": "workspace:*" },
+  "exports": "./src/index.ts"
+}

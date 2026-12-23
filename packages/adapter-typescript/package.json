@@ -1,0 +1,11 @@
+{
+  "name": "@eft/adapter-typescript",
+  "private": true,
+  "type": "module",
+  "license": "MPL-2.0",
+  "exports": "./src/index.ts",
+  "dependencies": {
+    "typescript": "5.9.3",
+    "@eft/adapter-repository": "workspace:*"
+  }
+}
