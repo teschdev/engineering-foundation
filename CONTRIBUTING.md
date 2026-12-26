@@ -1,18 +1,25 @@
 # Contributing to EFT
 
-Read the [README](README.md), [development guide](docs/community/DEVELOPMENT-GUIDE.md), [roadmap](docs/roadmap/IMPLEMENTATION-ROADMAP.md) and [review classes](GOVERNANCE.md). Check existing issues and the [draft backlog](docs/community/BACKLOG.md). Agree on a small scope before writing code. Simple editorial fixes can proceed without an issue. Use the proposal process for sensitive work.
+**Contribute a control.** We welcome technical issues, adapter code, tests, synthetic fixtures and documentation. Read [Privacy and reporting](PRIVACY.md) before posting. Use a fork for PRs. Start with [one control for one ecosystem](docs/community/ECOSYSTEMS.md).
 
-We welcome documentation, examples, approved translations, fixes, tests, synthetic fixtures, compatibility evidence, existing adapters, capability proposals, CLI, reporting, performance and architecture work within approved scope. Handle security privately via [SECURITY.md](SECURITY.md). New languages require prior approval.
+## First adapter contribution
+
+1. Pick an ecosystem and check existing proposals. Describe the engineering property, the smallest passive signal and a counterexample in the [adapter proposal](.github/ISSUE_TEMPLATE/adapter-proposal.md). Small corrections to existing work can go straight to a PR.
+2. For a new language or capability, get the [scope decision](GOVERNANCE.md) before implementation. An approved issue can record that decision. Link it in your PR. Include any required design or security review.
+3. Follow the fork instructions below. Submit one focused change with synthetic tests for positive, negative and uncertain evidence. Document the versions and limits. Never execute the project being inspected.
+4. Run the checks below and sign off each commit. GitHub Actions may process commit metadata and publish logs. Keep real reports, private paths and personal data out of examples. Report vulnerabilities through [SECURITY.md](SECURITY.md).
 
 ## Contribution terms
 
-External intake remains closed. These instructions describe the process once it opens. Read [Privacy and reporting](PRIVACY.md) before sharing information. Confirm permission from employers, clients and other rights holders when relevant. Disclose material AI assistance, check its output yourself and keep confidential inputs private.
+Read [Privacy and reporting](PRIVACY.md) before sharing information. Confirm permission from employers, clients and other rights holders when relevant. Disclose material AI assistance, check its output yourself and keep confidential inputs private.
 
 Submit your work under [MPL-2.0](LICENSE). Read the [Developer Certificate of Origin 1.1](https://developercertificate.org/) and sign off each commit with `git commit -s` only if you can make that certification. No separate CLA is required. Retain third-party notices and identify the origin and license of reused material.
 
 Your sign-off publishes your name and email in Git history. Before committing, check `git var GIT_AUTHOR_IDENT` and `git var GIT_COMMITTER_IDENT`. You can use your GitHub-provided noreply address. For your own latest unsigned commit use `git commit --amend --no-edit -s` before pushing. Never sign for someone else.
 
 ### Keeping the DCO check green
+
+Check author, committer, web email and sign-offs before pushing. Prefer GitHub noreply addresses. Each contributor must supply their own sign-off. Stop before merging if the final identities, email addresses or trailers differ from the verified record.
 
 The required `dco` check compares each commit author and every declared co-author with their own Signed-off-by line. Keep Co-authored-by and Signed-off-by lines together in one final paragraph, separated from the description by a blank line. Indent quoted trailer examples. Ask co-authors to supply their own declarations. A green check cannot establish consent or ownership.
 

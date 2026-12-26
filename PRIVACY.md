@@ -1,6 +1,6 @@
 # Privacy and reporting
 
-**External contribution intake is closed. This notice covers the source repository and private reporting channels.** Do not send personal records or complaints through public issues. Withhold sensitive details until a private channel is verified.
+**Read the [current participation rules](README.md) before posting.** Public issues, comments and account names can be copied worldwide. Use synthetic examples only. GitHub Actions may run when you open or update a PR. The verification job checks out repository history. The DCO job reads commit identities and messages. Public check results may include commit IDs and file paths. A squash merge can publish author and committer identities, email addresses and sign-offs in a new commit.
 
 Git authors, committers, email addresses, sign-offs, comments and reviews may remain public indefinitely in forks and mirrors. Check local Git and GitHub web settings before contributing. A noreply address in a sign-off alone cannot hide a different author or committer address.
 
@@ -9,21 +9,29 @@ Git authors, committers, email addresses, sign-offs, comments and reviews may re
 Use [private vulnerability reporting](SECURITY.md) for security issues. Share the minimum necessary information. Access to reports should be limited to authorized responders and backups. For conduct concerns, see the [conduct policy](CODE_OF_CONDUCT.md).
 
 - Security fallback — eft.security@gmail.com
-- Moderation — eft.privacy+conduct@gmail.com. Messages reach the same inbox as privacy requests. Replies may come from eft.privacy@gmail.com. For concerns involving the primary moderator, use the independent route only.
-- Conflicts and appeals — The independent backup address is not listed publicly during this source-only phase. Use it only if you already have a verified private contact for the backup. Otherwise, withhold details until an independent route is available. Never request it through an involved moderator or post case details publicly.
+- Moderation — eft.privacy+conduct@gmail.com. Messages reach the same inbox as privacy requests. Replies may come from eft.privacy@gmail.com. For concerns involving the primary moderator, follow the replacement procedure below.
+- Backup for conflicts and appeals — the independent route is pending verification. Do not send reports to the backup while this notice applies. Google Forms is paused.
 
 ### Conflicts and appeals
 
-Apply these rules before sending details, including in a privacy request that could reveal a report.
+Apply these rules before sending details, including in a privacy request that could reveal a report. Nobody may review their own decision. If both responders are involved, follow the replacement procedure below before sharing any details.
 
-- Primary moderator involved — contact only the independent backup. Avoid both the privacy inbox and its conduct alias.
+- Primary moderator involved — follow the replacement procedure while the backup is unavailable. Avoid both the privacy inbox and its conduct alias.
 - Backup involved — contact only the primary moderator if independent.
-- Both involved or no independent recipient available — withhold details until an independent recipient is designated.
-- Otherwise, use the primary channel for initial reports and the independent backup for appeals. Never copy an involved person.
+- Both involved or no independent recipient available — do not send case details to either responder. See the replacement procedure below.
+- Otherwise, use the primary channel for initial reports. For appeals, follow the replacement procedure until an independent reviewer is available. Never copy an involved person.
+
+### Requesting a replacement
+
+There is no standing third reviewer. If no independent responder is available, a trusted intermediary of your choice may ask the privacy inbox for a replacement using only the subject “Independent contact requested” and an empty message. The primary moderator can see the sender address and message metadata. The intermediary should use their own address and omit your identity, the case, attachments and quoted messages. Do not use this option if disclosure of the sender address is unsafe.
+
+The request only starts the search for an independent reviewer. The coordinator must provide a direct contact only after the candidate accepts confidentiality, checks for conflicts and confirms a private channel. Neither involved moderator may assess the case or receive its contents. The intermediary can pass the contact back to you. Verify independence before sharing details. If no suitable reviewer is available, the internal review remains pending. Do not post the case publicly.
+
+Privacy rights requests remain available separately and legal deadlines still apply. An authorized representative may exercise your rights without disclosing the underlying conduct report. A request for a replacement alone does not tell us which privacy right you wish to exercise.
 
 ## Data controller and rights
 
-Diego Tesch Gramelich, an individual based in Brazil, is the project data controller. Follow the conflict rules above first. For other cases, to request access, correction, information about sharing, objection or deletion where applicable, use eft.privacy@gmail.com. You may also contact the competent data protection authority.
+Diego Tesch Gramelich, an individual based in Brazil, is the project data controller. Follow the conflict rules above first. For other cases, to request access, correction, information about sharing, objection or deletion where applicable, use eft.privacy@gmail.com. You may also contact the competent data protection authority. Requests are free. You may also ask for confirmation of processing, identification of recipients and anonymization, blocking or deletion of excessive, unnecessary or unlawfully processed data. We request only what is necessary to verify identity. You may petition Brazil’s ANPD.
 
 ## Retention policy
 
@@ -32,21 +40,22 @@ These are project retention targets. Provider settings and independent copies ma
 | Records | Purpose | Retention |
 | --- | --- | --- |
 | Git history and attribution records | Maintain the project and document authorship and provenance | While needed for maintenance or evidence of authorship |
+| Public technical discussions, pull requests and reviews | Resolve problems and document decisions | While needed for maintenance or provenance. Review annually and remove unnecessary data under project control. |
 | CI logs and artifacts | Diagnose failures and verify checks | 30 days from creation |
 | Private security reports | Investigate, remediate and follow up on incidents | 12 months after final closure |
 | Private conduct reports | Address complaints and review decisions | 12 months after final closure |
 | Privacy requests and appeals | Respond to requests and review decisions | 12 months after final closure |
 
-Each responder, including the backup, must record final closure and schedule deletion from all project-controlled copies they hold. An appeal reopens the related case and restarts the period at final resolution. Review the need for attribution records annually. Document the reason and end date for each legal extension.
+Remove unnecessary details as soon as possible. Keep only the records needed for security follow-up, conduct appeals or proof of a rights response, as applicable. Each responder, including the backup, must record final closure and schedule deletion from all project-controlled copies they hold. An appeal reopens the related case and restarts the period at final resolution. Review the need for attribution records annually. Document the reason and end date for each legal extension.
 
 Retain records beyond these periods only for a documented legal need and only as long as justified. These periods apply to records under project control. Copies in third-party forks or mirrors may remain available independently.
 
 ## Purposes and safeguards
 
-The project uses ordinary personal data only as needed to maintain a reliable record of authorship, diagnose failures, protect users and respond fairly to reports. For these purposes the project proposes relying on legitimate interests under the Brazilian LGPD where necessary and balanced against individual rights. Legal obligations and the exercise of rights may apply in specific cases. Ask the controller about the basis for your case. Restrict access to unsolicited sensitive data immediately and confirm a specific legal basis before further use. Avoid sending sensitive personal data. If it is essential, first arrange a restricted route and confirm the applicable legal basis.
+The project uses ordinary personal data only as needed to triage technical issues, maintain a reliable record of authorship, diagnose failures, protect users and respond fairly to reports. For these purposes the project proposes relying on legitimate interests under the Brazilian LGPD where necessary and balanced against individual rights. Legal obligations and the exercise of rights may apply in specific cases. Ask the controller about the basis for your case. Restrict access to unsolicited sensitive data immediately and confirm a specific legal basis before further use. Avoid sending sensitive personal data. If it is essential, first arrange a restricted route and confirm the applicable legal basis.
 
 Public repository activity and public Actions logs can be read worldwide. Use synthetic examples and remove personal data, local paths and secrets. Private messages are for the assigned responders and, where necessary, a backup without a conflict. Do not copy a person involved in a complaint. If both moderators are involved, withhold details until an independent route is confirmed. For platform abuse, use [GitHub reporting](https://docs.github.com/en/communities/maintaining-your-safety-on-github/reporting-abuse-or-spam).
 
 ## Service providers and international processing
 
-GitHub hosts the repository, Actions and private vulnerability reporting. Google provides the Gmail contact channels. The controller is in Brazil. Providers may process information outside Brazil, including in the United States and other locations where they operate. See the [GitHub privacy statement](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement) and [Google privacy policy](https://policies.google.com/privacy). Contact the controller for details of recipients, international processing and applicable safeguards before sending confidential information.
+GitHub hosts the repository, Actions and private vulnerability reporting. Google provides the Gmail contact channels. Email includes sender and recipient addresses, headers and message content. Send the minimum necessary and omit quoted correspondence. Responders must not forward full reports. GitHub may send notifications to subscribers according to their settings. The controller is in Brazil. Providers may process information outside Brazil, including in the United States and other locations where they operate. See the [GitHub privacy statement](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement) and [Google privacy policy](https://policies.google.com/privacy). Contact the controller for details of recipients, international processing and applicable safeguards before sending confidential information.

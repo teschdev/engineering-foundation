@@ -2,7 +2,11 @@
 
 Engineering Foundation Toolkit (EFT) helps developers, tech leads and platform teams inspect an existing JavaScript, TypeScript or Angular workspace. Find out which engineering controls have evidence behind them, where that evidence runs out, and what to investigate next.
 
-**v0.1 Community Edition is a release candidate.** Use a locally supplied tarball identified by its SHA-256 and source revision. No official registry release has been approved. External contribution intake remains closed pending a separate announcement. The package offers a CLI and JSON reports. It does not expose a supported JavaScript library API.
+**v0.1 Community Edition is a release candidate.** Use a locally supplied tarball identified by its SHA-256 and source revision. No official registry release has been approved. The package offers a CLI and JSON reports. It does not expose a supported JavaScript library API.
+
+**Contribute a control.** We welcome technical issues, adapter code, tests, synthetic fixtures and documentation. Read [Privacy and reporting](PRIVACY.md) before posting. Use a fork for PRs. Start with [one control for one ecosystem](docs/community/ECOSYSTEMS.md).
+
+Help extend EFT to Java, PHP, Rust, Python, React, Vue, Go or another ecosystem. These are contribution opportunities. Current support is described above. See [how to contribute](CONTRIBUTING.md).
 
 ## First inspection
 

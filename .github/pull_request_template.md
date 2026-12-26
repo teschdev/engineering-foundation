@@ -1,3 +1,5 @@
+<!-- For controls, link the scope decision when required. State technology, versions, capability, observed evidence, counterexample, unknown case and what cannot be inferred. -->
+
 ## Summary and motivation
 
 <!-- Link the issue or approved proposal when applicable. Remove sensitive data. -->
