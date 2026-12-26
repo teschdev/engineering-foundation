@@ -2,6 +2,14 @@
 
 Community Readiness prepares participation. It does not open the repository, start M10, grant access or authorize distribution. See the [testing strategy](../testing/TESTING-STRATEGY.md), [decisions](../adr/DECISION-REGISTER.md) and the [roadmap](../roadmap/IMPLEMENTATION-ROADMAP.md). The current CLI offers assessment. Setup design is approved, implementation awaits a separate milestone. Continuous enforcement is planned later. Proposed technology support is under investigation until qualified. No public delivery schedule, marketplace or automatic release is planned here.
 
+## Participation decision
+
+External contributions remain closed. On 26 December 2026 the Product Owner authorized publication of the draft in [PR #10](https://github.com/teschdev/engineering-foundation/pull/10) for review only. Source availability, documentation approval, opening participation and package distribution are separate decisions. Neither merge nor successful checks activate intake.
+
+- The maintainer must document public automation, metadata exposure, retention and access. The independent reviewer checks evidence against the final revision. Public logs and Git history may expose contributor identities.
+- The moderation lead and backup must verify [conflict handling](../../PRIVACY.md#requesting-a-replacement) with synthetic messages. Test a conflicted primary with an available backup, an unavailable backup, a conflicted backup and both conflicted. Verify access, replies and deletion without involving a conflicted party. No independent replacement channel is verified. Cases may stall or expose sender metadata.
+- Before opening, the PO must record the exact revision, scope, date, responsible person, evidence, residual risk decision and reassessment triggers under [governance](../../GOVERNANCE.md). Link the decision here and update all entry points together. Reassess when channels or automation change.
+
 ## Evidence map
 
 | Matrix | Source and acceptance target |

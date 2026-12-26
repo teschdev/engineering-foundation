@@ -1,5 +1,7 @@
 # Privacy and reporting
 
+**External contributions remain closed.** Wait for a separate Product Owner opening decision and public announcement before submitting issues or pull requests. Privacy rights and private reporting remain available under the limits below.
+
 **Read the [current participation rules](README.md) before posting.** Public issues, comments and account names can be copied worldwide. Use synthetic examples only. GitHub Actions may run when you open or update a PR. The verification job checks out repository history. The DCO job reads commit identities and messages. Public check results may include commit IDs and file paths. A squash merge can publish author and committer identities, email addresses and sign-offs in a new commit.
 
 Git authors, committers, email addresses, sign-offs, comments and reviews may remain public indefinitely in forks and mirrors. Check local Git and GitHub web settings before contributing. A noreply address in a sign-off alone cannot hide a different author or committer address.
@@ -23,9 +25,9 @@ Apply these rules before sending details, including in a privacy request that co
 
 ### Requesting a replacement
 
-There is no standing third reviewer. If no independent responder is available, a trusted intermediary of your choice may ask the privacy inbox for a replacement using only the subject “Independent contact requested” and an empty message. The primary moderator can see the sender address and message metadata. The intermediary should use their own address and omit your identity, the case, attachments and quoted messages. Do not use this option if disclosure of the sender address is unsafe.
+There is no verified independent replacement channel or standing third reviewer. The privacy inbox and conduct alias share access. Even a request through an intermediary exposes sender metadata to the primary moderator. Do not use either inbox to request a replacement when the primary moderator is involved.
 
-The request only starts the search for an independent reviewer. The coordinator must provide a direct contact only after the candidate accepts confidentiality, checks for conflicts and confirms a private channel. Neither involved moderator may assess the case or receive its contents. The intermediary can pass the contact back to you. Verify independence before sharing details. If no suitable reviewer is available, the internal review remains pending. Do not post the case publicly.
+If the primary moderator is involved, only an independent backup with verified private access may coordinate a replacement. Otherwise the independent primary moderator may coordinate. A coordinator must confirm confidentiality, independence and a private contact before sharing that contact. If neither can act, nobody is authorized to coordinate. Internal review stays pending. Withhold details and do not post publicly. GitHub's [abuse reporting](https://docs.github.com/en/communities/maintaining-your-safety-on-github/reporting-abuse-or-spam) remains available for platform abuse.
 
 Privacy rights requests remain available separately and legal deadlines still apply. An authorized representative may exercise your rights without disclosing the underlying conduct report. A request for a replacement alone does not tell us which privacy right you wish to exercise.
 

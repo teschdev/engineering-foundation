@@ -1,6 +1,8 @@
 # Build a passive control
 
-Choose a question that can be answered by inspecting files. Start with the [adapter proposal](../../.github/ISSUE_TEMPLATE/adapter-proposal.md) and [review matrix](../../GOVERNANCE.md). Other ecosystems are welcome. The following are proposed starting points, not shipped features.
+**External contributions remain closed.** Wait for a separate Product Owner opening decision and public announcement before submitting issues or pull requests. This guidance describes the proposed process.
+
+Choose a question that can be answered by inspecting files. Start with the [adapter proposal](../../.github/ISSUE_TEMPLATE/adapter-proposal.md) and [review matrix](../../GOVERNANCE.md). Other ecosystems may be proposed after opening. The following are proposed starting points, not shipped features.
 
 | Ecosystem | Candidate capability | First observation | Boundary case |
 |---|---|---|---|

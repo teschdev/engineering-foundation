@@ -1,6 +1,6 @@
 # Contributing to EFT
 
-**Contribute a control.** We welcome technical issues, adapter code, tests, synthetic fixtures and documentation. Read [Privacy and reporting](PRIVACY.md) before posting. Use a fork for PRs. Start with [one control for one ecosystem](docs/community/ECOSYSTEMS.md).
+**External contributions remain closed.** Wait for a separate Product Owner opening decision and public announcement before submitting issues or pull requests. The instructions below apply only after opening. Preview [one control for one ecosystem](docs/community/ECOSYSTEMS.md) and read [Privacy and reporting](PRIVACY.md).
 
 ## First adapter contribution
 

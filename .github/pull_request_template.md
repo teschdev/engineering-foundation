@@ -1,3 +1,6 @@
+
+**External contributions remain closed.** Wait for a separate Product Owner opening decision and public announcement before submitting issues or pull requests. This guidance describes the proposed process.
+
 <!-- For controls, link the scope decision when required. State technology, versions, capability, observed evidence, counterexample, unknown case and what cannot be inferred. -->
 
 ## Summary and motivation
