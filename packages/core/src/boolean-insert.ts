@@ -140,7 +140,11 @@ const stop = (state: Observed['state'], blocker: InsertBlocker | null, editable 
   preview: null
 })
 
-/** Proposes one absent boolean in a strict JSON file. It reads nothing and writes nothing. */
+/**
+ * Proposes one absent boolean in a strict JSON file. It reads nothing and writes nothing.
+ * "Absent" means off only up to TypeScript 5 and Angular 21. Newer majors turn these on by
+ * default, so the caller must check the version before using this.
+ */
 export async function proposeBooleanInsert(input: {
   readonly path: string
   readonly key: (typeof booleanKeys)[number]
@@ -177,12 +181,22 @@ export async function proposeBooleanInsert(input: {
   const current = own(options, name)
   if (current === false || members[key].some((member) => own(options, member) === false))
     return stop('contrary', 'contrary-value')
-  if (current === true) return stop('satisfied', null, !shared)
+  // Angular rejects strict templates together with the full check turned off.
+  if (parentName === 'angularCompilerOptions' && own(options, 'fullTemplateTypeCheck') === false)
+    return stop('contrary', 'contrary-value')
+  const inherits = own(document, 'extends') !== undefined
+  if (current === true) {
+    // A base can still turn a member off under a local group flag.
+    if (inherits && !members[key].every((member) => own(options, member) === true))
+      return stop('unknown', 'inherited-configuration')
+    return stop('satisfied', null, !shared)
+  }
   if (current !== undefined) return stop('contrary', 'contrary-value')
   // What the file inherits is not visible here, so absence proves nothing.
-  if (own(document, 'extends') !== undefined) return stop('unknown', 'inherited-configuration')
-  const files = own(document, 'files')
-  if (Array.isArray(files) && !files.length && own(document, 'include') === undefined)
+  if (inherits) return stop('unknown', 'inherited-configuration')
+  const empty = (value: unknown): boolean => Array.isArray(value) && !value.length
+  const include = own(document, 'include')
+  if (empty(own(document, 'files')) && (include === undefined || empty(include)))
     return stop('unknown', 'solution-configuration')
   const open = found.objects.get(parentName)
   if (open === undefined) return stop('absent', 'missing-parent-object')

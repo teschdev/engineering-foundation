@@ -57,6 +57,41 @@ describe('boolean insert', () => {
   ])('%s proposes nothing', async (_name, text, state, blocker) => {
     expect(await propose(text)).toMatchObject({ state, blocker, effect: null, preview: null })
   })
+  test('strict templates conflict with the full template check turned off', async () => {
+    expect(
+      await propose(
+        '{\n  "angularCompilerOptions": {\n    "fullTemplateTypeCheck": false\n  }\n}',
+        'angularCompilerOptions.strictTemplates'
+      )
+    ).toMatchObject({ state: 'contrary', blocker: 'contrary-value', effect: null })
+  })
+  test('a local group flag over a base is satisfied only with every member on', async () => {
+    expect(await propose('{"extends":"x","compilerOptions":{"strict":true}}')).toMatchObject({
+      state: 'unknown',
+      blocker: 'inherited-configuration'
+    })
+    const all = [
+      'strict',
+      'alwaysStrict',
+      'noImplicitAny',
+      'noImplicitThis',
+      'strictBindCallApply',
+      'strictBuiltinIteratorReturn',
+      'strictFunctionTypes',
+      'strictNullChecks',
+      'strictPropertyInitialization',
+      'useUnknownInCatchVariables'
+    ]
+    const compilerOptions = Object.fromEntries(all.map((name) => [name, true]))
+    expect(await propose(JSON.stringify({ extends: 'x', compilerOptions }))).toMatchObject({
+      state: 'satisfied'
+    })
+  })
+  test('an empty include is a solution file like a missing one', async () => {
+    expect(await propose('{"files":[],"include":[],"compilerOptions":{}}')).toMatchObject({
+      blocker: 'solution-configuration'
+    })
+  })
   test('proposes nothing for a shared file, invalid UTF-8 or an oversized file', async () => {
     expect(await propose(config, 'compilerOptions.strict', true)).toMatchObject({ blocker: 'shared-file' })
     const base = { path: 'tsconfig.json', key: 'compilerOptions.strict' as const, shared: false }
