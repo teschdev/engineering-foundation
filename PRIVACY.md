@@ -69,3 +69,5 @@ Public repository activity and public Actions logs can be read worldwide. Use sy
 ## Service providers and international processing
 
 GitHub hosts the repository, Actions and private vulnerability reporting. Google provides the Gmail contact channels. Email includes sender and recipient addresses, headers and message content. Send the minimum necessary and omit quoted correspondence. Responders must not forward full reports. GitHub may send notifications to subscribers according to their settings. The controller is in Brazil. Providers may process information outside Brazil, including in the United States and other locations where they operate. See the [GitHub privacy statement](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement) and [Google privacy policy](https://policies.google.com/privacy). Contact the controller for details of recipients, international processing and applicable safeguards before sending confidential information.
+
+Anthropic, PBC, in the United States, receives repository events and content when the maintainer uses Claude to maintain this project.
