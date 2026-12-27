@@ -4,7 +4,7 @@ Engineering Foundation Toolkit (EFT) helps developers, tech leads and platform t
 
 **v0.1 Community Edition is a release candidate.** Use a locally supplied tarball identified by its SHA-256 and source revision. No official registry release has been approved. The package offers a CLI and JSON reports. It does not expose a supported JavaScript library API.
 
-**External contributions remain closed.** Wait for a separate Product Owner opening decision and public announcement before submitting issues or pull requests. The instructions below apply only after opening. Preview [one control for one ecosystem](docs/community/ECOSYSTEMS.md) and read [Privacy and reporting](PRIVACY.md).
+**Contributions are open** to issues and single-author pull requests from forks. Read [Privacy and reporting](PRIVACY.md) before posting. Use synthetic examples and share only your own identifying information. Automated checks on a fork pull request wait for maintainer approval. Submitting does not promise review time or merge. Start with [one control for one ecosystem](docs/community/ECOSYSTEMS.md).
 
 Help extend EFT to Java, PHP, Rust, Python, React, Vue, Go or another ecosystem. These are contribution opportunities. Current support is described above. See [how to contribute](CONTRIBUTING.md).
 

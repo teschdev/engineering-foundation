@@ -1,13 +1,19 @@
 # Contributing to EFT
 
-**External contributions remain closed.** Wait for a separate Product Owner opening decision and public announcement before submitting issues or pull requests. The instructions below apply only after opening. Preview [one control for one ecosystem](docs/community/ECOSYSTEMS.md) and read [Privacy and reporting](PRIVACY.md).
+**Contributions are open** to issues and single-author pull requests from forks. Read [Privacy and reporting](PRIVACY.md) before posting. Use synthetic examples and share only your own identifying information. Automated checks on a fork pull request wait for maintainer approval. Submitting does not promise review time or merge. Preview [one control for one ecosystem](docs/community/ECOSYSTEMS.md).
 
 ## First adapter contribution
 
 1. Pick an ecosystem and check existing proposals. Describe the engineering property, the smallest passive signal and a counterexample in the [adapter proposal](.github/ISSUE_TEMPLATE/adapter-proposal.md). Small corrections to existing work can go straight to a PR.
 2. For a new language or capability, get the [scope decision](GOVERNANCE.md) before implementation. An approved issue can record that decision. Link it in your PR. Include any required design or security review.
 3. Follow the fork instructions below. Submit one focused change with synthetic tests for positive, negative and uncertain evidence. Document the versions and limits. Never execute the project being inspected.
-4. Run the checks below and sign off each commit. GitHub Actions may process commit metadata and publish logs. Keep real reports, private paths and personal data out of examples. Report vulnerabilities through [SECURITY.md](SECURITY.md).
+4. Run the checks below and sign off each commit. After a maintainer approves them, GitHub Actions process commit metadata and publish logs. Keep real reports, private paths and personal data out of examples. Report vulnerabilities through [SECURITY.md](SECURITY.md).
+
+## Pull requests from forks
+
+- Send your own work only. Pull requests with co-authors or commits by other people are not accepted yet.
+- Tick the international processing consent in the pull request template. Read [what it covers](PRIVACY.md#international-processing-consent-for-pull-requests) first. Without it, maintainers will not run checks on or merge your pull request. You can still open an issue.
+- Checks start only after a maintainer confirms the consent and approves the run. Each update may need a new approval.
 
 ## Contribution terms
 

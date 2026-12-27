@@ -1,5 +1,5 @@
 
-**External contributions remain closed.** Wait for a separate Product Owner opening decision and public announcement before submitting issues or pull requests. This guidance describes the proposed process.
+**Contributions are open** to issues and single-author pull requests from forks. Read [Privacy and reporting](https://github.com/teschdev/engineering-foundation/blob/main/PRIVACY.md) before posting. Use synthetic examples and share only your own identifying information. Automated checks on a fork pull request wait for maintainer approval. Submitting does not promise review time or merge.
 
 <!-- For controls, link the scope decision when required. State technology, versions, capability, observed evidence, counterexample, unknown case and what cannot be inferred. -->
 
@@ -30,6 +30,10 @@
 <!-- Material assistance and human verification only. No private conversations. -->
 
 ## Checklist
+
+- [ ] **International processing consent / Consentimento para transferência internacional.** I specifically consent to the transfer of my own personal data to GitHub, Inc. abroad to check, review and merge this pull request, as described in [this notice](https://github.com/teschdev/engineering-foundation/blob/main/PRIVACY.md#international-processing-consent-for-pull-requests). / Consinto especificamente com a transferência internacional dos meus dados pessoais para verificar, revisar e integrar este pull request, conforme o aviso.
+
+- [ ] All commits are my own work. There are no co-authors or commits by other people.
 
 - [ ] I read the [privacy notice](https://github.com/teschdev/engineering-foundation/blob/main/PRIVACY.md), checked public emails and co-author identities, and disclosed reused material and material AI assistance without private data.
 

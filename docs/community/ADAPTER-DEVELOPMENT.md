@@ -1,7 +1,5 @@
 # Worked example · TypeScript strictness
 
-**External contributions remain closed.** Wait for a separate Product Owner opening decision and public announcement before submitting issues or pull requests. This guidance describes the proposed process.
-
 A capability names an engineering property. An implementation observes it. An adapter groups technology-specific knowledge. Policy decides what assurance to expect. Start with the [16-row reference](../architecture/PASSIVE-ASSESSMENT.md), then trace one property.
 
 1. Find quality.type-safety in [catalog.ts](../../packages/assessment/src/catalog.ts). Its technology signal is typescript. Missing or ambiguous context can limit resolution. Do not turn insufficient evidence into non-applicability.

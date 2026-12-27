@@ -1,10 +1,18 @@
 # Privacy and reporting
 
-**External contributions remain closed.** Wait for a separate Product Owner opening decision and public announcement before submitting issues or pull requests. Privacy rights and private reporting remain available under the limits below.
+Contributions are open to issues and single-author pull requests from forks. Privacy rights and private reporting are available under the limits below.
 
-**Read the [current participation rules](README.md) before posting.** Public issues, comments and account names can be copied worldwide. Use synthetic examples only. GitHub Actions may run when you open or update a PR. The verification job checks out repository history. The DCO job reads commit identities and messages. Public check results may include commit IDs and file paths. A squash merge can publish author and committer identities, email addresses and sign-offs in a new commit.
+**Read the [current participation rules](README.md) before posting.** Public issues, comments and account names can be copied worldwide. Use synthetic examples only. GitHub Actions run on a fork pull request only after a maintainer approves them. The verification job checks out repository history. The DCO job reads commit identities and messages. Public check results may include commit IDs and file paths. A squash merge can publish author and committer identities, email addresses and sign-offs in a new commit.
 
 Git authors, committers, email addresses, sign-offs, comments and reviews may remain public indefinitely in forks and mirrors. Check local Git and GitHub web settings before contributing. A noreply address in a sign-off alone cannot hide a different author or committer address.
+
+## International processing consent for pull requests
+
+The maintainer is in Brazil. To check and merge your pull request, the maintainer instructs GitHub, Inc. in the United States, which may also process data in other countries, to run automated checks, to record review activity and to create a public commit on merge. This involves your account name, commit author and committer names and email addresses, sign-offs, commit messages and code changes. Results and Git history are public and may persist indefinitely in forks and mirrors. CI logs are kept for 30 days.
+
+For this transfer of your own data the project asks for your specific consent under article 33, VIII of the Brazilian LGPD. It is separate from the MPL-2.0 license and the DCO. You can withdraw it before merge by commenting on or closing the pull request. Withdrawal does not undo earlier processing or remove published history.
+
+Português — O mantenedor está no Brasil. Para verificar e integrar seu pull request, ele instrui a GitHub, Inc., nos Estados Unidos, que pode tratar dados também em outros países, a executar verificações automáticas, registrar a revisão e criar um commit público na integração. Isso envolve o nome da sua conta, nomes e e-mails de autor e committer, assinaturas DCO, mensagens de commit e alterações de código. Resultados e histórico Git são públicos e podem permanecer indefinidamente em forks e espelhos. Logs de CI ficam por 30 dias. Para essa transferência internacional dos seus próprios dados, o projeto pede seu consentimento específico (LGPD, art. 33, VIII), separado da licença MPL-2.0 e do DCO. Você pode revogá-lo antes da integração comentando ou fechando o pull request. A revogação não desfaz o tratamento anterior nem remove o histórico publicado.
 
 ## Private reporting
 

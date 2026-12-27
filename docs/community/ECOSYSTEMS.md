@@ -1,8 +1,8 @@
 # Build a passive control
 
-**External contributions remain closed.** Wait for a separate Product Owner opening decision and public announcement before submitting issues or pull requests. This guidance describes the proposed process.
+Choose a question that can be answered by inspecting files. Start with the [adapter proposal](../../.github/ISSUE_TEMPLATE/adapter-proposal.md) and [review matrix](../../GOVERNANCE.md). Other ecosystems may be proposed. The following are proposed starting points, not shipped features.
 
-Choose a question that can be answered by inspecting files. Start with the [adapter proposal](../../.github/ISSUE_TEMPLATE/adapter-proposal.md) and [review matrix](../../GOVERNANCE.md). Other ecosystems may be proposed after opening. The following are proposed starting points, not shipped features.
+Composer, Maven, Gradle, Cargo, Python, Go, Ruby and .NET projects are recognized from the presence of their manifest, without reading it. Language-specific controls for them are not implemented yet, and repository-level checks apply. React and Vue projects with a `package.json` can build on existing discovery.
 
 | Ecosystem | Candidate capability | First observation | Boundary case |
 |---|---|---|---|

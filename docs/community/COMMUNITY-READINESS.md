@@ -4,11 +4,13 @@ Community Readiness prepares participation. It does not open the repository, sta
 
 ## Participation decision
 
-External contributions remain closed. On 26 December 2026 the Product Owner authorized publication of the draft in [PR #10](https://github.com/teschdev/engineering-foundation/pull/10) for review only. Source availability, documentation approval, opening participation and package distribution are separate decisions. Neither merge nor successful checks activate intake.
+On 27 December 2026 the Product Owner, Diego Tesch Gramelich, opened intake for public issues and single-author pull requests from forks. Source availability, opening participation and package distribution remain separate decisions. This decision authorizes no release or registry publication. It is a documented project assessment, not a professional legal opinion. It includes the GOV-001 reassessment required by the [security model](../architecture/SECURITY-MODEL.md). The exact revision and evidence are held in the maintainer's private record. Items still unchecked below are not claimed as complete.
 
-- The maintainer must document public automation, metadata exposure, retention and access. The independent reviewer checks evidence against the final revision. Public logs and Git history may expose contributor identities.
-- The moderation lead and backup must verify [conflict handling](../../PRIVACY.md#requesting-a-replacement) with synthetic messages. Test a conflicted primary with an available backup, an unavailable backup, a conflicted backup and both conflicted. Verify access, replies and deletion without involving a conflicted party. No independent replacement channel is verified. Cases may stall or expose sender metadata.
-- Before opening, the PO must record the exact revision, scope, date, responsible person, evidence, residual risk decision and reassessment triggers under [governance](../../GOVERNANCE.md). Link the decision here and update all entry points together. Reassess when channels or automation change.
+- Fork workflows require maintainer approval for all external contributors. The maintainer confirms the [international processing consent](../../PRIVACY.md#international-processing-consent-for-pull-requests) before approving.
+- Integration keeps branch protection, required checks, independent review, Product Owner approval and human squash merge.
+- Known limits. No independent replacement channel is verified, so a case involving both moderators may stall or expose sender metadata. No specific international transfer instrument is identified for the private Gmail channels, so send only the minimum needed.
+- Reassess on a new provider, integration or recipient, a change of workflows or settings, co-authored contributions, a data subject objection, an incident or a change in applicable rules.
+- To reverse, restrict pull requests to collaborators, limit issues and restore the closed notices.
 
 ## Evidence map
 
