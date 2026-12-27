@@ -96,6 +96,65 @@ describe('planning from a real project', () => {
     expect(strict(result)).toEqual(['conflicting'])
     expect(paths(result)).toEqual([])
   })
+  const heir = (compilerOptions: object, base: unknown = './tsconfig.json'): object => ({
+    extends: base,
+    compilerOptions
+  })
+  test.each<[string, Files]>([
+    [
+      'a base has another name',
+      {
+        'tsconfig.app.json': heir({}, ['./tsconfig.json', './config/loose.json']),
+        'config/loose.json': { compilerOptions: { strict: false } }
+      }
+    ],
+    [
+      'the chain passes through another name',
+      {
+        'tsconfig.app.json': heir({}, './config/base.json'),
+        'config/base.json': heir({ strictNullChecks: false }, '../tsconfig.json')
+      }
+    ],
+    ['a base uses backslashes', { 'tsconfig.app.json': heir({ strict: false }, '.\\tsconfig.json') }],
+    ['an heir unsets the option with null', { 'tsconfig.app.json': heir({ strict: null }) }],
+    ['a configuration has another naming style', { 'app.tsconfig.json': heir({ strict: false }) }],
+    ['a sibling cannot be parsed', { 'tsconfig.app.json': '{"extends":"./tsconfig.json","a":1,"a":2}' }],
+    [
+      'a build tool names a configuration that is not there',
+      { 'project.json': { targets: { build: { options: { tsConfig: 'config/build.json' } } } } }
+    ]
+  ])('proposes nothing when %s', async (_name, files) => {
+    expect(paths(await plan(project(files)))).toEqual([])
+  })
+  test('an heir that turns the setting back on does not conflict', async () => {
+    const result = await plan(
+      project({
+        'tsconfig.loose.json': { compilerOptions: { strict: false } },
+        'tsconfig.app.json': heir({}, ['./tsconfig.loose.json', './tsconfig.json'])
+      })
+    )
+    expect(paths(result)).toEqual(['tsconfig.json'])
+  })
+  test('does not fall back to the root file for a project without its own', async () => {
+    const result = await plan(
+      project({
+        'pnpm-workspace.yaml': 'packages:\n  - apps/*\n',
+        'apps/api/package.json': { name: 'api', devDependencies: { typescript: '5.9.3' } },
+        'apps/api/tsconfig.app.json': { compilerOptions: { strict: false } }
+      })
+    )
+    const api = result.content.intents.filter(
+      (i) => i.target.scope.kind === 'project' && i.target.scope.projectId === 'project:apps/api'
+    )
+    expect(api.every((i) => i.operationId === null)).toBe(true)
+  })
+  test('a project in another ecosystem does not share the file', async () => {
+    expect(paths(await plan(project({ 'scripts/pyproject.toml': '' })))).toEqual(['tsconfig.json'])
+  })
+  test('a lockfile that disagrees with the installed version proves nothing', async () => {
+    const lock = { lockfileVersion: 3, packages: { '': {}, 'node_modules/typescript': { version: '6.0.3' } } }
+    expect(paths(await plan(project({ 'package-lock.json': lock })))).toEqual([])
+  })
   test.each<[string, Files, string, string]>([
     [
       'inherits from a package',

@@ -26,6 +26,8 @@ export interface Snapshot {
   markers: ReadonlySet<string>
   /** Original bytes of TypeScript configuration, which a proposed edit must be bound to. */
   originals: ReadonlyMap<string, Uint8Array>
+  /** Files that look like TypeScript configuration under a name whose content is not read. */
+  strays: ReadonlySet<string>
 }
 export interface Marker {
   matches: (name: string) => boolean
@@ -66,7 +68,8 @@ export function snapshot(
   const texts = new Map<string, string>()
   const present = new Set<string>()
   const originals = new Map<string, Uint8Array>()
-  const result = { directories, files, issues, blocked, texts, markers: present, originals }
+  const strays = new Set<string>()
+  const result = { directories, files, issues, blocked, texts, markers: present, originals, strays }
   try {
     const proc = '/proc/self/fd'
     if (process.platform !== 'linux' || !platformSupported(process.platform, lstatSync(proc).isDirectory()))
@@ -234,6 +237,7 @@ export function snapshot(
             if (info.isFile() && info.nlink === 1) present.add(relative)
             else issues.add('unsafe-file')
           }
+          if (/tsconfig.*\.json$/i.test(name) && !inputKind(relative)) strays.add(relative)
           if (names.includes(name) || (audit && inputKind(relative))) read(relative)
         }
       }
@@ -254,6 +258,7 @@ export function snapshot(
       files: new Map(),
       markers: new Set(),
       originals: new Map(),
+      strays: new Set(),
       issues: new Set(['entry-limit'])
     }
   return result

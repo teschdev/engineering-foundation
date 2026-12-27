@@ -24,6 +24,10 @@ configuration, and overrides in configurations that inherit the file. It writes 
 - The planner reads the project once for the baseline and once for the files. A change in
   between is caught only by the digest the operation is bound to.
 - A passive search cannot prove that documentation is missing, so the planner creates no document.
-- A configuration with a package base, or used by another directory, is left to a person.
+- Only a project's own `tsconfig.json` is edited. A configuration that cannot be read in
+  full anywhere in the workspace (unusual name, unresolved base, parse error) stops every
+  proposal for these settings, and one used by another directory is left to a person.
+- Configurations in skipped directories such as `build` or `dist`, and ones passed to a tool
+  only on its command line under an unrelated name, are not seen.
 - "Absent" means off only up to TypeScript 5 and Angular 21. The planner proposes only for those majors, proven by a lockfile or installed package.
 - There is no command line, import, consent or application.

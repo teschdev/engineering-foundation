@@ -32,38 +32,100 @@ const majors = { typescript: [5], angular: [17, 18, 19, 20, 21] } as const
 
 const join = (dir: string, name: string): string => (dir === '.' ? name : dir + '/' + name)
 
+/** Every version that is known has to be supported, and at least one has to be known. */
 function proven(project: Project, technology: 'typescript' | 'angular'): boolean {
   const found = project.technologies.find((t) => t.id === technology)
-  const known = (v: TechnologyVersion | undefined): string | undefined =>
-    v?.state === 'known' ? v.value : undefined
-  const version = known(found?.installedVersion) ?? known(found?.resolvedVersion)
-  return !!version && (majors[technology] as readonly number[]).includes(Number(version.split('.')[0]))
+  const known = [found?.installedVersion, found?.resolvedVersion].flatMap(
+    (v: TechnologyVersion | undefined) => (v?.state === 'known' ? [Number(v.value.split('.')[0])] : [])
+  )
+  return known.length > 0 && known.every((major) => (majors[technology] as readonly number[]).includes(major))
 }
 
-interface Chain {
-  /** The configuration itself and every local file it inherits, directly or not. */
-  readonly files: ReadonlySet<string>
-  /** True when some base is not a local relative file, so its settings are not known here. */
-  readonly opaque: boolean
-}
-function chain(data: Inventory, path: string): Chain {
-  const files = new Set<string>()
-  let opaque = false
-  const queue = [path]
-  for (let next = queue.pop(); next !== undefined; next = queue.pop()) {
-    if (files.has(next)) continue
-    files.add(next)
-    const declared = data.files.get(next)?.['extends']
-    if (declared === undefined) continue
-    const refs: unknown[] = Array.isArray(declared) ? declared : [declared]
-    for (const ref of refs) {
-      const target = typeof ref === 'string' && /^\.\.?\//u.test(ref) ? relative(next, ref) : undefined
-      if (target) queue.push(target.endsWith('.json') ? target : target + '.json')
-      else opaque = true
+const isConfig = (path: string): boolean => /(^|\/)tsconfig[\w.-]*\.json$/u.test(path)
+
+/** The local bases of a configuration, in order, or null when one of them cannot be read here. */
+function bases(data: Inventory, path: string): { local: string[]; packaged: boolean } | null {
+  const declared = data.files.get(path)?.['extends']
+  const refs: unknown[] = declared === undefined ? [] : Array.isArray(declared) ? declared : [declared]
+  const local: string[] = []
+  let packaged = false
+  for (const ref of refs) {
+    if (typeof ref !== 'string') return null
+    if (!/^[./\\]/u.test(ref)) {
+      packaged = true
+      continue
     }
+    const target = /^\.\.?\//u.test(ref) ? relative(path, ref) : undefined
+    const file = target && (target.endsWith('.json') ? target : target + '.json')
+    if (!file || !isConfig(file) || !data.originals.has(file)) return null
+    local.push(file)
   }
-  return { files, opaque }
+  return { local, packaged }
 }
+
+/** Configuration paths that build tools name explicitly. */
+function referenced(data: Inventory): boolean {
+  const known = (file: string, value: unknown, base: string): boolean => {
+    if (Array.isArray(value)) return value.every((item) => known(file, item, base))
+    if (!value || typeof value !== 'object') return true
+    return Object.entries(value).every(([key, item]) => {
+      if (key !== 'tsConfig') return known(file, item, base)
+      const refs: unknown[] = Array.isArray(item) ? item : [item]
+      return refs.every(
+        (ref) => typeof ref === 'string' && data.originals.has(join(base, ref.replace(/^\.\//u, '')))
+      )
+    })
+  }
+  return [...data.files].every(([path, content]) => {
+    const tool = /(^|\/)(angular|project)\.json$/u.exec(path)
+    if (!tool) return true
+    // Angular paths start at the workspace file; Nx paths start at the root.
+    const base = tool[2] === 'angular' ? path.slice(0, -'angular.json'.length - 1) || '.' : '.'
+    return known(path, content, base)
+  })
+}
+
+/** Whether every configuration that could inherit the target is visible and readable. */
+function readable(data: Inventory): boolean {
+  return (
+    !data.strays.size &&
+    ![...data.blocked].some((path) => isConfig(path) || /(^|\/)(angular|project)\.json$/u.test(path)) &&
+    [...data.originals.keys()].every((path) => bases(data, path) !== null) &&
+    referenced(data)
+  )
+}
+
+interface Effective {
+  /** Settings after inheritance, as TypeScript merges them: later bases and the file itself win. */
+  readonly options: Readonly<Record<string, unknown>>
+  readonly heir: boolean
+  readonly packaged: boolean
+}
+function effective(
+  data: Inventory,
+  path: string,
+  target: string,
+  section: string,
+  added: string,
+  seen: ReadonlySet<string> = new Set()
+): Effective {
+  const found = bases(data, path)
+  if (!found || seen.has(path)) return { options: {}, heir: false, packaged: true }
+  let options: Record<string, unknown> = {}
+  let heir = path === target
+  let packaged = found.packaged
+  for (const base of found.local) {
+    const inherited = effective(data, base, target, section, added, new Set([...seen, path]))
+    options = { ...options, ...inherited.options }
+    heir ||= inherited.heir
+    packaged ||= inherited.packaged
+  }
+  options = { ...options, ...record(data.files.get(path)?.[section]) }
+  // The target is read as it would be after the insertion.
+  if (path === target) options[added] = true
+  return { options, heir, packaged }
+}
+
 /** The deepest project that holds a file, or none. */
 function owner(projects: readonly Project[], path: string): string | null {
   const holding = projects.filter((p) => p.relativePath === '.' || path.startsWith(p.relativePath + '/'))
@@ -77,37 +139,30 @@ async function propose(
   setting: (typeof settings)[number]
 ): Promise<{ state: Observed['state']; editable: boolean; proposal?: InsertProposal }> {
   const unknown = { state: 'unknown', editable: false } as const
-  if (!proven(project, setting.technology)) return unknown
-  const local = join(project.relativePath, 'tsconfig.json')
-  const path = data.originals.has(local) ? local : 'tsconfig.json'
+  // Only a project's own file is edited. Falling back to another one would be a guess.
+  const path = join(project.relativePath, 'tsconfig.json')
   const bytes = data.originals.get(path)
-  if (!bytes) return unknown
+  if (!bytes || !proven(project, setting.technology) || !readable(data)) return unknown
+  const [section, name] = setting.key.split('.') as [string, string]
   const heirs = [...data.originals.keys()]
     .filter((other) => other !== path)
-    .map((other) => ({ other, ...chain(data, other) }))
-    .filter((heir) => heir.files.has(path))
-  // An unreadable configuration could be another user of this file.
-  const unread = [...data.blocked].some((p) => /(^|\/)tsconfig[\w.-]*\.json$/u.test(p))
-  const users = projects.filter((p) => {
-    const own = join(p.relativePath, 'tsconfig.json')
-    return (data.originals.has(own) ? own : 'tsconfig.json') === path
-  })
-  const shared = unread || users.length > 1 || heirs.some((h) => owner(projects, h.other) !== project.id)
-  // A configuration that inherits this file and turns the setting off decides otherwise.
-  const [section, name] = setting.key.split('.') as [string, string]
-  const off = new Set([name, ...settingMembers[setting.key]])
-  if (setting.technology === 'angular') off.add('fullTemplateTypeCheck')
-  const overridden = heirs.some((heir) =>
-    [...heir.files].some(
-      (file) =>
-        file !== path &&
-        Object.entries(record(data.files.get(file)?.[section])).some(
-          ([key, value]) => value === false && off.has(key)
-        )
-    )
+    .map((other) => ({ other, ...effective(data, other, path, section, name) }))
+    .filter((config) => config.heir)
+  // A script project below a root configuration, with none of its own, uses the root one.
+  const borrowed = projects.some(
+    (p) =>
+      p.id !== project.id &&
+      path === 'tsconfig.json' &&
+      p.technologies.some((t) => ['javascript', 'typescript', 'angular'].includes(t.id)) &&
+      ![...data.originals.keys()].some((config) => config.startsWith(p.relativePath + '/'))
   )
-  if (overridden) return { state: 'contrary', editable: false }
-  if (heirs.some((h) => h.opaque)) return unknown
+  const shared = borrowed || heirs.some((h) => owner(projects, h.other) !== project.id)
+  // Any value but true, null included, leaves the setting off in an heir.
+  const watched = [name, ...settingMembers[setting.key]]
+  if (setting.technology === 'angular') watched.push('fullTemplateTypeCheck')
+  if (heirs.some((h) => watched.some((key) => Object.hasOwn(h.options, key) && h.options[key] !== true)))
+    return { state: 'contrary', editable: false }
+  if (heirs.some((h) => h.packaged)) return unknown
   try {
     const proposal = await proposeBooleanInsert({ path, key: setting.key, bytes, shared })
     return { state: proposal.state, editable: proposal.editable, proposal }
