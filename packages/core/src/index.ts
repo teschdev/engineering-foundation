@@ -34,3 +34,18 @@ export {
   type Compared,
   type Comparison
 } from './baseline.js'
+export {
+  booleanKeys,
+  classify,
+  composeChanges,
+  operationId,
+  type Candidate as ChangeCandidate,
+  type ChangeConflict,
+  type ChangeSet,
+  type ChangeTarget,
+  type Classification,
+  type Effect,
+  type Intent,
+  type Observed,
+  type Operation
+} from './change.js'
