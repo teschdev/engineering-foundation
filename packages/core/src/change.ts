@@ -1,342 +1,297 @@
 // SPDX-License-Identifier: MPL-2.0
-import type { AssessmentScope } from "@eft/contracts";
-import { canonicalJson } from "./baseline.js";
+import type { AssessmentScope } from '@eft/contracts'
+import { canonicalJson } from './baseline.js'
 
 export type Classification =
-  | "automatic-after-consent"
-  | "assisted"
-  | "manual"
-  | "investigation-required"
-  | "unsupported"
-  | "conflicting";
+  'automatic-after-consent' | 'assisted' | 'manual' | 'investigation-required' | 'unsupported' | 'conflicting'
 
 export interface ChangeTarget {
-  readonly scope: AssessmentScope;
-  readonly capabilityId: string;
+  readonly scope: AssessmentScope
+  readonly capabilityId: string
 }
 /** What a provider established about one desired state. It never supplies missing evidence. */
 export interface Observed {
-  readonly applicability: "applicable" | "not-applicable" | "unknown";
-  readonly state:
-    "absent" | "satisfied" | "contrary" | "unreadable" | "unknown";
-  readonly providers: number;
+  readonly applicability: 'applicable' | 'not-applicable' | 'unknown'
+  readonly state: 'absent' | 'satisfied' | 'contrary' | 'unreadable' | 'unknown'
+  readonly providers: number
   /** A plain, unshared file whose effective value the provider fully understands. */
-  readonly editable: boolean;
+  readonly editable: boolean
   /** The effect has been qualified for writing on this platform and version. */
-  readonly qualified: boolean;
+  readonly qualified: boolean
 }
-export const booleanKeys = [
-  "compilerOptions.strict",
-  "angularCompilerOptions.strictTemplates",
-] as const;
+export const booleanKeys = ['compilerOptions.strict', 'angularCompilerOptions.strictTemplates'] as const
 /** The closed vocabulary. There is no update, delete, move, replace, install or run. */
 export type Effect =
   | {
-      readonly kind: "insert-boolean";
-      readonly path: string;
-      readonly key: (typeof booleanKeys)[number];
-      readonly value: true;
-      readonly beforeDigest: string;
+      readonly kind: 'insert-boolean'
+      readonly path: string
+      readonly key: (typeof booleanKeys)[number]
+      readonly value: true
+      readonly beforeDigest: string
     }
   | {
-      readonly kind: "create-document";
-      readonly path: string;
-      readonly contentDigest: string;
-    };
+      readonly kind: 'create-document'
+      readonly path: string
+      readonly contentDigest: string
+    }
 
 export interface Candidate {
-  readonly target: ChangeTarget;
-  readonly observed: Observed;
-  readonly effect?: Effect;
+  readonly target: ChangeTarget
+  readonly observed: Observed
+  /** Validated whatever the observed state: an effect outside the vocabulary fails the whole call. */
+  readonly effect?: Effect
   /** Effects that must be planned before this one. They are never added on the caller's behalf. */
-  readonly requires?: readonly Effect[];
+  readonly requires?: readonly Effect[]
 }
 export interface Operation {
-  readonly id: string;
-  readonly effect: Effect;
-  readonly requires: readonly string[];
-  readonly targets: readonly ChangeTarget[];
+  readonly id: string
+  readonly effect: Effect
+  readonly requires: readonly string[]
+  readonly targets: readonly ChangeTarget[]
 }
 export interface Intent {
-  readonly target: ChangeTarget;
-  readonly classification: Classification;
-  readonly operationId: string | null;
+  readonly target: ChangeTarget
+  readonly classification: Classification
+  readonly operationId: string | null
   /** Waits for a later plan: its file already has an operation here, or a prerequisite is waiting. */
-  readonly deferred: boolean;
+  readonly deferred: boolean
 }
 export interface ChangeConflict {
   readonly reason:
-    | "contradictory-observation"
-    | "distinct-effects"
-    | "path-collision"
-    | "missing-prerequisite"
-    | "dependency-cycle";
-  readonly operationIds: readonly string[];
-  readonly paths: readonly string[];
+    | 'contradictory-observation'
+    | 'distinct-effects'
+    | 'path-collision'
+    | 'missing-prerequisite'
+    | 'dependency-cycle'
+  readonly operationIds: readonly string[]
+  readonly paths: readonly string[]
 }
 export interface ChangeSet {
-  readonly intents: readonly Intent[];
-  readonly operations: readonly Operation[];
-  readonly conflicts: readonly ChangeConflict[];
+  readonly intents: readonly Intent[]
+  readonly operations: readonly Operation[]
+  readonly conflicts: readonly ChangeConflict[]
 }
 
 /** Returns null when nothing has to change. */
 export function classify(observed: Observed): Classification | null {
-  const { applicability, state, providers, editable, qualified } = observed;
-  if (applicability === "not-applicable") return null;
-  if (
-    applicability === "unknown" ||
-    state === "unreadable" ||
-    state === "unknown"
-  )
-    return "investigation-required";
-  if (state === "satisfied") return null;
+  const { applicability, state, providers, editable, qualified } = observed
+  if (applicability === 'not-applicable') return null
+  if (applicability === 'unknown' || state === 'unreadable' || state === 'unknown')
+    return 'investigation-required'
+  if (state === 'satisfied') return null
   // An explicit contrary setting is a decision someone made. It is preserved.
-  if (state === "contrary") return "conflicting";
-  if (providers < 1) return "unsupported";
-  if (!editable) return "manual";
-  if (providers > 1) return "assisted";
-  return qualified ? "automatic-after-consent" : "assisted";
+  if (state === 'contrary') return 'conflicting'
+  if (providers < 1) return 'unsupported'
+  if (!editable) return 'manual'
+  if (providers > 1) return 'assisted'
+  return qualified ? 'automatic-after-consent' : 'assisted'
 }
 
-const digest = /^sha256:[a-f0-9]{64}$/u;
+const digest = /^sha256:[a-f0-9]{64}$/u
 // Case and Unicode form do not separate files on every supported platform.
-const fold = (text: string): string =>
-  text.normalize("NFC").toUpperCase().toLowerCase();
+const fold = (text: string): string => text.normalize('NFC').toUpperCase().toLowerCase()
 function safePath(path: string): boolean {
-  return (
-    path.length <= 4096 &&
-    !/[\p{Cc}\\:]/u.test(path) &&
-    path.split("/").every(safeSegment)
-  );
+  return path.length <= 4096 && !/[\p{Cc}\\:]/u.test(path) && path.split('/').every(safeSegment)
 }
 // Some filesystems ignore case, trailing dots and spaces or format characters, and keep short names.
 function safeSegment(part: string): boolean {
-  const name = fold(part);
+  const name = fold(part)
   return (
-    name !== "" &&
+    name !== '' &&
     !/[. ]$/u.test(name) &&
     !/[\p{Cf}<>"|?*]/u.test(name) &&
-    name !== ".git" &&
+    name !== '.git' &&
     !/^git~\d+$/u.test(name) &&
     // Windows device names, with or without an extension.
-    !/^(?:con|prn|aux|nul|conin\$|conout\$|(?:com|lpt)[0-9¹²³]) *(?:\.|$)/u.test(
-      name,
-    )
-  );
+    !/^(?:con|prn|aux|nul|conin\$|conout\$|(?:com|lpt)[0-9¹²³]) *(?:\.|$)/u.test(name)
+  )
 }
 function checked(effect: Effect): Effect {
-  if (!safePath(effect.path)) throw Error("invalid-effect");
-  if (effect.kind === "insert-boolean") {
-    const { kind, path, key, value, beforeDigest } = effect;
-    if (
-      !booleanKeys.includes(key) ||
-      value !== true ||
-      !digest.test(beforeDigest) ||
-      !path.endsWith(".json")
-    )
-      throw Error("invalid-effect");
-    return { kind, path, key, value, beforeDigest };
+  if (!safePath(effect.path)) throw Error('invalid-effect')
+  if (effect.kind === 'insert-boolean') {
+    const { kind, path, key, value, beforeDigest } = effect
+    if (!booleanKeys.includes(key) || value !== true || !digest.test(beforeDigest) || !path.endsWith('.json'))
+      throw Error('invalid-effect')
+    return { kind, path, key, value, beforeDigest }
   }
-  if (effect.kind !== "create-document") throw Error("invalid-effect");
-  const { kind, path, contentDigest } = effect;
-  if (!digest.test(contentDigest) || !path.endsWith(".md"))
-    throw Error("invalid-effect");
-  return { kind, path, contentDigest };
+  if (effect.kind !== 'create-document') throw Error('invalid-effect')
+  const { kind, path, contentDigest } = effect
+  if (!digest.test(contentDigest) || !path.endsWith('.md')) throw Error('invalid-effect')
+  return { kind, path, contentDigest }
 }
 export async function operationId(effect: Effect): Promise<string> {
-  const bytes = new TextEncoder().encode(
-    "eft-operation-v1\0" + canonicalJson(checked(effect)),
-  );
-  const hash = await globalThis.crypto.subtle.digest("SHA-256", bytes);
-  return (
-    "sha256:" +
-    Array.from(new Uint8Array(hash), (b) =>
-      b.toString(16).padStart(2, "0"),
-    ).join("")
-  );
+  const bytes = new TextEncoder().encode('eft-operation-v1\0' + canonicalJson(checked(effect)))
+  const hash = await globalThis.crypto.subtle.digest('SHA-256', bytes)
+  return 'sha256:' + Array.from(new Uint8Array(hash), (b) => b.toString(16).padStart(2, '0')).join('')
 }
 
-const byText = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+const byText = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0)
 
 interface Draft {
-  readonly effect: Effect;
-  readonly requires: Set<string>;
-  readonly targets: Map<string, ChangeTarget>;
+  readonly effect: Effect
+  readonly requires: Set<string>
+  readonly targets: Map<string, ChangeTarget>
 }
 
 /** Turns observations into intents and an ordered, conflict-free list of operations. */
-export async function composeChanges(
-  candidates: readonly Candidate[],
-): Promise<ChangeSet> {
-  const drafts = new Map<string, Draft>();
-  const found: Omit<Intent, "deferred">[] = [];
+export async function composeChanges(candidates: readonly Candidate[]): Promise<ChangeSet> {
+  const drafts = new Map<string, Draft>()
+  const found: Omit<Intent, 'deferred'>[] = []
   // Effects that another observation says cannot, or need not, be applied.
-  const disputed = new Set<string>();
+  const disputed = new Set<string>()
+  // Files some observation cannot read or edit. That is true of every effect on them.
+  const blocked = new Set<string>()
+  // Effects already in place count as met prerequisites.
+  const satisfied = new Set<string>()
   for (const { target, observed, effect, requires = [] } of candidates) {
-    let classification = classify(observed);
+    let classification = classify(observed)
     // Only one understood provider on an editable file leads to an operation.
     // A not-applicable target says nothing about the file.
     const eligible =
-      (classification === "automatic-after-consent" ||
-        classification === "assisted") &&
+      (classification === 'automatic-after-consent' || classification === 'assisted') &&
       observed.providers === 1 &&
-      observed.editable;
-    let id: string | null = null;
-    if (effect && !eligible && observed.applicability !== "not-applicable")
-      disputed.add(await operationId(effect));
-    if (!classification) continue;
+      observed.editable
+    let id: string | null = null
+    if (effect && !eligible && observed.applicability !== 'not-applicable') {
+      const other = await operationId(effect)
+      disputed.add(other)
+      if (observed.state === 'satisfied') satisfied.add(other)
+      if (!observed.editable || observed.state === 'unreadable') blocked.add(fold(effect.path))
+    }
+    if (!classification) continue
     if (eligible && effect) {
-      id = await operationId(effect);
+      id = await operationId(effect)
       const draft = drafts.get(id) ?? {
         effect: checked(effect),
         requires: new Set(),
-        targets: new Map(),
-      };
-      for (const needed of requires)
-        draft.requires.add(await operationId(needed));
-      draft.targets.set(canonicalJson(target), target);
-      drafts.set(id, draft);
+        targets: new Map()
+      }
+      for (const needed of requires) draft.requires.add(await operationId(needed))
+      draft.targets.set(canonicalJson(target), target)
+      drafts.set(id, draft)
     } else if (eligible) {
       // Nothing can apply it, so it is not offered as a change.
-      classification = "manual";
+      classification = 'manual'
     }
-    found.push({ target, classification, operationId: id });
+    found.push({ target, classification, operationId: id })
   }
 
-  const conflicts: ChangeConflict[] = [];
-  const rejected = new Set<string>();
-  function reject(
-    reason: ChangeConflict["reason"],
-    ids: readonly string[],
-  ): void {
-    const sorted = [...ids].sort(byText);
+  const conflicts: ChangeConflict[] = []
+  const rejected = new Set<string>()
+  function reject(reason: ChangeConflict['reason'], ids: readonly string[]): void {
+    const sorted = [...ids].sort(byText)
     conflicts.push({
       reason,
       operationIds: sorted,
-      paths: [
-        ...new Set(sorted.flatMap((id) => drafts.get(id)?.effect.path ?? [])),
-      ].sort(byText),
-    });
-    for (const id of sorted) rejected.add(id);
+      paths: [...new Set(sorted.flatMap((id) => drafts.get(id)?.effect.path ?? []))].sort(byText)
+    })
+    for (const id of sorted) rejected.add(id)
   }
   const order = [...drafts.keys()].sort(
-    (a, b) =>
-      byText(drafts.get(a)!.effect.path, drafts.get(b)!.effect.path) ||
-      byText(a, b),
-  );
+    (a, b) => byText(drafts.get(a)!.effect.path, drafts.get(b)!.effect.path) || byText(a, b)
+  )
   for (const id of order)
-    if (disputed.has(id)) reject("contradictory-observation", [id]);
+    if (disputed.has(id) || blocked.has(fold(drafts.get(id)!.effect.path)))
+      reject('contradictory-observation', [id])
+  for (const draft of drafts.values())
+    for (const needed of draft.requires)
+      if (satisfied.has(needed) && !drafts.has(needed)) draft.requires.delete(needed)
 
-  const files = new Map<string, string[]>();
+  const files = new Map<string, string[]>()
   for (const id of order) {
-    const key = fold(drafts.get(id)!.effect.path);
-    files.set(key, [...(files.get(key) ?? []), id]);
+    const key = fold(drafts.get(id)!.effect.path)
+    files.set(key, [...(files.get(key) ?? []), id])
   }
-  const keys = [...files.keys()].sort(byText);
+  const keys = [...files.keys()].sort(byText)
   for (const key of keys) {
-    const ids = files.get(key)!;
-    if (ids.length < 2) continue;
-    const effects = ids.map((id) => drafts.get(id)!.effect);
-    const inserts = effects.flatMap((e) =>
-      e.kind === "insert-boolean" ? [e] : [],
-    );
+    const ids = files.get(key)!
+    if (ids.length < 2) continue
+    const effects = ids.map((id) => drafts.get(id)!.effect)
+    const inserts = effects.flatMap((e) => (e.kind === 'insert-boolean' ? [e] : []))
     // Inserts of different keys over the same bytes of the same file are compatible.
     const compatible =
       inserts.length === effects.length &&
       new Set(inserts.map((e) => e.path)).size === 1 &&
       new Set(inserts.map((e) => e.beforeDigest)).size === 1 &&
-      new Set(inserts.map((e) => e.key)).size === inserts.length;
-    if (!compatible) reject("distinct-effects", ids);
+      new Set(inserts.map((e) => e.key)).size === inserts.length
+    if (!compatible) reject('distinct-effects', ids)
   }
   // One path cannot be both a file and a directory.
   for (const key of keys) {
-    const below = keys.filter((other) => other.startsWith(key + "/"));
+    const below = keys.filter((other) => other.startsWith(key + '/'))
     if (below.length)
       reject(
-        "path-collision",
-        [key, ...below].flatMap((k) => files.get(k)!),
-      );
+        'path-collision',
+        [key, ...below].flatMap((k) => files.get(k)!)
+      )
   }
 
   // Everything an operation depends on, directly or not.
-  const needs = new Map<string, Set<string>>();
+  const needs = new Map<string, Set<string>>()
   for (const id of order) {
-    const seen = new Set<string>();
-    const queue = [...drafts.get(id)!.requires];
+    const seen = new Set<string>()
+    const queue = [...drafts.get(id)!.requires]
     for (let next = queue.pop(); next !== undefined; next = queue.pop()) {
-      if (seen.has(next)) continue;
-      seen.add(next);
-      queue.push(...(drafts.get(next)?.requires ?? []));
+      if (seen.has(next)) continue
+      seen.add(next)
+      queue.push(...(drafts.get(next)?.requires ?? []))
     }
-    needs.set(id, seen);
+    needs.set(id, seen)
   }
-  const circular = new Set<string>();
+  const circular = new Set<string>()
   for (const id of order) {
-    if (circular.has(id) || !needs.get(id)!.has(id)) continue;
-    const cycle = order.filter(
-      (other) => needs.get(id)!.has(other) && needs.get(other)!.has(id),
-    );
-    for (const member of cycle) circular.add(member);
-    reject("dependency-cycle", cycle);
+    if (circular.has(id) || !needs.get(id)!.has(id)) continue
+    const cycle = order.filter((other) => needs.get(id)!.has(other) && needs.get(other)!.has(id))
+    for (const member of cycle) circular.add(member)
+    reject('dependency-cycle', cycle)
   }
   const missing = order.filter(
-    (id) =>
-      !rejected.has(id) &&
-      [...needs.get(id)!].some((r) => !drafts.has(r) || rejected.has(r)),
-  );
-  if (missing.length) reject("missing-prerequisite", missing);
+    (id) => !rejected.has(id) && [...needs.get(id)!].some((r) => !drafts.has(r) || rejected.has(r))
+  )
+  if (missing.length) reject('missing-prerequisite', missing)
 
   // Prerequisites first, one operation per file. What cannot be placed now waits for a later plan.
-  const pending = order.filter((id) => !rejected.has(id));
-  const placed: string[] = [];
-  const taken = new Set<string>();
-  const deferred = new Set<string>();
+  const pending = order.filter((id) => !rejected.has(id))
+  const placed: string[] = []
+  const taken = new Set<string>()
+  const deferred = new Set<string>()
   while (pending.length) {
     const next = pending.findIndex((id) =>
-      [...drafts.get(id)!.requires].every(
-        (r) => placed.includes(r) || deferred.has(r),
-      ),
-    );
-    const [id] = pending.splice(next, 1) as [string];
-    const draft = drafts.get(id)!;
-    const file = fold(draft.effect.path);
-    if (taken.has(file) || [...draft.requires].some((r) => deferred.has(r)))
-      deferred.add(id);
+      [...drafts.get(id)!.requires].every((r) => placed.includes(r) || deferred.has(r))
+    )
+    const [id] = pending.splice(next, 1) as [string]
+    const draft = drafts.get(id)!
+    const file = fold(draft.effect.path)
+    if (taken.has(file) || [...draft.requires].some((r) => deferred.has(r))) deferred.add(id)
     else {
-      placed.push(id);
-      taken.add(file);
+      placed.push(id)
+      taken.add(file)
     }
   }
 
   const operations = placed.map((id): Operation => {
-    const draft = drafts.get(id)!;
+    const draft = drafts.get(id)!
     return {
       id,
       effect: draft.effect,
       requires: [...draft.requires].sort(byText),
-      targets: [...draft.targets.keys()]
-        .sort(byText)
-        .map((key) => draft.targets.get(key)!),
-    };
-  });
+      targets: [...draft.targets.keys()].sort(byText).map((key) => draft.targets.get(key)!)
+    }
+  })
   // Rejected intents keep the operation ID, which is how a conflict is traced to them.
-  const intents = new Map<string, Intent>();
+  const intents = new Map<string, Intent>()
   for (const intent of found) {
-    const id = intent.operationId;
+    const id = intent.operationId
     const result: Intent = {
       ...intent,
-      classification:
-        id && rejected.has(id) ? "conflicting" : intent.classification,
-      deferred: !!id && deferred.has(id),
-    };
-    intents.set(canonicalJson(result), result);
+      classification: id && rejected.has(id) ? 'conflicting' : intent.classification,
+      deferred: !!id && deferred.has(id)
+    }
+    intents.set(canonicalJson(result), result)
   }
   return {
     intents: [...intents.keys()].sort(byText).map((key) => intents.get(key)!),
     operations,
-    conflicts: conflicts.sort((a, b) =>
-      byText(canonicalJson(a), canonicalJson(b)),
-    ),
-  };
+    conflicts: conflicts.sort((a, b) => byText(canonicalJson(a), canonicalJson(b)))
+  }
 }
