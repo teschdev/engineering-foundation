@@ -65,23 +65,28 @@ function bases(data: Inventory, path: string): { local: string[]; packaged: bool
 
 /** Configuration paths that build tools name explicitly. */
 function referenced(data: Inventory): boolean {
-  const known = (file: string, value: unknown, base: string): boolean => {
-    if (Array.isArray(value)) return value.every((item) => known(file, item, base))
+  const known = (file: string, value: unknown, base: string, here: string): boolean => {
+    if (Array.isArray(value)) return value.every((item) => known(file, item, base, here))
     if (!value || typeof value !== 'object') return true
     return Object.entries(value).every(([key, item]) => {
-      if (key !== 'tsConfig') return known(file, item, base)
+      if (key !== 'tsConfig') return known(file, item, base, here)
       const refs: unknown[] = Array.isArray(item) ? item : [item]
-      return refs.every(
-        (ref) => typeof ref === 'string' && data.originals.has(join(base, ref.replace(/^\.\//u, '')))
-      )
+      return refs.every((ref) => {
+        if (typeof ref !== 'string') return false
+        const expanded = ref
+          .replace(/^\{workspaceRoot\}\//u, '')
+          .replace(/^\{projectRoot\}\//u, here === '.' ? '' : here + '/')
+        return data.originals.has(join(base, expanded.replace(/^\.\//u, '')))
+      })
     })
   }
   return [...data.files].every(([path, content]) => {
     const tool = /(^|\/)(angular|project)\.json$/u.exec(path)
     if (!tool) return true
     // Angular paths start at the workspace file; Nx paths start at the root.
-    const base = tool[2] === 'angular' ? path.slice(0, -'angular.json'.length - 1) || '.' : '.'
-    return known(path, content, base)
+    const cut = path.lastIndexOf('/')
+    const here = cut < 0 ? '.' : path.slice(0, cut)
+    return known(path, content, tool[2] === 'angular' ? here : '.', here)
   })
 }
 
@@ -89,6 +94,8 @@ function referenced(data: Inventory): boolean {
 function readable(data: Inventory): boolean {
   return (
     !data.strays.size &&
+    // Something was not walked, so a configuration could be there.
+    !['depth-limit', 'unreadable-directory', 'unreadable-root'].some((code) => data.issues.has(code)) &&
     ![...data.blocked].some((path) => isConfig(path) || /(^|\/)(angular|project)\.json$/u.test(path)) &&
     [...data.originals.keys()].every((path) => bases(data, path) !== null) &&
     referenced(data)
@@ -101,29 +108,40 @@ interface Effective {
   readonly heir: boolean
   readonly packaged: boolean
 }
-function effective(
+/** One evaluation per file, so repeated and shared bases cost nothing more. */
+function evaluator(
   data: Inventory,
-  path: string,
   target: string,
   section: string,
-  added: string,
-  seen: ReadonlySet<string> = new Set()
-): Effective {
-  const found = bases(data, path)
-  if (!found || seen.has(path)) return { options: {}, heir: false, packaged: true }
-  let options: Record<string, unknown> = {}
-  let heir = path === target
-  let packaged = found.packaged
-  for (const base of found.local) {
-    const inherited = effective(data, base, target, section, added, new Set([...seen, path]))
-    options = { ...options, ...inherited.options }
-    heir ||= inherited.heir
-    packaged ||= inherited.packaged
+  added: string
+): (path: string) => Effective {
+  const done = new Map<string, Effective>()
+  const open = new Set<string>()
+  const visit = (path: string): Effective => {
+    const cached = done.get(path)
+    if (cached) return cached
+    const found = bases(data, path)
+    // A cycle or an unreadable base leaves the settings unknown.
+    if (!found || open.has(path) || open.size >= 64) return { options: {}, heir: false, packaged: true }
+    open.add(path)
+    let options: Record<string, unknown> = {}
+    let heir = path === target
+    let packaged = found.packaged
+    for (const base of found.local) {
+      const inherited = visit(base)
+      options = { ...options, ...inherited.options }
+      heir ||= inherited.heir
+      packaged ||= inherited.packaged
+    }
+    options = { ...options, ...record(data.files.get(path)?.[section]) }
+    // The target is read as it would be after the insertion.
+    if (path === target) options[added] = true
+    open.delete(path)
+    const result = { options, heir, packaged }
+    done.set(path, result)
+    return result
   }
-  options = { ...options, ...record(data.files.get(path)?.[section]) }
-  // The target is read as it would be after the insertion.
-  if (path === target) options[added] = true
-  return { options, heir, packaged }
+  return visit
 }
 
 /** The deepest project that holds a file, or none. */
@@ -144,16 +162,18 @@ async function propose(
   const bytes = data.originals.get(path)
   if (!bytes || !proven(project, setting.technology) || !readable(data)) return unknown
   const [section, name] = setting.key.split('.') as [string, string]
+  const evaluate = evaluator(data, path, section, name)
   const heirs = [...data.originals.keys()]
     .filter((other) => other !== path)
-    .map((other) => ({ other, ...effective(data, other, path, section, name) }))
+    .map((other) => ({ other, ...evaluate(other) }))
     .filter((config) => config.heir)
   // A script project below a root configuration, with none of its own, uses the root one.
   const borrowed = projects.some(
     (p) =>
       p.id !== project.id &&
       path === 'tsconfig.json' &&
-      p.technologies.some((t) => ['javascript', 'typescript', 'angular'].includes(t.id)) &&
+      (p.technologies.some((t) => t.id === 'typescript' || t.id === 'angular') ||
+        [...data.texts.keys()].some((f) => f.startsWith(p.relativePath + '/') && /\.[cm]?tsx?$/u.test(f))) &&
       ![...data.originals.keys()].some((config) => config.startsWith(p.relativePath + '/'))
   )
   const shared = borrowed || heirs.some((h) => owner(projects, h.other) !== project.id)

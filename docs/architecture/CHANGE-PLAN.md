@@ -29,5 +29,7 @@ configuration, and overrides in configurations that inherit the file. It writes 
   proposal for these settings, and one used by another directory is left to a person.
 - Configurations in skipped directories such as `build` or `dist`, and ones passed to a tool
   only on its command line under an unrelated name, are not seen.
+- A `tsconfig.json` with comments is not edited, and its current settings are reported as
+  still to investigate. New projects from some tools ship with such comments.
 - "Absent" means off only up to TypeScript 5 and Angular 21. The planner proposes only for those majors, proven by a lockfile or installed package.
 - There is no command line, import, consent or application.

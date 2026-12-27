@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, describe, expect, test } from 'vitest'
@@ -125,6 +125,36 @@ describe('planning from a real project', () => {
     ]
   ])('proposes nothing when %s', async (_name, files) => {
     expect(paths(await plan(project(files)))).toEqual([])
+  })
+  test('repeated bases are evaluated once', async () => {
+    const chain: Files = {}
+    for (let i = 0; i < 30; i++) {
+      const next = i === 29 ? './tsconfig.json' : `./tsconfig.d${i + 1}.json`
+      chain[`tsconfig.d${i}.json`] = { extends: [next, next] }
+    }
+    expect(paths(await plan(project(chain)))).toEqual(['tsconfig.json'])
+  }, 20000)
+  test('a linked configuration or directory stops the proposal', async () => {
+    for (const name of ['app.tsconfig.json', 'linked']) {
+      const root = project()
+      symlinkSync(temporary(), join(root, name))
+      expect(paths(await plan(root))).toEqual([])
+    }
+  })
+  test('a configuration deeper than the walk stops the proposal', async () => {
+    const deep = 'a/b/c/d/e/f/g/h/i/j/k/l/m/tsconfig.json'
+    expect(paths(await plan(project({ [deep]: heir({ strict: false }) })))).toEqual([])
+  })
+  test('understands the path tokens of build tools', async () => {
+    const tool = (tsConfig: string): object => ({ targets: { build: { options: { tsConfig } } } })
+    for (const reference of ['{projectRoot}/tsconfig.app.json', '{workspaceRoot}/tsconfig.app.json']) {
+      const result = await plan(project({ 'project.json': tool(reference), 'tsconfig.app.json': heir({}) }))
+      expect(paths(result)).toEqual(['tsconfig.json'])
+    }
+  })
+  test('a plain script package below does not borrow the root file', async () => {
+    const result = await plan(project({ 'scripts/package.json': { type: 'commonjs' } }))
+    expect(paths(result)).toEqual(['tsconfig.json'])
   })
   test('an heir that turns the setting back on does not conflict', async () => {
     const result = await plan(

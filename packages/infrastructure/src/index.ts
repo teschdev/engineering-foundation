@@ -226,6 +226,8 @@ export function snapshot(
         const relative = prefix + name
         const info = lstatSync(join(base, relative))
         if (info.isSymbolicLink()) {
+          // A link without an extension may be a directory, which could hold configurations.
+          if (/tsconfig.*\.json$/i.test(name) || !/\.[a-z0-9]+$/i.test(name)) strays.add(relative)
           issues.add('unsafe-path')
           blocked.add(relative)
         } else if (info.isDirectory()) {
