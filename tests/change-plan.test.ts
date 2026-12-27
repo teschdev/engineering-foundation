@@ -175,6 +175,13 @@ describe('change plan', () => {
       (c): unknown => (c.operations[0]!.targets = [{ scope, capabilityId: 'quality.lint' }])
     ],
     ['no target', (c): unknown => (c.operations[0]!.targets = [])],
+    [
+      'a conflict nobody reported',
+      (c): unknown =>
+        (c.conflicts = [
+          { reason: 'distinct-effects', operationIds: ['sha256:' + 'a'.repeat(64)], paths: [] }
+        ])
+    ],
     ['no intent', (c): unknown => (c.intents = [])],
     ['an intent without its operation', (c): unknown => c.operations.pop()],
     [
@@ -192,6 +199,9 @@ describe('change plan', () => {
     await expect(sealPlan(await baseline(), changes, [...previews, other], now)).rejects.toThrow(
       'plan-preview-mismatch'
     )
+    await expect(
+      sealPlan(await baseline(), changes, previews, '+010000-01-01T00:00:00.000Z')
+    ).rejects.toThrow('invalid-plan-time')
     await expect(sealPlan(await baseline(), changes, previews, 'yesterday')).rejects.toThrow(
       'invalid-plan-time'
     )

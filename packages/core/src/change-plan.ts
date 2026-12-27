@@ -89,6 +89,11 @@ async function checkContent(content: ChangePlanContent): Promise<void> {
   if (lists.some((list) => list.length > limit)) throw Error('plan-too-large')
   const rejected = new Set(conflicts.flatMap((c) => c.operationIds))
   const known = new Set<string>()
+  // Indexed once: a plan at the size limit must not cost a scan per entry.
+  const wanted = new Set(
+    intents.flatMap((i) => (i.deferred ? [] : [canonicalJson([i.operationId, i.target])]))
+  )
+  const planned = new Map<string, Set<string>>()
   const files: string[] = []
   for (const operation of operations) {
     const { id, effect, requires, targets } = operation
@@ -100,12 +105,13 @@ async function checkContent(content: ChangePlanContent): Promise<void> {
     known.add(id)
     files.push(fold(effect.path))
     if (rejected.has(id) || !targets.length) throw Error('plan-intent-mismatch')
-    for (const target of targets) {
-      const key = canonicalJson(target)
-      if (!intents.some((i) => i.operationId === id && !i.deferred && canonicalJson(i.target) === key))
-        throw Error('plan-intent-mismatch')
-    }
+    const keys = new Set(targets.map((target) => canonicalJson(target)))
+    if (!targets.every((target) => wanted.has(canonicalJson([id, target]))))
+      throw Error('plan-intent-mismatch')
+    planned.set(id, keys)
   }
+  const named = new Set(intents.flatMap((i) => (i.classification === 'conflicting' ? [i.operationId] : [])))
+  if (![...rejected].every((id) => named.has(id))) throw Error('plan-intent-mismatch')
   // One operation per file, and no path that is both a file and a directory.
   if (files.some((file, i) => files.some((other, j) => i !== j && (other + '/').startsWith(file + '/'))))
     throw Error('plan-order-mismatch')
@@ -115,20 +121,19 @@ async function checkContent(content: ChangePlanContent): Promise<void> {
       if (deferred) throw Error('plan-intent-mismatch')
       continue
     }
-    const operation = operations.find((o) => o.id === id)
+    const operation = planned.get(id)
     const holds =
       classification === 'conflicting'
         ? rejected.has(id) && !operation && !deferred
         : (classification === 'assisted' || classification === 'automatic-after-consent') &&
-          (deferred
-            ? !operation && !rejected.has(id)
-            : !!operation?.targets.some((t) => canonicalJson(t) === canonicalJson(target)))
+          (deferred ? !operation && !rejected.has(id) : !!operation?.has(canonicalJson(target)))
     if (!holds) throw Error('plan-intent-mismatch')
   }
 }
 function checkTime(createdAt: string): void {
   const time = new Date(createdAt)
-  if (Number.isNaN(time.getTime()) || time.toISOString() !== createdAt) throw Error('invalid-plan-time')
+  if (!/^\d{4}-/u.test(createdAt) || Number.isNaN(time.getTime()) || time.toISOString() !== createdAt)
+    throw Error('invalid-plan-time')
 }
 
 export async function sealPlan(
