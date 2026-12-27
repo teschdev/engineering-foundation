@@ -5,6 +5,7 @@ import {
   mkdtempSync,
   readdirSync,
   readFileSync,
+  renameSync,
   rmSync,
   statSync,
   symlinkSync,
@@ -15,7 +16,7 @@ import { join, resolve } from 'node:path'
 import { afterEach, describe, expect, test } from 'vitest'
 import { createChangePlanner, rederivePlan } from '../packages/assessment/src/index.js'
 import { createConsentDesk, type ChangePlan } from '../packages/core/src/index.js'
-import { openJournal } from '../packages/infrastructure/src/journal.js'
+import { openJournal, overlaps } from '../packages/infrastructure/src/journal.js'
 
 const created: string[] = []
 afterEach(() => {
@@ -74,6 +75,15 @@ describe('rederivation', () => {
 })
 
 describe('consent', () => {
+  test('holds for the same content derived again later', async () => {
+    const { root, plan, id } = await planned()
+    const desk = createConsentDesk()
+    const consent = await desk.grant(plan, [id])
+    const later = createChangePlanner(schema, () => new Date(Date.now() + 60000))
+    const fresh = await rederivePlan(later, plan, request(root))
+    expect(fresh.digest).not.toBe(plan.digest)
+    expect(desk.redeem(consent, fresh)).toHaveLength(1)
+  })
   test('is spent by its first use', async () => {
     const { plan, id } = await planned()
     const desk = createConsentDesk()
@@ -92,7 +102,7 @@ describe('consent', () => {
     const { plan, id } = await planned()
     const desk = createConsentDesk()
     const consent = await desk.grant(plan, [id])
-    expect(() => desk.redeem(consent, { ...plan, digest: 'sha256:other' })).toThrow(
+    expect(() => desk.redeem(consent, { ...plan, semanticId: 'sha256:other' })).toThrow(
       'consent-for-another-plan'
     )
     expect(() => desk.redeem(consent, plan)).toThrow('consent-unknown-or-spent')
@@ -125,7 +135,7 @@ describe.skipIf(process.platform !== 'linux')('journal', () => {
     const effect = plan.content.operations[0]!.effect
     if (effect.kind !== 'insert-boolean') throw Error('unexpected-effect')
     const original = readFileSync(config)
-    const begin = openJournal(directory, root).begin(plan.digest, [
+    const begin = openJournal(directory, root).begin(plan.semanticId, [
       {
         id,
         path: effect.path,
@@ -164,15 +174,60 @@ describe.skipIf(process.platform !== 'linux')('journal', () => {
     expect(reasons()).toEqual([])
     expect(() => attempt.mark('sha256:unknown', 'completed')).toThrow('journal-unknown-event')
   })
-  test('a damaged or half written record counts as unresolved, another project does not', async () => {
-    const { directory, begin } = await started()
+  test('a damaged or half written record counts as unresolved', async () => {
+    const { root, directory, begin } = await started()
     const attempt = await begin
     const other = project()
     expect(openJournal(directory, other.root).unresolved()).toEqual([])
+    const reasons = (at: string): string[] =>
+      openJournal(directory, at)
+        .unresolved()
+        .map((u) => u.reason)
     writeFileSync(join(attempt.directory, 'event-0000.json'), '{')
-    mkdirSync(join(directory, 'half'), { mode: 0o700 })
-    const found = openJournal(directory, other.root).unresolved()
-    expect(found.map((u) => u.reason)).toEqual(['unreadable'])
+    expect(reasons(root)).toEqual(['unreadable'])
+    for (const damaged of ['{}', '{"project":"x","directory":"1:1","operations":[]}']) {
+      writeFileSync(join(attempt.directory, 'intent.json'), damaged)
+      expect(reasons(other.root)).toEqual(['unreadable'])
+    }
+  })
+  test('an open attempt is still seen after a rename, and from a root above or below', async () => {
+    const { root, directory, begin } = await started()
+    await begin
+    const seen = (at: string): number => openJournal(directory, at).unresolved().length
+    mkdirSync(join(root, 'nested'))
+    expect(seen(join(root, 'nested'))).toBe(1)
+    // Begun below, seen from above.
+    const below = join(temporary(), 'journal')
+    await openJournal(below, join(root, 'nested')).begin('plan', [
+      { id: 'a', path: 'a.md', afterDigest: 'x' }
+    ])
+    expect(openJournal(below, root).unresolved()).toHaveLength(1)
+    renameSync(root, root + '-renamed')
+    created.push(root + '-renamed')
+    expect(seen(root + '-renamed')).toBe(1)
+  })
+  test('a journal replaced after it was opened receives nothing', async () => {
+    const { root, plan, id } = await planned()
+    const directory = join(temporary(), 'journal')
+    const journal = openJournal(directory, root)
+    renameSync(directory, directory + '-old')
+    symlinkSync(root, directory)
+    const before = readdirSync(root)
+    await expect(journal.begin(plan.semanticId, [{ id, path: 'a.md', afterDigest: 'x' }])).rejects.toThrow(
+      'journal-moved'
+    )
+    expect(readdirSync(root)).toEqual(before)
+  })
+  test('sees through bind mounts', () => {
+    const line = (root: string, point: string, device = '8:1'): string =>
+      `1 0 ${device} ${root} ${point} rw - ext4 /dev/sda rw`
+    const table = [line('/', '/'), line('/home/p', '/mnt/p'), line('/srv/data', '/home/p/data')].join('\n')
+    expect(overlaps('/home/p/j', '/home/p', table)).toBe(true)
+    // The same directory under another name, and a directory mounted inside the project.
+    expect(overlaps('/mnt/p/j', '/home/p', table)).toBe(true)
+    expect(overlaps('/srv/data/j', '/home/p', table)).toBe(true)
+    expect(overlaps('/var/j', '/home/p', table)).toBe(false)
+    expect(overlaps('/mnt/q/j', '/home/p', table + '\n' + line('/home/p', '/mnt/q', '8:2'))).toBe(false)
   })
   test('refuses to keep bytes that are not the ones planned', async () => {
     const { root, config, plan, id } = await planned()
@@ -181,7 +236,7 @@ describe.skipIf(process.platform !== 'linux')('journal', () => {
     if (effect.kind !== 'insert-boolean') throw Error('unexpected-effect')
     writeFileSync(config, '{}')
     await expect(
-      journal.begin(plan.digest, [
+      journal.begin(plan.semanticId, [
         {
           id,
           path: effect.path,

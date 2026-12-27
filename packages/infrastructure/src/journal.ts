@@ -10,6 +10,7 @@ import {
   readdirSync,
   readFileSync,
   realpathSync,
+  rmSync,
   writeFileSync
 } from 'node:fs'
 import { basename, dirname, isAbsolute, join, sep } from 'node:path'
@@ -55,7 +56,7 @@ export interface Unresolved {
   readonly reason: 'unfinished' | 'unreadable'
 }
 export interface Journal {
-  begin(planDigest: string, operations: readonly JournalOperation[]): Promise<Attempt>
+  begin(planId: string, operations: readonly JournalOperation[]): Promise<Attempt>
   /** Attempts on this project that a person has to look at before another one. */
   unresolved(): Unresolved[]
 }
@@ -89,12 +90,56 @@ function store(path: string, content: string | Uint8Array): void {
 const within = (parent: string, child: string): boolean =>
   child === parent || child.startsWith(parent.endsWith(sep) ? parent : parent + sep)
 
+interface Mount {
+  readonly device: string
+  /** The directory of the filesystem that is visible at the mount point. */
+  readonly root: string
+  readonly point: string
+}
+const unescaped = (text: string): string =>
+  text.replace(/\\([0-7]{3})/gu, (_, code: string) => String.fromCharCode(parseInt(code, 8)))
+function mounts(table: string): Mount[] {
+  return table
+    .split('\n')
+    .filter(Boolean)
+    .map((line) => {
+      const [, , device, root, point] = line.split(' ')
+      return { device: device!, root: unescaped(root!), point: unescaped(point!) }
+    })
+}
+/** Where a path really is: a bind mount gives one directory several names. */
+function physical(path: string, table: readonly Mount[]): { device: string; path: string } {
+  let found: Mount | undefined
+  // A later mount on the same point hides the earlier one.
+  for (const mount of table)
+    if (within(mount.point, path) && (!found || mount.point.length >= found.point.length)) found = mount
+  if (!found) throw Error('journal-mount-unknown')
+  return { device: found.device, path: join(found.root, path.slice(found.point.length)) }
+}
+/** Whether two directories share any file, by any name. Both paths must be free of links. */
+export function overlaps(directory: string, project: string, mountinfo: string): boolean {
+  if (within(project, directory) || within(directory, project)) return true
+  const table = mounts(mountinfo)
+  const kept = physical(directory, table)
+  const meets = (device: string, path: string): boolean =>
+    device === kept.device && (within(path, kept.path) || within(kept.path, path))
+  const source = physical(project, table)
+  // The project itself, and anything mounted somewhere inside it.
+  return (
+    meets(source.device, source.path) ||
+    table.some((mount) => within(project, mount.point) && meets(mount.device, mount.root))
+  )
+}
+
+const outside = (directory: string, project: string): boolean =>
+  !overlaps(directory, project, readFileSync('/proc/self/mountinfo', 'utf8'))
+
 /** The journal directory is created if its parent exists, and has to be this user's alone. */
 function privateDirectory(directory: string, project: string): string {
   if (!isAbsolute(directory)) throw Error('journal-path-not-absolute')
   // Resolved before anything is created, so that nothing is ever made inside the project.
-  const target = join(realpathSync(dirname(directory)), basename(directory))
-  if (within(project, target) || within(target, project)) throw Error('journal-inside-project')
+  const target = join(realpathSync.native(dirname(directory)), basename(directory))
+  if (!outside(target, project)) throw Error('journal-inside-project')
   try {
     mkdirSync(target, { mode: 0o700 })
     flush(dirname(target))
@@ -107,21 +152,43 @@ function privateDirectory(directory: string, project: string): string {
   return target
 }
 
-interface Intent {
+/** The project as it was: its name, and the directory itself, which survives a rename. */
+interface Identity {
   readonly project: string
-  readonly planDigest: string
+  readonly directory: string
+}
+function identity(project: string): Identity {
+  const { dev, ino } = lstatSync(project, { bigint: true })
+  return { project, directory: `${dev}:${ino}` }
+}
+interface Intent extends Identity {
+  readonly planId: string
   readonly operations: readonly Recorded[]
 }
-/** Null means the attempt belongs to another project. */
-function inspect(directory: string, project: string): Unresolved['reason'] | null {
+/** Null means settled, or about an unrelated project. */
+function inspect(directory: string, current: Identity): Unresolved['reason'] | null {
   try {
     const intent = JSON.parse(readFileSync(join(directory, 'intent.json'), 'utf8')) as Intent
-    if (intent.project !== project) return null
+    if (
+      typeof intent.project !== 'string' ||
+      typeof intent.directory !== 'string' ||
+      !Array.isArray(intent.operations) ||
+      !intent.operations.length ||
+      !intent.operations.every((o) => typeof o?.id === 'string')
+    )
+      return 'unreadable'
+    // A root above or below this one reaches the same files.
+    const related =
+      intent.directory === current.directory ||
+      within(intent.project, current.project) ||
+      within(current.project, intent.project)
+    if (!related) return null
     const last = new Map<string, OperationState>(intent.operations.map((o) => [o.id, 'pending']))
     const events = readdirSync(directory)
-      .filter((name) => /^event-\d{4}\.json$/u.test(name))
+      .filter((name) => name.startsWith('event-'))
       .sort()
     for (const name of events) {
+      if (!/^event-\d{4}\.json$/u.test(name)) return 'unreadable'
       const event = JSON.parse(readFileSync(join(directory, name), 'utf8')) as {
         id: string
         state: OperationState
@@ -136,32 +203,41 @@ function inspect(directory: string, project: string): Unresolved['reason'] | nul
 }
 
 export function openJournal(directory: string, projectRoot: string): Journal {
-  const project = realpathSync(projectRoot)
+  const project = realpathSync.native(projectRoot)
   const journal = privateDirectory(directory, project)
+  const opened = lstatSync(journal, { bigint: true })
+  /** Checked again before writing: the path may have been moved or replaced since. */
+  function stillOutside(): void {
+    const found = lstatSync(journal, { bigint: true })
+    if (
+      realpathSync.native(journal) !== journal ||
+      found.ino !== opened.ino ||
+      found.dev !== opened.dev ||
+      !outside(journal, project)
+    )
+      throw Error('journal-moved')
+  }
   return {
-    async begin(planDigest, operations): Promise<Attempt> {
-      if (!operations.length || operations.length > maxOperations) throw Error('journal-operation-count')
-      if (new Set(operations.map((o) => o.id)).size !== operations.length)
-        throw Error('journal-duplicate-operation')
-      let total = 0
-      const originals: (Uint8Array | undefined)[] = []
-      for (const { original, beforeDigest } of operations) {
-        const copy = original && new Uint8Array(original)
-        total += copy?.length ?? 0
-        if (total > maxOriginals) throw Error('journal-too-large')
-        // What is kept has to be what the plan said would be replaced.
-        if ((copy && (await sha256(copy))) !== beforeDigest) throw Error('journal-original-mismatch')
-        originals.push(copy)
-      }
+    async begin(planId, operations): Promise<Attempt> {
+      // Everything is copied before the first wait, so that the checks hold for what is kept.
+      const wanted = operations.map(({ id, path, original, beforeDigest, afterDigest }) => ({
+        id,
+        path,
+        original: original && new Uint8Array(original),
+        beforeDigest,
+        afterDigest
+      }))
+      if (!wanted.length || wanted.length > maxOperations) throw Error('journal-operation-count')
+      if (new Set(wanted.map((o) => o.id)).size !== wanted.length) throw Error('journal-duplicate-operation')
+      if (wanted.reduce((total, o) => total + (o.original?.length ?? 0), 0) > maxOriginals)
+        throw Error('journal-too-large')
+      // What is kept has to be what the plan said would be replaced.
+      for (const { original, beforeDigest } of wanted)
+        if ((original && (await sha256(original))) !== beforeDigest) throw Error('journal-original-mismatch')
       const id = globalThis.crypto.randomUUID()
       const attempt = join(journal, id)
-      mkdirSync(attempt, { mode: 0o700 })
-      flush(journal)
-      const recorded = operations.map((operation, index): Recorded => {
+      const recorded = wanted.map((operation, index): Recorded => {
         const name = basename(operation.path)
-        const original = originals[index]
-        const backup = original ? `original-${index}` : null
-        if (original) store(join(attempt, backup!), original)
         return {
           id: operation.id,
           path: operation.path,
@@ -169,12 +245,24 @@ export function openJournal(directory: string, projectRoot: string): Journal {
           afterDigest: operation.afterDigest,
           staged: `${name}.${id}.staged`,
           aside: `${name}.${id}.aside`,
-          backup
+          backup: operation.original ? `original-${index}` : null
         }
       })
-      // Written last: an intent on disk means the originals it names are there.
-      const intent: Intent = { project, planDigest, operations: recorded }
-      store(join(attempt, 'intent.json'), JSON.stringify(intent))
+      // No waiting from here on.
+      stillOutside()
+      mkdirSync(attempt, { mode: 0o700 })
+      try {
+        flush(journal)
+        for (const [index, { original }] of wanted.entries())
+          if (original) store(join(attempt, `original-${index}`), original)
+        // Written last: an intent on disk means the originals it names are there.
+        const intent: Intent = { ...identity(project), planId, operations: recorded }
+        store(join(attempt, 'intent.json'), JSON.stringify(intent))
+      } catch (error) {
+        // Nothing in the project has changed yet, so a half made record is only noise.
+        rmSync(attempt, { recursive: true, force: true })
+        throw error
+      }
       let sequence = 0
       return {
         id,
@@ -183,6 +271,8 @@ export function openJournal(directory: string, projectRoot: string): Journal {
         mark(operationId, state): void {
           if (!recorded.some((o) => o.id === operationId) || !states.includes(state))
             throw Error('journal-unknown-event')
+          if (sequence > 9999) throw Error('journal-full')
+          stillOutside()
           const name = `event-${String(sequence++).padStart(4, '0')}.json`
           store(join(attempt, name), JSON.stringify({ id: operationId, state }))
         }
@@ -192,7 +282,7 @@ export function openJournal(directory: string, projectRoot: string): Journal {
       const found: Unresolved[] = []
       for (const entry of readdirSync(journal, { withFileTypes: true })) {
         const attempt = join(journal, entry.name)
-        const reason = entry.isDirectory() ? inspect(attempt, project) : 'unreadable'
+        const reason = entry.isDirectory() ? inspect(attempt, identity(project)) : 'unreadable'
         if (reason) found.push({ attempt: entry.name, directory: attempt, reason })
       }
       return found.sort((a, b) => (a.attempt < b.attempt ? -1 : 1))
