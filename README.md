@@ -103,5 +103,5 @@ The CLI composes application use cases and reporting. Discovery and technology a
 
 The [roadmap](docs/roadmap/IMPLEMENTATION-ROADMAP.md) separates the v0.1 assessment candidate from the approved v0.2 architecture. Setup remains future work.
 
-<!-- Temporary fork check -->
+<!-- Temporary fork check - new -->
 
