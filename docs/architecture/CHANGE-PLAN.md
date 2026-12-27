@@ -14,6 +14,8 @@ proposal: it is not consent, and nothing in EFT applies it.
 
 ## Limits
 
+- The check finds inconsistency, not authorship: someone can reseal a plan with another
+  line number, project or version. Whatever applies a plan must recompute it from the files.
 - No component reads the project to produce these inputs yet. Sharing, inheritance and
   whether a destination exists are stated by the caller.
 - "Absent" means off only up to TypeScript 5 and Angular 21. The caller checks the version.

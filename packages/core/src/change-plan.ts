@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 import { canonicalJson, checkBaseline, type Baseline } from './baseline.js'
-import { operationId, type ChangeSet, type Operation } from './change.js'
-import type { InsertPreview } from './boolean-insert.js'
+import { fold, operationId, type ChangeSet, type Operation } from './change.js'
+import { insertRisk, maxIndent, type InsertPreview } from './boolean-insert.js'
 import { documentTemplates, type DocumentPreview } from './document.js'
 
 export type Preview = InsertPreview | DocumentPreview
@@ -38,32 +38,97 @@ const textDigest = async (text: string): Promise<string> => {
   return 'sha256:' + Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('')
 }
 
-/** A preview must show exactly the effect it stands for, and nothing else. */
+const limit = 4096
+const fields = {
+  insert: ['addedLine', 'after', 'before', 'key', 'line', 'path', 'risk'],
+  document: ['content', 'mode', 'path', 'template']
+}
+const exactly = (value: object, names: readonly string[]): boolean =>
+  canonicalJson(Object.keys(value).sort()) === canonicalJson(names)
+
+/**
+ * A preview must show the effect it stands for, and nothing else. The line number is the one
+ * value that only the file can confirm, so it is checked for shape alone.
+ */
 async function shows(operation: PlannedOperation): Promise<boolean> {
   const { effect, preview } = operation
   if (preview.path !== effect.path) return false
   if (effect.kind === 'insert-boolean') {
-    if (!('addedLine' in preview) || preview.key !== effect.key) return false
+    if (!('addedLine' in preview) || !exactly(preview, fields.insert) || preview.key !== effect.key)
+      return false
+    const { line, before, after, risk, addedLine } = preview
     const name = effect.key.split('.')[1]!
-    return new RegExp(`^[ \\t]+"${name}": ?true,$`, 'u').test(preview.addedLine)
+    return (
+      Number.isSafeInteger(line) &&
+      line > 1 &&
+      before === 'absent' &&
+      after === true &&
+      risk === insertRisk &&
+      new RegExp(`^[ \\t]{1,${maxIndent}}"${name}": ?true,$`, 'u').test(addedLine)
+    )
   }
   return (
     'content' in preview &&
+    exactly(preview, fields.document) &&
+    preview.mode === '0644' &&
+    Object.hasOwn(documentTemplates, preview.template) &&
     preview.content === documentTemplates[preview.template] &&
     (await textDigest(preview.content)) === effect.contentDigest
   )
 }
+/** The parts of a plan have to tell the same story as each other. */
 async function checkContent(content: ChangePlanContent): Promise<void> {
+  const { intents, operations, conflicts } = content
+  const lists = [
+    intents,
+    operations,
+    conflicts,
+    ...operations.flatMap((o) => [o.targets, o.requires]),
+    ...conflicts.flatMap((c) => [c.operationIds, c.paths])
+  ]
+  if (lists.some((list) => list.length > limit)) throw Error('plan-too-large')
+  const rejected = new Set(conflicts.flatMap((c) => c.operationIds))
   const known = new Set<string>()
-  for (const operation of content.operations) {
-    if (operation.id !== (await operationId(operation.effect))) throw Error('plan-operation-mismatch')
+  const files: string[] = []
+  for (const operation of operations) {
+    const { id, effect, requires, targets } = operation
+    if (id !== (await operationId(effect))) throw Error('plan-operation-mismatch')
     if (!(await shows(operation))) throw Error('plan-preview-mismatch')
-    // Order is meaningful: prerequisites come first, and one file has one operation.
-    if (!operation.requires.every((id) => known.has(id))) throw Error('plan-order-mismatch')
-    known.add(operation.id)
+    // Order is meaningful: prerequisites come first.
+    if (new Set(requires).size !== requires.length || !requires.every((r) => known.has(r)))
+      throw Error('plan-order-mismatch')
+    known.add(id)
+    files.push(fold(effect.path))
+    if (rejected.has(id) || !targets.length) throw Error('plan-intent-mismatch')
+    for (const target of targets) {
+      const key = canonicalJson(target)
+      if (!intents.some((i) => i.operationId === id && !i.deferred && canonicalJson(i.target) === key))
+        throw Error('plan-intent-mismatch')
+    }
   }
-  if (new Set(content.operations.map((o) => o.effect.path.toUpperCase())).size !== content.operations.length)
+  // One operation per file, and no path that is both a file and a directory.
+  if (files.some((file, i) => files.some((other, j) => i !== j && (other + '/').startsWith(file + '/'))))
     throw Error('plan-order-mismatch')
+  for (const intent of intents) {
+    const { operationId: id, classification, deferred, target } = intent
+    if (id === null) {
+      if (deferred) throw Error('plan-intent-mismatch')
+      continue
+    }
+    const operation = operations.find((o) => o.id === id)
+    const holds =
+      classification === 'conflicting'
+        ? rejected.has(id) && !operation && !deferred
+        : (classification === 'assisted' || classification === 'automatic-after-consent') &&
+          (deferred
+            ? !operation && !rejected.has(id)
+            : !!operation?.targets.some((t) => canonicalJson(t) === canonicalJson(target)))
+    if (!holds) throw Error('plan-intent-mismatch')
+  }
+}
+function checkTime(createdAt: string): void {
+  const time = new Date(createdAt)
+  if (Number.isNaN(time.getTime()) || time.toISOString() !== createdAt) throw Error('invalid-plan-time')
 }
 
 export async function sealPlan(
@@ -73,15 +138,18 @@ export async function sealPlan(
   createdAt: string
 ): Promise<ChangePlan> {
   await checkBaseline(baseline)
+  checkTime(createdAt)
   const observed = new Set(baseline.content.observations.map((o) => canonicalJson([o.scope, o.capabilityId])))
   if (!changes.intents.every((i) => observed.has(canonicalJson([i.target.scope, i.target.capabilityId]))))
     throw Error('unknown-target')
   const operations: PlannedOperation[] = []
   for (const operation of changes.operations) {
-    let preview: Preview | undefined
+    const matches = new Map<string, Preview>()
     for (const candidate of previews)
-      if (await shows({ ...operation, preview: candidate })) preview ??= candidate
-    if (!preview) throw Error('plan-preview-mismatch')
+      if (await shows({ ...operation, preview: candidate })) matches.set(canonicalJson(candidate), candidate)
+    // Two different previews of one effect would make the plan depend on their order.
+    const [preview, other] = matches.values()
+    if (!preview || other) throw Error('plan-preview-mismatch')
     operations.push({ ...operation, preview })
   }
   const content: ChangePlanContent = {
@@ -108,6 +176,8 @@ export async function sealPlan(
 /** Detects corruption and inconsistency. A digest is not a signature. */
 export async function checkPlan(plan: ChangePlan): Promise<void> {
   const { digest, ...body } = plan
+  if (body.format !== 'urn:eft:change-plan' || body.version !== '1.0.0') throw Error('invalid-change-plan')
+  checkTime(body.createdAt)
   if (body.semanticId !== (await hash('eft-change-plan-content-v1', body.content)))
     throw Error('plan-digest-mismatch')
   if (digest !== (await hash('eft-change-plan-v1', body))) throw Error('plan-digest-mismatch')

@@ -33,7 +33,10 @@ export interface InsertProposal {
   readonly preview: InsertPreview | null
 }
 
+export const insertRisk = 'May report compile errors that were not reported before.'
 const maxBytes = 262144
+// A longer indent is not a style worth copying, and it has to fit in a preview.
+export const maxIndent = 64
 const maxDepth = 64
 // Setting one of these to false keeps part of the group off even with the group flag on.
 const members: Record<(typeof booleanKeys)[number], readonly string[]> = {
@@ -204,7 +207,7 @@ export async function proposeBooleanInsert(input: {
 
   // Copy the style of the first member. The insertion adds bytes and changes none.
   const style = /^(\r?\n)([ \t]+)"(?:[^"\\]|\\.)*"(: ?)(?![ \t\r\n])/u.exec(text.slice(open + 1))
-  if (!style || (text.includes('\r\n') && /(?<!\r)\n/u.test(text)))
+  if (!style || style[2]!.length > maxIndent || (text.includes('\r\n') && /(?<!\r)\n/u.test(text)))
     return stop('absent', 'unsupported-layout')
   const [, newline, indent, colon] = style as unknown as [string, string, string, string]
   const addedLine = `${indent}"${name}"${colon}true,`
@@ -233,7 +236,7 @@ export async function proposeBooleanInsert(input: {
       before: 'absent',
       after: true,
       addedLine,
-      risk: 'May report compile errors that were not reported before.'
+      risk: insertRisk
     }
   }
 }

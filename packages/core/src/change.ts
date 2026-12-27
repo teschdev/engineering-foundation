@@ -90,7 +90,7 @@ export function classify(observed: Observed): Classification | null {
 
 const digest = /^sha256:[a-f0-9]{64}$/u
 // Case and Unicode form do not separate files on every supported platform.
-const fold = (text: string): string => text.normalize('NFC').toUpperCase().toLowerCase()
+export const fold = (text: string): string => text.normalize('NFC').toUpperCase().toLowerCase()
 function safePath(path: string): boolean {
   return path.length <= 4096 && !/[\p{Cc}\\:]/u.test(path) && path.split('/').every(safeSegment)
 }

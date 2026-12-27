@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, test } from 'vitest'
 import { exportChangePlan } from '../packages/assessment/src/index.js'
 import {
+  canonicalJson,
   checkPlan,
   composeChanges,
   proposeBooleanInsert,
@@ -116,6 +117,13 @@ describe('document proposal', () => {
   })
 })
 
+interface Editable {
+  intents: unknown[]
+  conflicts: unknown[]
+  operations: { id: string; targets: unknown[]; preview: Record<string, unknown> }[]
+}
+type Edit = (content: Editable) => unknown
+
 describe('change plan', () => {
   test('the same input gives the same plan, with a preview per operation', async () => {
     const one = await plan()
@@ -137,6 +145,89 @@ describe('change plan', () => {
       { ...candidates[0]!, target: { scope, capabilityId: 'quality.lint' } }
     ])
     await expect(sealPlan(base, elsewhere, previews, now)).rejects.toThrow('unknown-target')
+  })
+  // Recomputes both digests, as someone forging a plan would.
+  const forge = async (change: Edit): Promise<ChangePlan> => {
+    const one = structuredClone(await plan()) as ChangePlan & { digest?: string; semanticId: string }
+    change(one.content as unknown as Editable)
+    const hash = async (domain: string, value: unknown): Promise<string> => {
+      const bytes = new TextEncoder().encode(domain + '\0' + canonicalJson(value))
+      return 'sha256:' + Buffer.from(await globalThis.crypto.subtle.digest('SHA-256', bytes)).toString('hex')
+    }
+    Object.assign(one, { semanticId: await hash('eft-change-plan-content-v1', one.content) })
+    const body: Record<string, unknown> = { ...one }
+    delete body['digest']
+    return { ...body, digest: await hash('eft-change-plan-v1', body) } as unknown as ChangePlan
+  }
+  test('accepts a plan resealed without changes', async () => {
+    await expect(checkPlan(await forge((c): unknown => c))).resolves.toBeUndefined()
+  })
+  test.each<[string, Edit]>([
+    ['another risk text', (c): unknown => (c.operations[1]!.preview.risk = 'No impact.')],
+    [
+      'a long indent',
+      (c): unknown => (c.operations[1]!.preview.addedLine = ' '.repeat(65) + '"strict": true,')
+    ],
+    ['an extra preview field', (c): unknown => (c.operations[0]!.preview.note = 'n')],
+    ['another mode', (c): unknown => (c.operations[0]!.preview.mode = '0755')],
+    [
+      'another target',
+      (c): unknown => (c.operations[0]!.targets = [{ scope, capabilityId: 'quality.lint' }])
+    ],
+    ['no target', (c): unknown => (c.operations[0]!.targets = [])],
+    ['no intent', (c): unknown => (c.intents = [])],
+    ['an intent without its operation', (c): unknown => c.operations.pop()],
+    [
+      'a conflicted operation',
+      (c): unknown =>
+        (c.conflicts = [{ reason: 'distinct-effects', operationIds: [c.operations[0]!.id], paths: [] }])
+    ]
+  ])('rejects a resealed plan with %s', async (_name, change) => {
+    await expect(checkPlan(await forge(change))).rejects.toThrow(/^plan-/u)
+  })
+  test('rejects two different previews of one effect and an invalid time', async () => {
+    const { candidates, previews } = await proposals()
+    const changes = await composeChanges(candidates)
+    const other = { ...previews[0]!, line: 50 } as Preview
+    await expect(sealPlan(await baseline(), changes, [...previews, other], now)).rejects.toThrow(
+      'plan-preview-mismatch'
+    )
+    await expect(sealPlan(await baseline(), changes, previews, 'yesterday')).rejects.toThrow(
+      'invalid-plan-time'
+    )
+  })
+  test('accepts paths that only differ outside the folding rule', async () => {
+    const paths = ['I\u0300.md', '\u0131\u0300.md']
+    const documents = await Promise.all(
+      paths.map((path) =>
+        proposeDocument({
+          path,
+          template: 'architecture-overview',
+          destination: 'absent',
+          directory: 'present'
+        })
+      )
+    )
+    const changes = await composeChanges(
+      documents.map((d) => ({
+        target: { scope, capabilityId: capabilities[0]! },
+        observed: {
+          applicability: 'applicable',
+          state: d.state,
+          editable: true,
+          providers: 1,
+          qualified: false
+        },
+        effect: d.effect!
+      }))
+    )
+    const sealed = await sealPlan(
+      await baseline(),
+      changes,
+      documents.map((d) => d.preview!),
+      now
+    )
+    expect(sealed.content.operations).toHaveLength(changes.operations.length)
   })
   test('detects any edit after sealing', async () => {
     const one = await plan()
