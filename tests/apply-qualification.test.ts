@@ -67,6 +67,8 @@ function walk(root: string, parts: readonly string[]): number {
 type Outcome = 'replaced' | 'refused' | 'changed' | 'occupied' | 'late-write'
 interface Steps {
   readonly claimed?: () => void
+  /** Throwing here stands for a process that dies right after moving the original. */
+  readonly moved?: () => void
   readonly aside?: () => void
   readonly published?: () => void
 }
@@ -85,10 +87,12 @@ function replace(parent: number, name: string, expected: Buffer, next: Buffer, s
     const found = lstatSync(target)
     // Refuse what could not be set back: not a plain file of this user with a single name.
     if (!found.isFile() || found.nlink !== 1 || found.uid !== process.getuid?.()) return 'refused'
+    if (found.gid !== process.getgid?.()) return 'refused'
     if (!readFileSync(target).equals(expected)) return 'changed'
     const fd = openSync(staged, 'wx', 0o600)
     try {
-      writeSync(fd, next)
+      // Writes everything or throws. A single write call may stop short on a full disk.
+      writeFileSync(fd, next)
       fchmodSync(fd, found.mode & 0o7777)
       fsyncSync(fd)
     } finally {
@@ -96,6 +100,7 @@ function replace(parent: number, name: string, expected: Buffer, next: Buffer, s
     }
     renameSync(target, aside)
     keepLock = true
+    steps.moved?.()
     let outcome: Outcome = 'replaced'
     try {
       steps.aside?.()
@@ -212,19 +217,16 @@ describe.skipIf(process.platform !== 'linux')('replacement', () => {
     }
     expect([read(s.target), s.kept()]).toEqual(['ours', ['LATE ed']])
   })
-  test('the cost: for a moment there is no file, and a crash then leaves it that way', () => {
+  test('the cost: a death after the move leaves no file, the original aside and the lock', () => {
     const s = sample()
     expect(() =>
       s.run({
-        aside: () => {
-          expect(existsSync(s.target)).toBe(false)
-        },
-        published: () => {
-          throw Error('crash')
+        moved: () => {
+          throw Error('death')
         }
       })
-    ).toThrow('crash')
-    expect([read(s.target), s.kept()]).toEqual(['ours', ['checked']])
+    ).toThrow('death')
+    expect([existsSync(s.target), s.kept()]).toEqual([false, ['checked']])
     expect(() => s.run()).toThrow('EEXIST')
   })
   test('refuses a link or a file with two names before moving anything', () => {
