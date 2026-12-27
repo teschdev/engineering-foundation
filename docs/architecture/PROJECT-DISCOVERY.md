@@ -66,3 +66,7 @@ parsing. These are input bounds, not CPU or heap isolation. Diagnostics use
 fixed codes. Project names and relative paths are visible metadata. Treat them
 as potentially sensitive when sharing results. Raw files, exception text,
 absolute target paths and arbitrary dependency specifications are omitted.
+
+## Other ecosystems
+
+Composer, Maven, Gradle, Cargo, Python, Go, Ruby and .NET manifests are recorded by presence only. Their content is not opened, versions stay unknown and no language-specific control is implied. Repository-level checks apply. Dependency and output directories are skipped only beside a matching manifest. Python and test tool caches are always skipped. A manifest does not turn a JavaScript container or excluded package into a project. When presence-only projects would exceed 128 projects they are omitted and `ecosystem-project-limit` is reported. Manifest names with spaces or non-ASCII characters are not recognized.

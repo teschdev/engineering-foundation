@@ -22,6 +22,13 @@ export interface Snapshot {
   files: ReadonlyMap<string, Document>
   blocked: ReadonlySet<string>
   issues: ReadonlySet<string>
+  /** Regular files recorded by presence only. Their content is never opened. */
+  markers: ReadonlySet<string>
+}
+export interface Marker {
+  matches: (name: string) => boolean
+  /** Dependency or output directories to skip beside this marker. */
+  skip: readonly string[]
 }
 const excluded = new Set([
   'node_modules',
@@ -29,6 +36,10 @@ const excluded = new Set([
   '.pnpm-store',
   '.angular',
   '.nx',
+  '.tox',
+  '.mypy_cache',
+  '.pytest_cache',
+  '__pycache__',
   'dist',
   'build',
   'coverage'
@@ -43,14 +54,16 @@ export function snapshot(
   root: string,
   names: readonly string[],
   dependencies: readonly string[],
-  audit = false
+  audit = false,
+  markers: readonly Marker[] = []
 ): Snapshot {
   const directories = new Set<string>()
   const files = new Map<string, Document>()
   const issues = new Set<string>()
   const blocked = new Set<string>()
   const texts = new Map<string, string>()
-  const result = { directories, files, issues, blocked, texts }
+  const present = new Set<string>()
+  const result = { directories, files, issues, blocked, texts, markers: present }
   try {
     const proc = '/proc/self/fd'
     if (process.platform !== 'linux' || !platformSupported(process.platform, lstatSync(proc).isDirectory()))
@@ -182,12 +195,23 @@ export function snapshot(
       }
       if (!contained(path) || !unchanged(identity, lstatSync(path, { bigint: true }))) throw Error()
       directories.add(prefix.slice(0, -1) || '.')
+      function accepted(name: string): boolean {
+        if (!/^@?[a-zA-Z0-9._-]+$/.test(name)) return false
+        const info = lstatSync(join(base, prefix + name))
+        return info.isFile() && info.nlink === 1
+      }
+      const skipped = new Set(
+        markers
+          .filter((marker) => children.some((name) => marker.matches(name) && accepted(name)))
+          .flatMap((marker) => marker.skip)
+      )
       for (const name of children.sort()) {
         if (audit && name === 'coverage') {
           if (depth < limits.depth) read(prefix + 'coverage/coverage-summary.json')
           else issues.add('depth-limit')
         }
         if (excluded.has(name)) continue
+        if (skipped.has(name) && lstatSync(join(base, prefix + name)).isDirectory()) continue
         if (!/^@?[a-zA-Z0-9._-]+$/.test(name)) {
           issues.add('unsupported-name')
           continue
@@ -201,7 +225,13 @@ export function snapshot(
           if (depth >= limits.depth) issues.add('depth-limit')
           else walk(relative + '/', depth + 1)
           if (entries > limits.entries) return
-        } else if (names.includes(name) || (audit && inputKind(relative))) read(relative)
+        } else {
+          if (markers.some((marker) => marker.matches(name))) {
+            if (info.isFile() && info.nlink === 1) present.add(relative)
+            else issues.add('unsafe-file')
+          }
+          if (names.includes(name) || (audit && inputKind(relative))) read(relative)
+        }
       }
       if (children.includes('node_modules')) {
         for (const dependency of dependencies) read(prefix + 'node_modules/' + dependency + '/package.json')
@@ -218,6 +248,7 @@ export function snapshot(
       blocked: new Set(),
       directories: new Set(),
       files: new Map(),
+      markers: new Set(),
       issues: new Set(['entry-limit'])
     }
   return result

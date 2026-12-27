@@ -107,7 +107,10 @@ export function createAudit(
             }
             if (tech === 'angular' && nxProject)
               return { applicability: 'unknown', limitations: ['inconclusive-nx-framework'] }
-            if (generalIssues.length || !view.technologies.length)
+            // Presence-only ecosystems say nothing about script files found beside them.
+            const signals = view.technologies.filter((t) => t.category !== 'ecosystem' || t.id === 'javascript')
+            const scripts = [...view.texts.keys()].some((p) => view.owns(p) && /\.[cm]?[jt]sx?$/.test(p))
+            if (generalIssues.length || !view.technologies.length || (!signals.length && scripts))
               return { applicability: 'unknown', limitations: ['insufficient-technology-signals'] }
             return {
               applicability: 'not-applicable',

@@ -3,6 +3,7 @@ import type { Project, ProjectId, Technology, TechnologyVersion, Workspace, Work
 import { snapshot, type Snapshot } from '@eft/infrastructure'
 import { angular, angularProjects, hasAngularExecutor } from '@eft/adapter-angular'
 import { typescript } from '@eft/adapter-typescript'
+import { ecosystems } from './ecosystems.js'
 import { declarations, locked, matches, tools, workspacePatterns } from '@eft/adapter-javascript'
 
 const related = ['rxjs','@angular/cli','@angular/common','@angular/compiler','@angular/compiler-cli']
@@ -18,6 +19,25 @@ export interface Discovery {
 
 function file(dir: string, name: string): string {
   return dir === '.' ? name : dir + '/' + name
+}
+
+const indexed = new WeakMap<Snapshot, Map<string, string[]>>()
+
+// Marker file names directly inside one directory, in stable order.
+function marked(data: Snapshot, dir: string): readonly string[] {
+  let index = indexed.get(data)
+  if (!index) {
+    index = new Map()
+    for (const path of [...data.markers].sort()) {
+      const cut = path.lastIndexOf('/')
+      const parent = cut < 0 ? '.' : path.slice(0, cut)
+      const found = index.get(parent) ?? []
+      found.push(path.slice(cut + 1))
+      index.set(parent, found)
+    }
+    indexed.set(data, index)
+  }
+  return index.get(dir) ?? []
 }
 
 function version(value: unknown, source: string, issues: Set<string>, range = false): TechnologyVersion {
@@ -78,6 +98,13 @@ function technologies(data: Snapshot, dir: string, angularSource: string | undef
       resolvedVersion: resolution ? version(resolution.value, resolution.source, issues) : { state: 'unknown' },
       installedVersion: pkg?.name === dependency ? version(pkg.version, installed, issues) : { state: 'unknown' } })
   }
+  for (const ecosystem of ecosystems) {
+    const source = marked(data, dir).find(ecosystem.matches)
+    if (!source) continue
+    const unknown = { state: 'unknown' } as const
+    result.push({ id: ecosystem.id, name: ecosystem.name, category: 'ecosystem', source: file(dir, source),
+      declaredVersion: unknown, resolvedVersion: unknown, installedVersion: unknown })
+  }
   return result.sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
 }
 
@@ -92,7 +119,7 @@ export function discover(root: string): Discovery {
 }
 
 export function inventory(root: string, audit = true): Snapshot {
-  return snapshot(root, names, detectors.map(d => d.dependency), audit)
+  return snapshot(root, names, detectors.map(d => d.dependency), audit, ecosystems)
 }
 
 export function identify(data: Snapshot): Discovery {
@@ -117,6 +144,7 @@ export function identify(data: Snapshot): Discovery {
     }
   }
 
+  const markerOnly: Project[] = []
   for (const dir of [...directories].sort()) {
     const candidate = candidates.get(dir)
     const manifest = files.get(file(dir, 'package.json'))
@@ -128,8 +156,13 @@ export function identify(data: Snapshot): Discovery {
     }
     const container = files.has(file(dir, 'angular.json')) || files.has(file(dir, 'nx.json')) ||
       (dir === '.' && patterns !== undefined)
-    if (!candidate && !nx && (container || (!manifest && !ts) ||
-      (patterns && dir !== '.' && !matches(patterns, dir)))) continue
+    const script = !!candidate || !!nx || !(container || (!manifest && !ts) ||
+      (patterns && dir !== '.' && !matches(patterns, dir)))
+    // A marker never turns a root container or an excluded JavaScript package into a project.
+    const reserved = !!manifest || !!ts || files.has(file(dir, 'angular.json')) || files.has(file(dir, 'nx.json')) ||
+      (dir === '.' && files.has('pnpm-workspace.yaml'))
+    const marker = reserved ? undefined : marked(data, dir)[0]
+    if (!script && !marker) continue
     let kind = candidate?.kind ?? 'unknown'
     if (nx?.projectType === 'application' || nx?.projectType === 'library') {
       if (candidate && kind !== nx.projectType) {
@@ -139,13 +172,20 @@ export function identify(data: Snapshot): Discovery {
     }
     const label = candidate?.name ?? nx?.name ?? manifest?.name
     const name = typeof label === 'string' && /^(@[\w.-]+\/)?[\w.-]{1,100}$/.test(label) ? label : dir
-    const source = candidate?.source ?? file(dir, nx ? 'project.json' : manifest ? 'package.json' : 'tsconfig.json')
+    const source = candidate?.source ?? file(dir, nx ? 'project.json' : manifest ? 'package.json' : ts ? 'tsconfig.json' : marker ?? 'tsconfig.json')
     const angularSource = candidate?.source ?? (nx && hasAngularExecutor(nx) ? source : undefined)
-    projects.push({ id: ('project:' + dir) as ProjectId, name, kind, relativePath: dir,
-      relationships: [], metadata: { source }, technologies: technologies(data, dir, angularSource, limitations) })
+    const project: Project = { id: ('project:' + dir) as ProjectId, name, kind, relativePath: dir,
+      relationships: [], metadata: { source }, technologies: technologies(data, dir, angularSource, limitations) }
+    if (script) projects.push(project)
+    else markerOnly.push(project)
   }
+  // Presence-only projects must not push an assessable workspace over the project limit.
+  const dropped = projects.length + markerOnly.length > 128 && markerOnly.length > 0
+  if (dropped) limitations.add('ecosystem-project-limit')
+  else projects.push(...markerOnly)
+  projects.sort((a, b) => a.relativePath < b.relativePath ? -1 : a.relativePath > b.relativePath ? 1 : 0)
   const technologiesFound = technologies(data, '.', undefined, limitations)
-  if (!projects.length && !technologiesFound.length && !patterns) {
+  if (!projects.length && !dropped && !technologiesFound.length && !patterns) {
     limitations.add('unrecognized-workspace')
     return { limitations: [...limitations].sort() }
   }
