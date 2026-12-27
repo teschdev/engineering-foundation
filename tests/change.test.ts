@@ -211,6 +211,22 @@ describe('operations', () => {
     expect(plan.conflicts).toEqual([])
     expect(plan.operations.map((o) => [o.effect.path, o.requires])).toEqual([['a.json', []]])
   })
+  test.each<[string, Partial<Observed>[]]>([
+    ['another observation disagrees', [{ state: 'satisfied' }, { state: 'contrary' }]],
+    ['applicability is unknown', [{ state: 'satisfied', applicability: 'unknown' }]]
+  ])('a prerequisite is not met when %s', async (_name, changes) => {
+    const first = guide('z.md')
+    const plan = await composeChanges([
+      ...changes.map((change, i) => ({
+        target: target('p' + i),
+        observed: { ...ready, ...change },
+        effect: first
+      })),
+      candidate('b', strict('a.json'), [first])
+    ])
+    expect(plan.operations).toEqual([])
+    expect(plan.conflicts.map((c) => c.reason)).toEqual(['missing-prerequisite'])
+  })
   test('separate cycles are reported separately from their dependents', async () => {
     const [a, b, c, d] = ['a.md', 'b.md', 'c.md', 'd.md'].map(guide) as [Effect, Effect, Effect, Effect]
     const plan = await composeChanges([

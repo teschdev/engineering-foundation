@@ -143,6 +143,8 @@ export async function composeChanges(candidates: readonly Candidate[]): Promise<
   const blocked = new Set<string>()
   // Effects already in place count as met prerequisites.
   const satisfied = new Set<string>()
+  // Unless another observation of the same effect disagrees or is unsure.
+  const unmet = new Set<string>()
   for (const { target, observed, effect, requires = [] } of candidates) {
     let classification = classify(observed)
     // Only one understood provider on an editable file leads to an operation.
@@ -155,7 +157,8 @@ export async function composeChanges(candidates: readonly Candidate[]): Promise<
     if (effect && !eligible && observed.applicability !== 'not-applicable') {
       const other = await operationId(effect)
       disputed.add(other)
-      if (observed.state === 'satisfied') satisfied.add(other)
+      if (observed.applicability === 'applicable' && observed.state === 'satisfied') satisfied.add(other)
+      else unmet.add(other)
       if (!observed.editable || observed.state === 'unreadable') blocked.add(fold(effect.path))
     }
     if (!classification) continue
@@ -195,7 +198,7 @@ export async function composeChanges(candidates: readonly Candidate[]): Promise<
       reject('contradictory-observation', [id])
   for (const draft of drafts.values())
     for (const needed of draft.requires)
-      if (satisfied.has(needed) && !drafts.has(needed)) draft.requires.delete(needed)
+      if (satisfied.has(needed) && !unmet.has(needed) && !drafts.has(needed)) draft.requires.delete(needed)
 
   const files = new Map<string, string[]>()
   for (const id of order) {
