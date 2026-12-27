@@ -55,3 +55,19 @@ export {
   type InsertPreview,
   type InsertProposal
 } from './boolean-insert.js'
+export {
+  documentTemplates,
+  proposeDocument,
+  type DocumentBlocker,
+  type DocumentPreview,
+  type DocumentProposal,
+  type DocumentTemplate
+} from './document.js'
+export {
+  checkPlan,
+  sealPlan,
+  type ChangePlan,
+  type ChangePlanContent,
+  type PlannedOperation,
+  type Preview
+} from './change-plan.js'
