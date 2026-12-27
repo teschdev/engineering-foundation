@@ -1,22 +1,26 @@
 // SPDX-License-Identifier: MPL-2.0
 // M12 qualification: what Node alone guarantees on Linux. No product code writes anything.
+import { randomUUID } from 'node:crypto'
 import {
   chmodSync,
   closeSync,
   constants,
   existsSync,
+  fchmodSync,
   fsyncSync,
   linkSync,
   lstatSync,
   mkdirSync,
   mkdtempSync,
   openSync,
+  readdirSync,
   readFileSync,
   renameSync,
   rmSync,
   statfsSync,
   statSync,
   symlinkSync,
+  unlinkSync,
   writeFileSync,
   writeSync
 } from 'node:fs'
@@ -25,7 +29,9 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, test } from 'vitest'
 
 const created: string[] = []
+const handles: number[] = []
 afterEach(() => {
+  for (const handle of handles.splice(0)) closeSync(handle)
   for (const directory of created.splice(0)) rmSync(directory, { recursive: true, force: true })
 })
 function temporary(): string {
@@ -42,29 +48,106 @@ const directory = (path: string): number =>
   openSync(path, constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW)
 const within = (fd: number, name: string): string => `/proc/self/fd/${fd}/${name}`
 
-/** The candidate replacement: set the original aside, verify it, then publish without overwriting. */
-function replace(
-  target: string,
-  expected: string,
-  next: string,
-  between: () => void = () => {}
-): 'replaced' | 'changed' | 'occupied' {
-  const staged = file(target + '.staged', next)
-  const aside = target + '.aside'
-  if (existsSync(aside)) throw Error('unresolved-attempt')
-  renameSync(target, aside)
-  if (read(aside) !== expected) {
-    linkSync(aside, target)
-    return 'changed'
+/** Opens one component at a time, so that no link on the way is followed. */
+function walk(root: string, parts: readonly string[]): number {
+  let handle = directory(root)
+  for (const part of parts) {
+    try {
+      const next = directory(within(handle, part))
+      closeSync(handle)
+      handle = next
+    } catch (error) {
+      closeSync(handle)
+      throw error
+    }
   }
-  between()
+  return handle
+}
+
+type Outcome = 'replaced' | 'refused' | 'changed' | 'occupied' | 'late-write'
+interface Steps {
+  readonly claimed?: () => void
+  readonly aside?: () => void
+  readonly published?: () => void
+}
+/** The candidate replacement. It works through one directory handle from start to end. */
+function replace(parent: number, name: string, expected: Buffer, next: Buffer, steps: Steps = {}): Outcome {
+  const target = within(parent, name)
+  const lock = within(parent, name + '.eft-lock')
+  const id = randomUUID()
+  const staged = within(parent, `${name}.${id}.staged`)
+  const aside = within(parent, `${name}.${id}.aside`)
+  // One attempt per file. A lock left by a crash is for a person to resolve.
+  closeSync(openSync(lock, 'wx'))
+  let keepLock = false
   try {
-    linkSync(staged, target)
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error
-    return 'occupied'
+    steps.claimed?.()
+    const found = lstatSync(target)
+    // Refuse what could not be set back: not a plain file of this user with a single name.
+    if (!found.isFile() || found.nlink !== 1 || found.uid !== process.getuid?.()) return 'refused'
+    if (!readFileSync(target).equals(expected)) return 'changed'
+    const fd = openSync(staged, 'wx', 0o600)
+    try {
+      writeSync(fd, next)
+      fchmodSync(fd, found.mode & 0o7777)
+      fsyncSync(fd)
+    } finally {
+      closeSync(fd)
+    }
+    renameSync(target, aside)
+    keepLock = true
+    let outcome: Outcome = 'replaced'
+    try {
+      steps.aside?.()
+      if (!readFileSync(aside).equals(expected)) outcome = 'changed'
+    } catch {
+      outcome = 'changed'
+    }
+    try {
+      // Publish ours, or set the original back. Neither replaces what is there now.
+      linkSync(outcome === 'replaced' ? staged : aside, target)
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error
+      return 'occupied'
+    }
+    if (outcome === 'changed') {
+      unlinkSync(aside)
+      keepLock = false
+      return 'changed'
+    }
+    steps.published?.()
+    fsyncSync(parent)
+    keepLock = false
+    return readFileSync(aside).equals(expected) ? 'replaced' : 'late-write'
+  } finally {
+    rmSync(staged, { force: true })
+    if (!keepLock) rmSync(lock, { force: true })
   }
-  return 'replaced'
+}
+
+interface Sample {
+  root: string
+  handle: number
+  target: string
+  kept: () => string[]
+  run: (steps?: Steps, expected?: string, next?: string) => Outcome
+}
+function sample(content = 'checked'): Sample {
+  const root = temporary()
+  const target = file(join(root, 'config'), content)
+  const handle = directory(root)
+  handles.push(handle)
+  return {
+    root,
+    handle,
+    target,
+    kept: () =>
+      readdirSync(root)
+        .filter((name) => name.endsWith('.aside'))
+        .map((name) => read(join(root, name))),
+    run: (steps = {}, expected = 'checked', next = 'ours') =>
+      replace(handle, 'config', Buffer.from(expected), Buffer.from(next), steps)
+  }
 }
 
 describe.skipIf(process.platform !== 'linux')('creation', () => {
@@ -89,45 +172,87 @@ describe.skipIf(process.platform !== 'linux')('replacement', () => {
     renameSync(staged, target)
     expect(read(target)).toBe('ours')
   })
-  test('setting aside notices an edit made before it and puts it back', () => {
-    const target = file(join(temporary(), 'config'), 'their edit')
-    expect(replace(target, 'checked', 'ours')).toBe('changed')
-    expect(read(target)).toBe('their edit')
+  test('publishes, keeps the original and leaves no second name behind', () => {
+    const s = sample()
+    chmodSync(s.target, 0o640)
+    expect(s.run()).toBe('replaced')
+    expect([read(s.target), s.kept()]).toEqual(['ours', ['checked']])
+    expect([statSync(s.target).mode & 0o777, statSync(s.target).nlink]).toEqual([0o640, 1])
+    expect(s.run({}, 'ours', 'more')).toBe('replaced')
+    expect(s.kept().sort()).toEqual(['checked', 'ours'])
   })
-  test('a file saved while the original is aside is kept, not overwritten', () => {
-    const target = file(join(temporary(), 'config'), 'checked')
-    expect(replace(target, 'checked', 'ours', () => file(target, 'their save'))).toBe('occupied')
-    expect([read(target), read(target + '.aside')]).toEqual(['their save', 'checked'])
+  test('compares bytes, not decoded text', () => {
+    const s = sample()
+    writeFileSync(s.target, Buffer.from([0xfe]))
+    expect(s.run({}, '\uFFFD')).toBe('changed')
   })
-  test('a writer holding the old file loses nothing: the bytes stay aside', () => {
-    const target = file(join(temporary(), 'config'), 'checked')
-    const handle = openSync(target, 'r+')
+  test('an edit made before the original is set aside is put back', () => {
+    const s = sample()
+    expect(s.run({ claimed: () => file(s.target, 'their edit') })).toBe('changed')
+    expect([read(s.target), s.kept()]).toEqual(['their edit', []])
+  })
+  test('a second attempt at the same time is refused before it touches anything', () => {
+    const s = sample()
+    expect(s.run({ claimed: () => expect(() => s.run()).toThrow('EEXIST') })).toBe('replaced')
+    expect([read(s.target), s.kept()]).toEqual(['ours', ['checked']])
+  })
+  test('a file saved while the original is aside is kept, and the attempt stays open', () => {
+    const s = sample()
+    expect(s.run({ aside: () => file(s.target, 'their save') })).toBe('occupied')
+    expect([read(s.target), s.kept()]).toEqual(['their save', ['checked']])
+    expect(() => s.run()).toThrow('EEXIST')
+  })
+  test('a write through an old handle is noticed, and only while the aside copy is kept', () => {
+    const s = sample()
+    const writer = openSync(s.target, 'r+')
     try {
-      expect(replace(target, 'checked', 'ours', () => writeSync(handle, 'LATE ', 0))).toBe('replaced')
+      expect(s.run({ published: () => writeSync(writer, 'LATE ', 0) })).toBe('late-write')
     } finally {
-      closeSync(handle)
+      closeSync(writer)
     }
-    // Comparing the aside file again after publication reveals the late write.
-    expect([read(target), read(target + '.aside')]).toEqual(['ours', 'LATE ed'])
+    expect([read(s.target), s.kept()]).toEqual(['ours', ['LATE ed']])
   })
-  test('the cost: for a moment there is no file, and a crash then leaves the original aside', () => {
-    const target = file(join(temporary(), 'config'), 'checked')
+  test('the cost: for a moment there is no file, and a crash then leaves it that way', () => {
+    const s = sample()
     expect(() =>
-      replace(target, 'checked', 'ours', () => {
-        expect(existsSync(target)).toBe(false)
-        throw Error('crash')
+      s.run({
+        aside: () => {
+          expect(existsSync(s.target)).toBe(false)
+        },
+        published: () => {
+          throw Error('crash')
+        }
       })
     ).toThrow('crash')
-    expect([existsSync(target), read(target + '.aside')]).toEqual([false, 'checked'])
+    expect([read(s.target), s.kept()]).toEqual(['ours', ['checked']])
+    expect(() => s.run()).toThrow('EEXIST')
   })
-  test('the permission bits can be carried over', () => {
+  test('refuses a link or a file with two names before moving anything', () => {
+    const linked = sample()
+    linkSync(linked.target, join(linked.root, 'other'))
+    expect(linked.run()).toBe('refused')
+    const pointed = sample()
+    renameSync(pointed.target, join(pointed.root, 'real'))
+    symlinkSync(join(pointed.root, 'real'), pointed.target)
+    expect(pointed.run()).toBe('refused')
+    expect(read(join(pointed.root, 'real'))).toBe('checked')
+  })
+  test('a parent swapped in the middle does not move the work outside', () => {
     const root = temporary()
-    const target = file(join(root, 'config'), 'a')
-    chmodSync(target, 0o640)
-    const staged = file(join(root, 'staged'), 'b')
-    chmodSync(staged, statSync(target).mode & 0o7777)
-    renameSync(staged, target)
-    expect(statSync(target).mode & 0o777).toBe(0o640)
+    const outside = temporary()
+    mkdirSync(join(root, 'sub'))
+    file(join(root, 'sub/config'), 'checked')
+    file(join(outside, 'config'), 'sentinel')
+    const handle = walk(root, ['sub'])
+    handles.push(handle)
+    const swap = (): void => {
+      renameSync(join(root, 'sub'), join(root, 'moved'))
+      symlinkSync(outside, join(root, 'sub'))
+    }
+    expect(replace(handle, 'config', Buffer.from('checked'), Buffer.from('ours'), { aside: swap })).toBe(
+      'replaced'
+    )
+    expect([read(join(root, 'moved/config')), read(join(outside, 'config'))]).toEqual(['ours', 'sentinel'])
   })
 })
 
@@ -159,12 +284,18 @@ describe.skipIf(process.platform !== 'linux')('containment', () => {
     }
     expect(existsSync(join(outside, 'sub/new'))).toBe(true)
   })
-  test('a link as a component or as the file is refused or replaced, never followed', () => {
+  test('one flag protects one component, so a path has to be opened step by step', () => {
     const root = temporary()
     const outside = temporary()
-    const sentinel = file(join(outside, 'sentinel'), 'safe')
+    mkdirSync(join(outside, 'sub'))
     symlinkSync(outside, join(root, 'dir'))
-    expect(() => directory(join(root, 'dir'))).toThrow(/ENOTDIR|ELOOP/u)
+    // In a single call the middle link is followed.
+    closeSync(directory(join(root, 'dir', 'sub')))
+    expect(() => walk(root, ['dir', 'sub'])).toThrow(/ENOTDIR|ELOOP/u)
+  })
+  test('a link as the file is refused or replaced, never followed', () => {
+    const root = temporary()
+    const sentinel = file(join(temporary(), 'sentinel'), 'safe')
     symlinkSync(sentinel, join(root, 'file'))
     expect(() => openSync(join(root, 'file'), constants.O_RDONLY | constants.O_NOFOLLOW)).toThrow('ELOOP')
     renameSync(file(join(root, 'staged'), 'ours'), join(root, 'file'))
