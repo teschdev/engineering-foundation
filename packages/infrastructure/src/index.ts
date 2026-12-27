@@ -253,3 +253,4 @@ export function snapshot(
     }
   return result
 }
+export { parseArtifact, readArtifact, writeOutside } from './external.js'

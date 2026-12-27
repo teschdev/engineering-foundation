@@ -16,3 +16,21 @@ export type {
 } from './operations.js'
 export { evaluatePolicy, safeInput, type PolicySupport, type Reason } from './policy.js'
 export {composePlan,orderRecommendations,type PlanningSupport} from './planning.js'
+export {
+  canonicalJson,
+  checkBaseline,
+  compareBaselines,
+  normalizeContent,
+  sealBaseline,
+  type Baseline,
+  type BaselineContent,
+  type BaselineDecision,
+  type BaselineEvidence,
+  type BaselineFinding,
+  type BaselineReference,
+  type BaselineRevision,
+  type BaselineObservation,
+  type Change,
+  type Compared,
+  type Comparison
+} from './baseline.js'
