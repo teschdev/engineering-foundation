@@ -261,8 +261,8 @@ describe('export and load', () => {
       corrupt: valid.slice(0, -20),
       tampered: valid.replace('"eftVersion":"0.1.0"', '"eftVersion":"0.1.1"'),
       version: valid.replace('"version":"1.0.0"', '"version":"2.0.0"'),
-      duplicate: valid.replace('{', '{"version":"1.0.0",'),
-      extra: valid.replace('{', '{"note":"x",'),
+      duplicate: '{"version":"1.0.0",' + valid.slice(1),
+      extra: '{"note":"x",' + valid.slice(1),
       oversized: valid + ' '.repeat(8388608)
     }
     for (const [name, content] of Object.entries(cases)) {
