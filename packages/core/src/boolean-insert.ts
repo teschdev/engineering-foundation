@@ -39,7 +39,7 @@ const maxBytes = 262144
 export const maxIndent = 64
 const maxDepth = 64
 // Setting one of these to false keeps part of the group off even with the group flag on.
-const members: Record<(typeof booleanKeys)[number], readonly string[]> = {
+export const settingMembers: Record<(typeof booleanKeys)[number], readonly string[]> = {
   'compilerOptions.strict': [
     'alwaysStrict',
     'noImplicitAny',
@@ -182,7 +182,7 @@ export async function proposeBooleanInsert(input: {
   const options = record(parent) ? parent : {}
   if (parent !== undefined && !record(parent)) return stop('contrary', 'contrary-value')
   const current = own(options, name)
-  if (current === false || members[key].some((member) => own(options, member) === false))
+  if (current === false || settingMembers[key].some((member) => own(options, member) === false))
     return stop('contrary', 'contrary-value')
   // Angular rejects strict templates together with the full check turned off.
   if (parentName === 'angularCompilerOptions' && own(options, 'fullTemplateTypeCheck') === false)
@@ -190,7 +190,7 @@ export async function proposeBooleanInsert(input: {
   const inherits = own(document, 'extends') !== undefined
   if (current === true) {
     // A base can still turn a member off under a local group flag.
-    if (inherits && !members[key].every((member) => own(options, member) === true))
+    if (inherits && !settingMembers[key].every((member) => own(options, member) === true))
       return stop('unknown', 'inherited-configuration')
     return stop('satisfied', null, !shared)
   }

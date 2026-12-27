@@ -12,11 +12,18 @@ proposal: it is not consent, and nothing in EFT applies it.
 - **Preview:** one per operation, holding only fixed text, position and risk.
 - **Export:** outside the inspected project, never over an existing file.
 
+## Reading the project
+
+`createChangePlanner` derives the inputs passively: versions, shared and inherited
+configuration, and overrides in configurations that inherit the file. It writes nothing.
+
 ## Limits
 
 - The check finds inconsistency, not authorship: someone can reseal a plan with another
   line number, project or version. Whatever applies a plan must recompute it from the files.
-- No component reads the project to produce these inputs yet. Sharing, inheritance and
-  whether a destination exists are stated by the caller.
-- "Absent" means off only up to TypeScript 5 and Angular 21. The caller checks the version.
+- The planner reads the project once for the baseline and once for the files. A change in
+  between is caught only by the digest the operation is bound to.
+- A passive search cannot prove that documentation is missing, so the planner creates no document.
+- A configuration with a package base, or used by another directory, is left to a person.
+- "Absent" means off only up to TypeScript 5 and Angular 21. The planner proposes only for those majors, proven by a lockfile or installed package.
 - There is no command line, import, consent or application.

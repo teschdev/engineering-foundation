@@ -51,6 +51,7 @@ export {
 } from './change.js'
 export {
   proposeBooleanInsert,
+  settingMembers,
   type InsertBlocker,
   type InsertPreview,
   type InsertProposal

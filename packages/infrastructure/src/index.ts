@@ -24,6 +24,8 @@ export interface Snapshot {
   issues: ReadonlySet<string>
   /** Regular files recorded by presence only. Their content is never opened. */
   markers: ReadonlySet<string>
+  /** Original bytes of TypeScript configuration, which a proposed edit must be bound to. */
+  originals: ReadonlyMap<string, Uint8Array>
 }
 export interface Marker {
   matches: (name: string) => boolean
@@ -63,7 +65,8 @@ export function snapshot(
   const blocked = new Set<string>()
   const texts = new Map<string, string>()
   const present = new Set<string>()
-  const result = { directories, files, issues, blocked, texts, markers: present }
+  const originals = new Map<string, Uint8Array>()
+  const result = { directories, files, issues, blocked, texts, markers: present, originals }
   try {
     const proc = '/proc/self/fd'
     if (process.platform !== 'linux' || !platformSupported(process.platform, lstatSync(proc).isDirectory()))
@@ -165,6 +168,7 @@ export function snapshot(
           offset += count
         }
         verifyDescriptor()
+        if (/(^|\/)tsconfig[\w.-]*\.json$/.test(relative)) originals.set(relative, bytes)
         const text = new TextDecoder('utf-8', { fatal: true }).decode(bytes)
         if (audit && inputKind(relative) === 'text') texts.set(relative, text)
         else files.set(relative, declarative(text, relative, issues))
@@ -249,6 +253,7 @@ export function snapshot(
       directories: new Set(),
       files: new Map(),
       markers: new Set(),
+      originals: new Map(),
       issues: new Set(['entry-limit'])
     }
   return result
