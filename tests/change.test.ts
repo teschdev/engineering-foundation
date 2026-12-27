@@ -31,7 +31,8 @@ const strict = (path: string, before = 'a'): Effect => ({
   path,
   key: 'compilerOptions.strict',
   value: true,
-  beforeDigest: sha(before)
+  beforeDigest: sha(before),
+  afterDigest: sha('d')
 })
 const guide = (path: string): Effect => ({
   kind: 'create-document',

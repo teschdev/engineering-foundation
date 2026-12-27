@@ -49,3 +49,9 @@ export {
   type Observed,
   type Operation
 } from './change.js'
+export {
+  proposeBooleanInsert,
+  type InsertBlocker,
+  type InsertPreview,
+  type InsertProposal
+} from './boolean-insert.js'

@@ -1,0 +1,91 @@
+// SPDX-License-Identifier: MPL-2.0
+import { describe, expect, test } from 'vitest'
+import { composeChanges, proposeBooleanInsert } from '../packages/core/src/index.js'
+
+const encode = (text: string): Uint8Array => new TextEncoder().encode(text)
+const propose = (
+  text: string,
+  key: 'compilerOptions.strict' | 'angularCompilerOptions.strictTemplates' = 'compilerOptions.strict',
+  shared = false
+): ReturnType<typeof proposeBooleanInsert> =>
+  proposeBooleanInsert({ path: 'tsconfig.json', key, bytes: encode(text), shared })
+const config = '{\n  "compilerOptions": {\n    "target": "es2022",\n    "secret": "token-123"\n  }\n}\n'
+
+describe('boolean insert', () => {
+  test('adds one line and changes no other byte', async () => {
+    const result = await propose(config)
+    expect(result.preview).toMatchObject({ line: 3, addedLine: '    "strict": true,' })
+    const lines = config.split('\n')
+    lines.splice(2, 0, result.preview!.addedLine)
+    const bytes = await globalThis.crypto.subtle.digest('SHA-256', new Uint8Array(encode(lines.join('\n'))))
+    expect(result.effect?.afterDigest).toBe('sha256:' + Buffer.from(bytes).toString('hex'))
+    expect(JSON.stringify(result)).not.toContain('token-123')
+  })
+  test('keeps tabs, CRLF and compact colons', async () => {
+    const result = await propose('{\r\n\t"compilerOptions":{\r\n\t\t"target":"es2022"\r\n\t}\r\n}')
+    expect(result.preview?.addedLine).toBe('\t\t"strict":true,')
+  })
+  test('proposes templates in the Angular object', async () => {
+    const result = await propose(
+      '{\n  "angularCompilerOptions": {\n    "a": 1\n  }\n}',
+      'angularCompilerOptions.strictTemplates'
+    )
+    expect(result.effect?.key).toBe('angularCompilerOptions.strictTemplates')
+  })
+  test('ignores look-alike keys inside strings and nested objects', async () => {
+    const result = await propose(
+      '{\n  "x": { "compilerOptions": {} },\n  "y": "\\"compilerOptions\\": {",\n  "compilerOptions": {\n    "a": 1\n  }\n}'
+    )
+    expect(result.preview?.line).toBe(5)
+  })
+  test.each<[string, string, string, string | null]>([
+    ['already true', '{"compilerOptions":{"strict":true}}', 'satisfied', null],
+    ['explicit false', '{"compilerOptions":{"strict":false}}', 'contrary', 'contrary-value'],
+    ['not a boolean', '{"compilerOptions":{"strict":"yes"}}', 'contrary', 'contrary-value'],
+    ['a member turned off', '{"compilerOptions":{"strictNullChecks":false}}', 'contrary', 'contrary-value'],
+    ['inherited settings', '{"extends":"x","compilerOptions":{}}', 'unknown', 'inherited-configuration'],
+    ['solution file', '{"files":[],"compilerOptions":{}}', 'unknown', 'solution-configuration'],
+    ['duplicate key', '{"compilerOptions":{},"compilerOptions":{}}', 'unknown', 'duplicate-key'],
+    ['comments', '{\n // x\n "compilerOptions":{}}', 'unreadable', 'not-strict-json'],
+    ['byte order mark', '\uFEFF{}', 'unreadable', 'byte-order-mark'],
+    ['deep nesting', '['.repeat(80) + ']'.repeat(80), 'unknown', 'missing-parent-object'],
+    ['deep member', '{"a":' + '['.repeat(80) + ']'.repeat(80) + '}', 'unreadable', 'too-deep'],
+    ['no parent object', '{}', 'absent', 'missing-parent-object'],
+    ['empty parent', '{"compilerOptions":{}}', 'absent', 'unsupported-layout'],
+    ['single line', '{"compilerOptions":{"a":1}}', 'absent', 'unsupported-layout'],
+    ['mixed newlines', '{\r\n"compilerOptions": {\n  "a": 1\n}}', 'absent', 'unsupported-layout']
+  ])('%s proposes nothing', async (_name, text, state, blocker) => {
+    expect(await propose(text)).toMatchObject({ state, blocker, effect: null, preview: null })
+  })
+  test('proposes nothing for a shared file, invalid UTF-8 or an oversized file', async () => {
+    expect(await propose(config, 'compilerOptions.strict', true)).toMatchObject({ blocker: 'shared-file' })
+    const base = { path: 'tsconfig.json', key: 'compilerOptions.strict' as const, shared: false }
+    expect(await proposeBooleanInsert({ ...base, bytes: new Uint8Array([255]) })).toMatchObject({
+      blocker: 'not-utf8'
+    })
+    expect(await proposeBooleanInsert({ ...base, bytes: new Uint8Array(262145) })).toMatchObject({
+      blocker: 'too-large'
+    })
+  })
+  test('rejects an unsafe path', async () => {
+    await expect(
+      proposeBooleanInsert({
+        path: '.git/x.json',
+        key: 'compilerOptions.strict',
+        bytes: encode(config),
+        shared: false
+      })
+    ).rejects.toThrow('invalid-effect')
+  })
+  test('feeds the change composer', async () => {
+    const { state, editable, effect } = await propose(config)
+    const plan = await composeChanges([
+      {
+        target: { scope: { kind: 'workspace' } as never, capabilityId: 'quality.type-safety' },
+        observed: { applicability: 'applicable', state, editable, providers: 1, qualified: false },
+        effect: effect!
+      }
+    ])
+    expect(plan.operations.map((o) => o.effect)).toEqual([effect])
+  })
+})

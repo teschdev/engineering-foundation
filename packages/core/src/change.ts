@@ -28,6 +28,7 @@ export type Effect =
       readonly key: (typeof booleanKeys)[number]
       readonly value: true
       readonly beforeDigest: string
+      readonly afterDigest: string
     }
   | {
       readonly kind: 'create-document'
@@ -109,10 +110,16 @@ function safeSegment(part: string): boolean {
 function checked(effect: Effect): Effect {
   if (!safePath(effect.path)) throw Error('invalid-effect')
   if (effect.kind === 'insert-boolean') {
-    const { kind, path, key, value, beforeDigest } = effect
-    if (!booleanKeys.includes(key) || value !== true || !digest.test(beforeDigest) || !path.endsWith('.json'))
+    const { kind, path, key, value, beforeDigest, afterDigest } = effect
+    if (
+      !booleanKeys.includes(key) ||
+      value !== true ||
+      !digest.test(beforeDigest) ||
+      !digest.test(afterDigest) ||
+      !path.endsWith('.json')
+    )
       throw Error('invalid-effect')
-    return { kind, path, key, value, beforeDigest }
+    return { kind, path, key, value, beforeDigest, afterDigest }
   }
   if (effect.kind !== 'create-document') throw Error('invalid-effect')
   const { kind, path, contentDigest } = effect
