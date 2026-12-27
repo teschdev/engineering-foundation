@@ -72,3 +72,4 @@ export {
   type PlannedOperation,
   type Preview
 } from './change-plan.js'
+export { createConsentDesk, type Consent, type ConsentDesk } from './consent.js'

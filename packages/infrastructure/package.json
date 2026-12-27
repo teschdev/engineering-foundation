@@ -7,5 +7,8 @@
     "yaml": "2.8.3",
     "jsonc-parser": "3.3.1"
   },
-  "exports": "./src/index.ts"
+  "exports": {
+    ".": "./src/index.ts",
+    "./journal": "./src/journal.ts"
+  }
 }
