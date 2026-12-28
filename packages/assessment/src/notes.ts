@@ -521,7 +521,7 @@ function documentNotes(snapshot: Snapshot): Note[] {
   return [
     ...missing(
       'documentation.readme',
-      named(/^(docs\/|\.github\/)?readme([._-][\w-]+)*$/i),
+      named(/^(docs\/|\.github\/)?readme([._-][a-z0-9]+)*$/i),
       'README',
       'the root, docs, .github',
       {
