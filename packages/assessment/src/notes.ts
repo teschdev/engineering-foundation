@@ -3,14 +3,14 @@ import type { Workspace } from '@eft/contracts'
 import type { Snapshot } from '@eft/infrastructure'
 
 /**
- * What the one page report adds to the audit: a script that cannot work, and a step or a setting
- * that was searched for and not found. In doubt nothing is noted. The audit does not carry these.
+ * What the one page report adds to the audit: a script that cannot work, and a step, a setting or a
+ * document that was searched for and not found. In doubt nothing is noted. The audit does not carry these.
  */
 export interface Note {
   readonly state: 'Broken' | 'Not found'
   /** Relative path of the project, or an empty string for the workspace. */
   readonly project: string
-  readonly layer: 2 | 3
+  readonly layer: 2 | 3 | 4
   readonly capability: string
   readonly text: string
   readonly files: readonly string[]
@@ -477,6 +477,69 @@ function coverageNotes(snapshot: Snapshot, dir: string): Note[] {
   ]
 }
 
+/**
+ * Documents are searched for by name over every file, and by heading by the audit: the report drops
+ * a note here when the audit saw the document.
+ */
+function documentNotes(snapshot: Snapshot): Note[] {
+  const paths = [...snapshot.texts.keys(), ...snapshot.markers].filter((path) => !aside.test(path))
+  const missing = (
+    capability: string,
+    name: RegExp,
+    text: string,
+    where: string,
+    step: Omit<Step, 'rank'>
+  ): Note[] =>
+    paths.some((path) => name.test(path))
+      ? []
+      : [
+          {
+            state: 'Not found',
+            project: '',
+            layer: 4,
+            capability,
+            text,
+            files: [where],
+            step: { rank: 5, ...step }
+          }
+        ]
+  return [
+    ...missing(
+      'documentation.readme',
+      /^(docs\/|\.github\/)?readme(\.|$)/i,
+      'README',
+      'the root, docs, .github',
+      {
+        title: 'Write a README',
+        why: 'nothing says what this is and how to run it',
+        how: 'add README.md with what the project does and the commands to install, test and run it'
+      }
+    ),
+    ...missing(
+      'documentation.architecture',
+      /(^|\/)(architecture|arquitetura|adr|decisions?)(\/|[-.]|$)|\.(puml|mmd)$/i,
+      'architecture document',
+      'file and folder names, Markdown headings',
+      {
+        title: 'Write down the architecture',
+        why: 'a change has no record of the structure it should keep',
+        how: 'add ARCHITECTURE.md with the parts of the system and which may depend on which'
+      }
+    ),
+    ...missing(
+      'documentation.agent-instructions',
+      /(^|\/)(AGENTS\.md|CLAUDE\.md|\.cursorrules|copilot-instructions\.md|[^/]+\.instructions\.md|[^/]+\.mdc)$/i,
+      'instructions for agents',
+      'AGENTS.md, CLAUDE.md, Copilot and Cursor files',
+      {
+        title: 'Write instructions for agents',
+        why: 'an assistant has to guess the commands and the rules',
+        how: 'add AGENTS.md with how to build and test, and what a change must not do'
+      }
+    )
+  ]
+}
+
 export function notes(snapshot: Snapshot, workspace: Workspace): Note[] {
   // With anything left unread, a claim of absence or of breakage is not safe.
   const probesOnly = [...snapshot.blocked].every((path) => path.split('/').includes('node_modules'))
@@ -487,10 +550,11 @@ export function notes(snapshot: Snapshot, workspace: Workspace): Note[] {
   const javascript = dirs.filter(
     (dir) => snapshot.files.has(within(dir, 'package.json')) && !aside.test(dir + '/')
   )
-  if (!javascript.length) return []
+  if (!javascript.length) return documentNotes(snapshot)
   const npm = !otherManager(snapshot)
   return [
     ...javascript.flatMap((dir) => [...(npm ? broken(snapshot, dir) : []), ...coverageNotes(snapshot, dir)]),
-    ...ciNotes(snapshot)
+    ...ciNotes(snapshot),
+    ...documentNotes(snapshot)
   ]
 }

@@ -16,7 +16,7 @@ and nothing in the project changes.
 A word on a line is not proof that something runs. There is no score.
 
 `Next steps` lists at most three, in this order: what cannot work, what protects a merge, types,
-coverage, then the rest. An `Unknown` never becomes a step. The commands are suggestions to read
+coverage, then the rest, documents last. An `Unknown` never becomes a step. The commands are suggestions to read
 before running.
 
 ## Example
@@ -48,7 +48,10 @@ price-api
    Not found lint step in CI (looked in: .github/workflows/ci.yml)
    Unknown   Build Verification, Security Verification, Required Checks
 4. Documentation
-   Unknown   Architecture Documentation, Agent Instructions, Engineering Guidelines
+   Not found README (looked in: the root, docs, .github)
+   Not found architecture document (looked in: file and folder names, Markdown headings)
+   Not found instructions for agents (looked in: AGENTS.md, CLAUDE.md, Copilot and Cursor files)
+   Unknown   Engineering Guidelines
 
 Next steps
 1. Install eslint
@@ -60,10 +63,16 @@ Next steps
 3. Turn on strict type checks
    Why: the compiler lets null and untyped values through.
    How: set strictNullChecks and noImplicitAny to true in tsconfig.json, then fix what it reports.
-   (+1 more after these)
+   (+4 more after these)
 
 Details and evidence: engineering-foundation audit
 ```
+
+## Documents
+
+A README, an architecture document and instructions for agents are listed as `Not found` when no file
+with such a name, and no Markdown heading about it, was seen. A document kept elsewhere, such as a
+wiki, is not visible. A lint configuration whose rules cannot be judged is listed as `Found`.
 
 ## Limits
 

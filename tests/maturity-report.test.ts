@@ -220,6 +220,31 @@ describe.skipIf(process.platform !== 'linux')('maturity report', () => {
     })
     expect(await report(root)).not.toMatch(/Has +Architecture Documentation/u)
   })
+  test('says which documents were not found and where it looked', async () => {
+    const text = await report(project(sample))
+    expect(text).toMatch(/Not found +README \(looked in: the root, docs, \.github\)/u)
+    expect(text).toMatch(/Not found +architecture document/u)
+    expect(text).toMatch(/Not found +instructions for agents/u)
+    expect(text).not.toMatch(/Unknown +[^\n]*Architecture Documentation/u)
+  })
+  test('claims no document missing that exists in any form', async () => {
+    const root = project({
+      ...sample,
+      'README.rst': 'About\n',
+      'docs/architecture.adoc': '= Architecture\n',
+      'CLAUDE.md': '# Rules\n'
+    })
+    const text = await report(root)
+    expect(text).not.toMatch(/Not found +(README|architecture|instructions)/u)
+  })
+  test('sees an architecture section inside the README', async () => {
+    const root = project({ ...sample, 'README.md': '# X\n\n## Architecture\n\nOne part.\n' })
+    expect(await report(root)).not.toMatch(/Not found +(README|architecture)/u)
+  })
+  test('shows a lint configuration whose rules it cannot judge', async () => {
+    const root = project({ ...sample, '.eslintrc.json': '{"extends":["eslint:recommended"]}' })
+    expect(await report(root)).toMatch(/Found +ESLint Configuration \([^)]*\.eslintrc\.json/u)
+  })
   test('does not take what examples and fixtures declare for the project', async () => {
     const root = project({
       ...sample,
@@ -270,7 +295,7 @@ describe.skipIf(process.platform !== 'linux')('maturity report', () => {
     const lines = async (files: Record<string, string>): Promise<string> =>
       (await report(project(files)))
         .split('\n')
-        .filter((l) => /^ {3}(Broken|Not found)/u.test(l))
+        .filter((l) => /^ {3}(Broken|Not found)/u.test(l) && !/README|architecture|agents/u.test(l))
         .join('\n')
 
     test('name the script, the missing steps and the threshold, with where they looked', async () => {
@@ -512,7 +537,7 @@ describe.skipIf(process.platform !== 'linux')('next steps', () => {
     const text = await report(join(process.cwd(), 'examples/maturity-report'))
     expect(readFileSync('docs/MATURITY-REPORT.md', 'utf8')).toContain('```text\n' + text + '\n```')
     expect(steps(text)).toEqual(['1. Install eslint', '2. Run lint in CI', '3. Turn on strict type checks'])
-    expect(text).toContain('(+1 more after these)')
+    expect(text).toContain('(+4 more after these)')
     expect(text.split('\n').length).toBeLessThanOrEqual(60)
   })
   test('name the project they belong to, and do not repeat it for the workspace', async () => {
@@ -527,6 +552,9 @@ describe.skipIf(process.platform !== 'linux')('next steps', () => {
   test('say there is none rather than make one up from what is unknown', async () => {
     const root = project({
       'package.json': JSON.stringify({ name: 'x', scripts: { check: './check.sh' } }),
+      'README.md': '# x\n',
+      'ARCHITECTURE.md': '# Architecture\n',
+      'AGENTS.md': '# Agents\n',
       '.github/workflows/ci.yml':
         'on: [push]\njobs:\n  a:\n    runs-on: x\n    steps:\n      - run: ./check.sh\n'
     })

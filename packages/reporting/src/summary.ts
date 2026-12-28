@@ -105,9 +105,12 @@ function collect(report: Audit, scope: string): Map<string, Item> {
     const observed = own.flatMap((e) => e.evidence)
     const scoped = scope ? { evidence: observed, risks: all } : ownOfWorkspace(report, id, observed, all)
     const kept = withoutAside(observed, scoped)
+    // A lint configuration is there to be seen, also when its rules cannot be judged.
+    const configured = kept.evidence.some((e) => e.description === 'lint-rules')
     const present =
-      own.some((e) => e.assessment.availability === 'present') &&
-      (!observed.length || kept.evidence.length > 0)
+      configured ||
+      (own.some((e) => e.assessment.availability === 'present') &&
+        (!observed.length || kept.evidence.length > 0))
     const found = kept.risks
     // A cycle is a gap wherever it was seen, also where no policy was evaluated, as at a monorepo root.
     const cycle = found.some((f) => f.code === 'dependency-cycle')
@@ -301,7 +304,18 @@ function nextSteps(
 }
 
 /** One page over an audit already validated. It adds no observation of its own. */
-export function summary(report: Audit, notes: readonly Note[] = []): string {
+/** Whether the audit saw a document, or could not finish looking for it. */
+function seen(report: Audit, capability: string): boolean {
+  return report.result.executions.some(
+    (e) =>
+      e.capabilityId === capability &&
+      (e.evidence.some((x) => x.description !== 'recognized-document-inventory' && !aside.test(x.source)) ||
+        e.assessment.limitations.includes('document-line-limit'))
+  )
+}
+
+export function summary(report: Audit, found: readonly Note[] = []): string {
+  const notes = found.filter((n) => n.layer !== 4 || !seen(report, n.capability))
   const all = report.result.workspace.projects
   const projects = all.filter((p) => !aside.test(p.relativePath + '/'))
   const own = new Map(projects.map((p) => [p.id as string, collect(report, p.id)]))
