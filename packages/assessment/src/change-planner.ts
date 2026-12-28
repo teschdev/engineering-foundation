@@ -63,31 +63,42 @@ function bases(data: Inventory, path: string): { local: string[]; packaged: bool
   return { local, packaged }
 }
 
-/** Configuration paths that build tools name explicitly. */
-function referenced(data: Inventory): boolean {
-  const known = (file: string, value: unknown, base: string, here: string): boolean => {
-    if (Array.isArray(value)) return value.every((item) => known(file, item, base, here))
-    if (!value || typeof value !== 'object') return true
-    return Object.entries(value).every(([key, item]) => {
-      if (key !== 'tsConfig') return known(file, item, base, here)
+/** Configuration paths that build tools name explicitly. Null stands for one that cannot be told. */
+function named(data: Inventory): (string | null)[] {
+  const found: (string | null)[] = []
+  const walk = (value: unknown, base: string, here: string): void => {
+    if (Array.isArray(value)) {
+      for (const item of value) walk(item, base, here)
+      return
+    }
+    if (!value || typeof value !== 'object') return
+    for (const [key, item] of Object.entries(value)) {
+      if (key !== 'tsConfig') {
+        walk(item, base, here)
+        continue
+      }
       const refs: unknown[] = Array.isArray(item) ? item : [item]
-      return refs.every((ref) => {
-        if (typeof ref !== 'string') return false
+      for (const ref of refs) {
+        if (typeof ref !== 'string') {
+          found.push(null)
+          continue
+        }
         const expanded = ref
           .replace(/^\{workspaceRoot\}\//u, '')
           .replace(/^\{projectRoot\}\//u, here === '.' ? '' : here + '/')
-        return data.originals.has(join(base, expanded.replace(/^\.\//u, '')))
-      })
-    })
+        found.push(join(base, expanded.replace(/^\.\//u, '')))
+      }
+    }
   }
-  return [...data.files].every(([path, content]) => {
+  for (const [path, content] of data.files) {
     const tool = /(^|\/)(angular|project)\.json$/u.exec(path)
-    if (!tool) return true
+    if (!tool) continue
     // Angular paths start at the workspace file; Nx paths start at the root.
     const cut = path.lastIndexOf('/')
     const here = cut < 0 ? '.' : path.slice(0, cut)
-    return known(path, content, tool[2] === 'angular' ? here : '.', here)
-  })
+    walk(content, tool[2] === 'angular' ? here : '.', here)
+  }
+  return found
 }
 
 /** Whether every configuration that could inherit the target is visible and readable. */
@@ -98,7 +109,7 @@ function readable(data: Inventory): boolean {
     !['depth-limit', 'unreadable-directory', 'unreadable-root'].some((code) => data.issues.has(code)) &&
     ![...data.blocked].some((path) => isConfig(path) || /(^|\/)(angular|project)\.json$/u.test(path)) &&
     [...data.originals.keys()].every((path) => bases(data, path) !== null) &&
-    referenced(data)
+    named(data).every((path) => path !== null && data.originals.has(path))
   )
 }
 
@@ -110,17 +121,21 @@ interface Effective {
 }
 /**
  * A solution file compiles nothing itself, and a reference does not pass options on. A setting
- * written there counts only when each configuration it points to also extends it.
+ * written there counts only when each configuration it points to, and each one a build tool
+ * names, also extends it. A referenced file that points further is not followed.
  */
 function covers(data: Inventory, path: string, inherits: (file: string) => boolean): boolean {
   const references = data.files.get(path)?.['references']
   if (!Array.isArray(references) || !references.length) return false
+  if (!named(data).every((file) => file === path || (!!file && inherits(file)))) return false
   return references.every((reference) => {
     const to = record(reference)['path']
     if (typeof to !== 'string' || /^[/\\]|^[a-z]:|\\/iu.test(to)) return false
     const target = relative(path, /^\.\.?(\/|$)/u.test(to) ? to : './' + to)
     // A directory reference is another project's configuration, and stays with a person.
-    return !!target?.endsWith('.json') && target !== path && data.originals.has(target) && inherits(target)
+    if (!target?.endsWith('.json') || target === path || !data.originals.has(target)) return false
+    const further = data.files.get(target)?.['references']
+    return (further === undefined || (Array.isArray(further) && !further.length)) && inherits(target)
   })
 }
 

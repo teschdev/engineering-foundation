@@ -212,12 +212,40 @@ describe('planning from a real project', () => {
       'one is a directory',
       solution([{ path: './app' }], { 'app/tsconfig.json': heir({}, '../tsconfig.json') })
     ],
+    [
+      'a referenced file points to one that does not extend it',
+      solution(both, {
+        'tsconfig.app.json': { extends: './tsconfig.json', references: [{ path: './tsconfig.lib.json' }] },
+        'tsconfig.lib.json': { compilerOptions: {} }
+      })
+    ],
+    [
+      'a build tool uses one that does not extend it',
+      solution(both, {
+        'angular.json': {
+          version: 1,
+          projects: { a: { root: '', architect: { x: { options: { tsConfig: 'tsconfig.worker.json' } } } } }
+        },
+        'tsconfig.worker.json': { include: ['worker'] }
+      })
+    ],
     ['one is missing', solution([...both, { path: './tsconfig.e2e.json' }])],
     ['one is not a path', solution([...both, {}])],
     ['one points to itself', solution([...both, { path: './tsconfig.json' }])],
     ['one turns the setting off', solution(both, { 'tsconfig.spec.json': heir({ strict: false }) })]
   ])('leaves a solution file alone when %s', async (_name, files) => {
     expect(paths(await plan(project(files)))).toEqual([])
+  })
+  test('does not call a solution file satisfied when a referenced one misses the setting', async () => {
+    const root = JSON.stringify({
+      compilerOptions: { strict: true },
+      files: [],
+      references: [{ path: './tsconfig.app.json' }]
+    })
+    const result = await plan(
+      project({ 'tsconfig.json': root, 'tsconfig.app.json': { compilerOptions: {} } })
+    )
+    expect(strict(result)).toEqual(['investigation-required'])
   })
   test('proposes on a configuration that has comments', async () => {
     const config = '/* x */\n{\n  "compilerOptions": {\n    // y\n    "a": 1\n  }\n}'

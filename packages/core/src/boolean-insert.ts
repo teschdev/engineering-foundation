@@ -256,19 +256,22 @@ async function analyse(input: Insert): Promise<{ proposal: InsertProposal; resul
   if (parentName === 'angularCompilerOptions' && own(options, 'fullTemplateTypeCheck') === false)
     return { proposal: stop('contrary', 'contrary-value') }
   const inherits = own(document, 'extends') !== undefined
+  const empty = (value: unknown): boolean => Array.isArray(value) && !value.length
+  const include = own(document, 'include')
+  // Such a file compiles nothing itself, so what it says counts only if the others inherit it.
+  const uncovered =
+    !input.covered && empty(own(document, 'files')) && (include === undefined || empty(include))
   if (current === true) {
     // A base can still turn a member off under a local group flag.
     if (inherits && !settingMembers[key].every((member) => own(options, member) === true))
       return { proposal: stop('unknown', 'inherited-configuration') }
+    if (uncovered) return { proposal: stop('unknown', 'solution-configuration') }
     return { proposal: stop('satisfied', null, !shared) }
   }
   if (current !== undefined) return { proposal: stop('contrary', 'contrary-value') }
   // What the file inherits is not visible here, so absence proves nothing.
   if (inherits) return { proposal: stop('unknown', 'inherited-configuration') }
-  const empty = (value: unknown): boolean => Array.isArray(value) && !value.length
-  const include = own(document, 'include')
-  if (!input.covered && empty(own(document, 'files')) && (include === undefined || empty(include)))
-    return { proposal: stop('unknown', 'solution-configuration') }
+  if (uncovered) return { proposal: stop('unknown', 'solution-configuration') }
   const open = found.objects.get(parentName)
   if (open === undefined) return { proposal: stop('absent', 'missing-parent-object') }
   if (shared) return { proposal: stop('absent', 'shared-file') }
