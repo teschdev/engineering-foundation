@@ -80,7 +80,8 @@ const tokens = /"(?:[^"\\\r\n]|\\.)*"?|\/\/[^\r\n]*|\/\*[\s\S]*?(?:\*\/|$)/gu
 function uncomment(text: string): { json: string; comments: [number, number][] } {
   const comments: [number, number][] = []
   const json = text.replace(tokens, (token: string, at: number) => {
-    const closed = token.startsWith('//') || (token.startsWith('/*') && token.endsWith('*/'))
+    const closed =
+      token.startsWith('//') || (token.startsWith('/*') && token.length >= 4 && token.endsWith('*/'))
     if (!closed || /[\u2028\u2029]/u.test(token)) return token
     comments.push([at, at + token.length])
     return token.replace(/[^\r\n]/gu, ' ')
@@ -103,11 +104,14 @@ function styleOf(text: string, json: string, comments: [number, number][], open:
   const indent = text.slice(text.lastIndexOf('\n', member) + 1, member)
   const colon = /^"(?:[^"\\]|\\.)*"(: ?)(?![ \t\r\n])/u.exec(text.slice(member))?.[1]
   if (!colon || !/^[ \t]+$/u.test(indent) || indent.length > maxIndent) return null
-  // A line break inside a comment does not end the line of the brace.
+  // A line break inside a comment does not end the line of the brace. The comments are in order,
+  // so one index walks them all.
+  let next = 0
   for (let at = open + 1; at < member; at++) {
+    while (next < comments.length && comments[next]![1] <= at) next++
+    if (next < comments.length && comments[next]![0] <= at) continue
     const newline = text.startsWith('\r\n', at) ? '\r\n' : text[at] === '\n' ? '\n' : null
-    if (newline && !comments.some(([from, to]) => at >= from && at < to))
-      return { at, newline, indent, colon }
+    if (newline) return { at, newline, indent, colon }
   }
   return null
 }
@@ -287,7 +291,8 @@ async function analyse(input: Insert): Promise<{ proposal: InsertProposal; resul
   const preview: InsertPreview = {
     path,
     key,
-    line: text.slice(0, at).split('\n').length + 1,
+    // Counted as editors and TypeScript count: a lone CR ends a line too.
+    line: text.slice(0, at).split(/\r\n|[\r\n\u2028\u2029]/u).length + 1,
     before: 'absent',
     after: true,
     addedLine,

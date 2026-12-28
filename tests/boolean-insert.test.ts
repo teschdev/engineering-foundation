@@ -156,8 +156,23 @@ describe('comments', () => {
       '{\n  // "strict": false\n  "compilerOptions": {|\n    "a": 1 /* "strict": false */\n  }\n}'
     ]
   ])('adds one line and keeps every other byte: %s', async (_, marked) => {
-    const text = marked.replace('|', '')
-    expect(await inserted(text)).toBe(marked.replace('|', '\n' + line))
+    const [before, after] = marked.split('|') as [string, string]
+    expect(await inserted(before + after)).toBe(before + '\n' + line + after)
+  })
+  test('stays fast with many comments and many line breaks inside one', async () => {
+    const text = '/**/'.repeat(30000) + '{"compilerOptions":{ /*' + '\n'.repeat(130000) + '*/\n  "a":1}}'
+    const started = performance.now()
+    expect((await propose(text)).effect).not.toBeNull()
+    expect(performance.now() - started).toBeLessThan(3000)
+  })
+  test('does not take "/*/" for a comment', async () => {
+    expect(await propose('{\n  "compilerOptions": {\n    "a": 1\n  }\n}\n/*/')).toMatchObject({
+      blocker: 'not-json'
+    })
+  })
+  test('counts a lone carriage return as a line in the preview', async () => {
+    const { preview } = await propose('// a\r{\n  "compilerOptions": {\n    "a": 1\n  }\n}\n')
+    expect(preview?.line).toBe(4)
   })
   test('keeps Windows line endings', async () => {
     const text = '// x\r\n{\r\n  "compilerOptions": {\r\n    "a": 1\r\n  }\r\n}\r\n'
