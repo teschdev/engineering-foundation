@@ -311,7 +311,9 @@ export async function run(args: readonly string[], io: Terminal): Promise<ExitCo
   }
   const command = parse(args, io.cwd)
   if (!command) {
-    io.out(usage(io.command ?? 'safe-apply'))
+    // Someone asking for a format is reading stdout with a program.
+    const say = args.some((a) => a === '--format' || a.startsWith('--format=')) ? io.error : io.out
+    say(usage(io.command ?? 'safe-apply'))
     return 2
   }
   try {

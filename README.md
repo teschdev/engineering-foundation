@@ -92,7 +92,7 @@ Native macOS and Windows inspection is unsupported. Angular 17–21 coverage com
 
 ## Reference and development
 
-The following links refer to the matching source revision. The compact tarball includes this guide, both v1 schemas and licenses. Detailed references are in the source repository.
+The following links refer to the matching source revision. The compact tarball includes this guide, the v1 schemas and licenses. Detailed references are in the source repository.
 
 - [CLI, examples and troubleshooting](docs/architecture/CLI.md)
 - [Assessment model](docs/specifications/CAPABILITY-SPECIFICATION.md), [capability catalog](docs/architecture/PASSIVE-ASSESSMENT.md) and [Community policy](docs/architecture/POLICY-PLANNING.md)

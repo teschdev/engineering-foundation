@@ -422,6 +422,9 @@ describe('safe-apply --format json', () => {
       ['plan', '.', '--format', 'yaml']
     ])
       expect(await run(args, session().io)).toBe(2)
+    const wrong = session()
+    expect(await run(['verify', '.', '--format', 'json'], wrong.io)).toBe(2)
+    expect([wrong.text(), wrong.errors.length]).toEqual(['', 1])
   })
 })
 
