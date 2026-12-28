@@ -110,6 +110,17 @@ describe('Angular setup by version', () => {
       expect(lines).toHaveLength(config.split('\n').length + 2)
     }
   )
+  test('reports a setting turned off on purpose as a conflict', async () => {
+    const config = single
+      .replace('"target"', '"strict": false,\n    "target"')
+      .replace('"enableI18n', '"strictTemplates": false,\n    "enableI18n')
+    const { intents } = (await plan(project({ angular: '21.2.0', typescript: '5.9.3', config }))).content
+    const settings = intents.filter((i) => i.target.scope.kind === 'project')
+    expect(settings.map((i) => [i.target.capabilityId, i.classification]).sort()).toEqual([
+      ['angular.template-type-safety', 'conflicting'],
+      ['quality.type-safety', 'conflicting']
+    ])
+  })
   test.each<[string, Setup, string[]]>([
     [
       'Angular 16 keeps templates as they are',

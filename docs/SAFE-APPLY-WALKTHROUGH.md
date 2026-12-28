@@ -48,8 +48,12 @@ corepack pnpm safe-apply restore /tmp/eft-demo --record /tmp/eft-record
 Pick the change from the list. `tsconfig.json` returns byte for byte. Edit the file between steps
 3 and 4 and see that `restore` leaves your edit alone.
 
+## Next
+
+See it catch a template error in an [Angular project](SAFE-APPLY-ANGULAR.md).
+
 ## What it does not do yet
 
-Try it on an [Angular project](SAFE-APPLY-ANGULAR.md). Only `strict` (TypeScript 5) and `strictTemplates` (Angular 17 to 21) are applied. Other findings
+Only `strict` (TypeScript 5) and `strictTemplates` (Angular 17 to 21) are applied. Other findings
 are listed for you. See [safe apply](architecture/SAFE-APPLY.md) for the limits, and
 [contributing](../CONTRIBUTING.md) to add a framework.
