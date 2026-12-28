@@ -74,6 +74,10 @@ export interface Stored {
   readonly operations: readonly (Recorded & { readonly state: OperationState })[]
   /** The kept bytes, refused unless they are still the ones recorded. */
   original(operationId: string): Promise<Uint8Array>
+  /** What was kept with the attempt when it began, refused if it has changed. */
+  note(): Promise<string | null>
+  /** The digest of the file as it is now, or null when it cannot be read as a plain file. */
+  current(operationId: string): Promise<string | null>
   mark(operationId: string, state: OperationState): void
 }
 export interface Journal {
@@ -81,13 +85,14 @@ export interface Journal {
   attempts(): string[]
   /** Only an attempt on this very project can be read back. */
   open(attempt: string): Stored
-  begin(planId: string, operations: readonly JournalOperation[]): Promise<Attempt>
+  begin(planId: string, operations: readonly JournalOperation[], note?: string): Promise<Attempt>
   /** Attempts on this project that a person has to look at before another one. */
   unresolved(): Unresolved[]
 }
 
 const maxOperations = 16
 const maxOriginals = 8388608
+const maxNote = 9437184
 
 async function sha256(bytes: Uint8Array): Promise<string> {
   const digest = await globalThis.crypto.subtle.digest('SHA-256', new Uint8Array(bytes))
@@ -196,6 +201,7 @@ function identity(project: string): Identity {
 interface Intent extends Identity {
   readonly planId: string
   readonly operations: readonly Recorded[]
+  readonly noteDigest?: string
 }
 /** A plain name beside the target, of the form this module gives. */
 const beside = (path: string, name: unknown, kind: string): boolean =>
@@ -320,10 +326,32 @@ export function openJournal(directory: string, projectRoot: string): Journal {
           if ((await sha256(bytes)) !== found.beforeDigest) throw Error('journal-original-mismatch')
           return bytes
         },
+        async note(): Promise<string | null> {
+          if (intent.noteDigest === undefined) return null
+          const path = join(attempt, 'note.json')
+          if (statSync(path).size > maxNote) throw Error('journal-damaged')
+          const bytes = new Uint8Array(readFileSync(path))
+          if ((await sha256(bytes)) !== intent.noteDigest) throw Error('journal-note-mismatch')
+          return new TextDecoder().decode(bytes)
+        },
+        async current(operationId): Promise<string | null> {
+          const found = intent.operations.find((o) => o.id === operationId)
+          if (!found) return null
+          try {
+            const path = join(project, found.path)
+            // No link anywhere on the way, and nothing outside the project.
+            if (!within(project, path) || realpathSync.native(path) !== path) return null
+            const info = lstatSync(path)
+            if (!info.isFile() || info.size > maxOriginals) return null
+            return await sha256(new Uint8Array(readFileSync(path)))
+          } catch {
+            return null
+          }
+        },
         mark: marker(attempt, intent.operations)
       }
     },
-    async begin(planId, operations): Promise<Attempt> {
+    async begin(planId, operations, note): Promise<Attempt> {
       // Everything is copied before the first wait, so that the checks hold for what is kept.
       const wanted = operations.map(({ id, path, original, beforeDigest, afterDigest }) => ({
         id,
@@ -336,6 +364,9 @@ export function openJournal(directory: string, projectRoot: string): Journal {
       if (new Set(wanted.map((o) => o.id)).size !== wanted.length) throw Error('journal-duplicate-operation')
       if (wanted.reduce((total, o) => total + (o.original?.length ?? 0), 0) > maxOriginals)
         throw Error('journal-too-large')
+      const kept = note === undefined ? undefined : new TextEncoder().encode(note)
+      if (kept && kept.length > maxNote) throw Error('journal-too-large')
+      const noteDigest = kept && (await sha256(kept))
       // What is kept has to be what the plan said would be replaced.
       for (const { original, beforeDigest } of wanted)
         if ((original && (await sha256(original))) !== beforeDigest) throw Error('journal-original-mismatch')
@@ -361,7 +392,21 @@ export function openJournal(directory: string, projectRoot: string): Journal {
         for (const [index, { original }] of wanted.entries())
           if (original) store(join(attempt, `original-${index}`), original)
         // Written last: an intent on disk means the originals it names are there.
-        const intent: Intent = { ...identity(project), planId, operations: recorded }
+        // Only what allows a later check: failing to keep it is no reason to refuse the change.
+        let noted = false
+        if (kept)
+          try {
+            store(join(attempt, 'note.json'), kept)
+            noted = true
+          } catch {
+            noted = false
+          }
+        const intent: Intent = {
+          ...identity(project),
+          planId,
+          operations: recorded,
+          ...(noted && noteDigest ? { noteDigest } : {})
+        }
         store(join(attempt, 'intent.json'), JSON.stringify(intent))
       } catch (error) {
         // Nothing in the project has changed yet, so a half made record is only noise.

@@ -92,3 +92,12 @@ usage, 3 something incomplete or uncertain. The command is separate from the pas
 not part of the installable package. `restore` lists
 what can be put back and asks for one by number. The [walkthrough](../SAFE-APPLY-WALKTHROUGH.md)
 tries all three on an example project.
+
+## Verification (M14)
+
+`apply` keeps, with the attempt, what the project looked like before. `verify` reads it again and
+answers three things apart, for each file: whether it holds what was written, whether the policy the
+change was meant to meet is now met (inheritance included), and what else the passive audit decides
+differently. "unknown" means reading was not enough. Nothing is written or run, so it never says
+that the project builds or that its tests pass. A record that could not keep the earlier state
+cannot be verified, and the change itself is not refused for that.

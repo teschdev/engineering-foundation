@@ -7,4 +7,4 @@ export { createBaselines, baselineLimit, type Baselines, type CaptureRequest } f
 export { compareBaselines, type Baseline, type Comparison, type Change } from '@eft/core'
 export { exportChangePlan, changePlanLimit } from './change-plan.js'
 export { createChangePlanner, type ChangePlanner } from './change-planner.js'
-export { rederivePlan } from './rederive.js'
+export { rederive, rederivePlan } from './rederive.js'

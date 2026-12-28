@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-import { rederivePlan, type ChangePlanner } from '@eft/assessment'
+import { rederive, type ChangePlanner } from '@eft/assessment'
 import { insertedBytes, type ChangePlan, type Consent, type ConsentDesk } from '@eft/core'
 import { openJournal, type OperationState } from '@eft/infrastructure/journal'
 import {
@@ -11,8 +11,10 @@ import {
   type Target
 } from '@eft/infrastructure/writer'
 import { disposableMarker } from './marker.js'
+import { noteOf } from './note.js'
 
 export { disposableMarker }
+export { verify, type Answer, type Verification, type Verified, type VerifyServices } from './verify.js'
 
 /**
  * Says why applying would be refused, before anyone is asked to consent. It may create the
@@ -94,7 +96,7 @@ export async function applyPlan(request: ApplyRequest, services: ApplyServices):
   const anchor = rootIdentity(root)
   // Before anything is created in the tree, the lock files included.
   if (!hasMarker(root, disposableMarker)) throw Error('not-a-disposable-copy')
-  const fresh = await rederivePlan(planner, presented, { root, eftVersion })
+  const { baseline, plan: fresh } = await rederive(planner, presented, { root, eftVersion })
   const operations = desk.redeem(consent, fresh)
   const journal = openJournal(request.journal, root)
   if (journal.unresolved().length) throw Error('unresolved-attempt')
@@ -126,7 +128,9 @@ export async function applyPlan(request: ApplyRequest, services: ApplyServices):
         original: before,
         beforeDigest,
         afterDigest
-      }))
+      })),
+      // What the project looked like before, and what each change was meant to meet.
+      noteOf(baseline, fresh, prepared)
     )
     const report: Omit<Applied, 'locked'>[] = []
     let stopped = false
