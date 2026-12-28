@@ -93,7 +93,7 @@ function describe(plan: ChangePlan): string[] {
   const named = ({ target }: (typeof others)[number]): string =>
     `${target.capabilityId} (${printable(target.scope.kind === 'project' ? target.scope.projectId : 'workspace')})`
   const waiting = others.filter((i) => i.deferred)
-  if (waiting.length) lines.push('Waiting for another run, one change per file at a time:')
+  if (waiting.length) lines.push('Waiting for another run (one change per file, at most 16 per run):')
   for (const intent of waiting) lines.push('  ' + named(intent))
   const left = others.filter((i) => !i.deferred)
   if (left.length) lines.push('Left for you:')

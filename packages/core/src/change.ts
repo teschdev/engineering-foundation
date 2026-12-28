@@ -73,6 +73,9 @@ export interface ChangeSet {
   readonly conflicts: readonly ChangeConflict[]
 }
 
+/** As many as one attempt's record holds. The rest waits for a later plan. */
+const maxOperations = 16
+
 /** Returns null when nothing has to change. */
 export function classify(observed: Observed): Classification | null {
   const { applicability, state, providers, editable, qualified } = observed
@@ -260,7 +263,8 @@ export async function composeChanges(candidates: readonly Candidate[]): Promise<
   )
   if (missing.length) reject('missing-prerequisite', missing)
 
-  // Prerequisites first, one operation per file. What cannot be placed now waits for a later plan.
+  // Prerequisites first, one operation per file and no more than one attempt holds.
+  // What cannot be placed now waits for a later plan.
   const pending = order.filter((id) => !rejected.has(id))
   const placed: string[] = []
   const taken = new Set<string>()
@@ -272,7 +276,8 @@ export async function composeChanges(candidates: readonly Candidate[]): Promise<
     const [id] = pending.splice(next, 1) as [string]
     const draft = drafts.get(id)!
     const file = fold(draft.effect.path)
-    if (taken.has(file) || [...draft.requires].some((r) => deferred.has(r))) deferred.add(id)
+    const full = placed.length >= maxOperations
+    if (full || taken.has(file) || [...draft.requires].some((r) => deferred.has(r))) deferred.add(id)
     else {
       placed.push(id)
       taken.add(file)

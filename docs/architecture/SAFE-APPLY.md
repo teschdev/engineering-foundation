@@ -26,7 +26,8 @@ or one that cannot be read, is reported as unresolved for a person to look at.
 
 ## Executor
 
-It inserts one boolean into an existing JSON file. Creating documents is refused. It runs only on
+It inserts one boolean into an existing JSON file, in at most 16 files per run; the rest waits for the next
+one. Sizes are in [limits and budgets](../testing/SETUP-BUDGETS.md). Creating documents is refused. It runs only on
 Linux ext4, on a tree with no mount inside it, whose root holds `.eft-disposable-copy`.
 
 Every target is opened without following links, locked and checked before the record is written,
