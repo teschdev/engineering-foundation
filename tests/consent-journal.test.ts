@@ -261,6 +261,8 @@ describe.skipIf(process.platform !== 'linux')('journal', () => {
   })
   test('no passive entry point can reach the writer', () => {
     for (const name of ['index.ts', 'formats.ts', 'external.ts'])
-      expect(readFileSync(resolve('packages/infrastructure/src', name), 'utf8')).not.toContain('journal')
+      expect(readFileSync(resolve('packages/infrastructure/src', name), 'utf8')).not.toMatch(
+        /\.\/(journal|writer)/u
+      )
   })
 })

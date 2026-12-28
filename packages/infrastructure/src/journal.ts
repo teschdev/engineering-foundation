@@ -11,6 +11,7 @@ import {
   readFileSync,
   realpathSync,
   rmSync,
+  unlinkSync,
   writeFileSync
 } from 'node:fs'
 import { basename, dirname, isAbsolute, join, sep } from 'node:path'
@@ -80,10 +81,16 @@ function flush(directory: string): void {
 function store(path: string, content: string | Uint8Array): void {
   const handle = openSync(path, 'wx', 0o600)
   try {
-    writeFileSync(handle, content)
-    fsyncSync(handle)
-  } finally {
-    closeSync(handle)
+    try {
+      writeFileSync(handle, content)
+      fsyncSync(handle)
+    } finally {
+      closeSync(handle)
+    }
+  } catch (error) {
+    // A half written entry would make the whole record unreadable.
+    unlinkSync(path)
+    throw error
   }
   flush(dirname(path))
 }

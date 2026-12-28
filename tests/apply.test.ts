@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 import {
   chmodSync,
+  chownSync,
   existsSync,
   linkSync,
   mkdirSync,
@@ -9,7 +10,6 @@ import {
   readFileSync,
   renameSync,
   rmSync,
-  statfsSync,
   statSync,
   symlinkSync,
   writeFileSync
@@ -21,6 +21,7 @@ import { applyPlan, disposableMarker, type ApplyServices } from '../packages/app
 import { createChangePlanner } from '../packages/assessment/src/index.js'
 import { createConsentDesk, type ChangePlan, type Consent } from '../packages/core/src/index.js'
 import { openJournal } from '../packages/infrastructure/src/journal.js'
+import { checkFilesystem } from '../packages/infrastructure/src/writer.js'
 
 const created: string[] = []
 afterEach(() => {
@@ -95,7 +96,17 @@ async function ready(root = copy()): Promise<Run> {
   }
 }
 
-const supported = process.platform === 'linux' && statfsSync(tmpdir()).type === 0xef53
+// The executor refuses anything but ext4, and so do these tests.
+const supported =
+  process.platform === 'linux' &&
+  ((): boolean => {
+    try {
+      checkFilesystem(tmpdir())
+      return true
+    } catch {
+      return false
+    }
+  })()
 
 describe.skipIf(!supported)('apply', () => {
   test('changes only the planned line, keeps the originals and settles the record', async () => {
@@ -173,7 +184,7 @@ describe.skipIf(!supported)('apply', () => {
     })
     expect(read(outside, 'tsconfig.json')).toBe(before)
     expect(readdirSync(outside)).toEqual(['tsconfig.json'])
-    expect(report.operations[0]!.state).toBe('completed')
+    expect([report.operations[0]!.state, report.operations[0]!.reason]).toEqual(['indeterminate', 'moved'])
     expect(read(run.root, 'moved/tsconfig.json')).toBe(after)
   })
   test('keeps the first result and does not start the rest when a file fails', async () => {
@@ -223,5 +234,67 @@ describe.skipIf(!supported)('apply', () => {
     ])
     expect(read(run.root, first)).toBe('their save')
     expect(read(run.root, report.operations[0]!.original!)).toBe(before)
+  })
+  test('reports an original that moved, whatever stopped the work afterwards', async () => {
+    const run = await ready()
+    const report = await run.apply((step) => {
+      if (step === 'published') throw Error('stop')
+    })
+    const [done] = report.operations
+    expect([done!.state, done!.locked]).toEqual(['indeterminate', true])
+    expect(read(run.root, done!.original!)).toBe(before)
+    expect(read(run.root, first)).toBe(after)
+  })
+  test('says failed, and cleans up, when the file could not be moved', async () => {
+    const run = await ready()
+    const report = await run.apply((step, path) => {
+      if (step === 'staged' && path === first) rmSync(join(run.root, first))
+    })
+    expect(report.operations.map((o) => [o.state, o.reason, o.locked])).toEqual([
+      ['failed', 'ENOENT', false],
+      ['not-started', null, false]
+    ])
+    expect(listing(run.root).filter((name) => /staged|aside|eft-lock/u.test(name))).toEqual([])
+  })
+  test('returns the report when the record can no longer be written', async () => {
+    const run = await ready()
+    const report = await run.apply((step, path) => {
+      if (step === 'published' && path === first) renameSync(run.journal, run.journal + '-gone')
+    })
+    expect(report.recorded).toBe(false)
+    expect(report.operations.map((o) => [o.state, o.reason, o.locked])).toEqual([
+      ['completed', 'record-failed', false],
+      ['not-started', 'record-failed', false]
+    ])
+    renameSync(run.journal + '-gone', run.journal)
+    expect(
+      openJournal(run.journal, run.root)
+        .unresolved()
+        .map((u) => u.reason)
+    ).toEqual(['unfinished'])
+  })
+  test('does not hand the file to another group', async () => {
+    const run = await ready()
+    const other = (process.getgroups?.() ?? []).find((group) => group !== process.getgid?.())
+    if (other === undefined && process.getuid?.() !== 0) return
+    chownSync(join(run.root, 'apps/a'), process.getuid!(), other ?? 65534)
+    chmodSync(join(run.root, 'apps/a'), 0o2775)
+    const report = await run.apply()
+    expect([report.operations[0]!.state, report.operations[0]!.reason]).toEqual([
+      'failed',
+      'group-would-change'
+    ])
+    expect(read(run.root, first)).toBe(before)
+  })
+  test('notices a project replaced under its own path', async () => {
+    const run = await ready()
+    const report = await run.apply((step, path) => {
+      if (step !== 'published' || path !== first) return
+      renameSync(run.root, run.root + '-old')
+      created.push(run.root + '-old')
+      mkdirSync(run.root)
+    })
+    expect(report.operations.map((o) => o.state)).toEqual(['indeterminate', 'not-started'])
+    expect(readdirSync(run.root)).toEqual([])
   })
 })

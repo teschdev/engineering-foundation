@@ -31,14 +31,19 @@ Linux ext4, on a tree with no mount inside it, whose root holds `.eft-disposable
 
 Every target is opened without following links, locked and checked before the record is written,
 and the record is written before the first change. Files are changed one at a time as the
-qualification describes. The first operation that does not end as planned stops the rest, and the
+qualification describes; the mount list and the path of each file are checked again before and
+after. The first operation that does not end as planned stops the rest, and the
 report says what was completed, failed, not started or is uncertain.
 
 - **For a moment there is no file**, and a stop there leaves it that way, with the original beside
   it under the name in the report and the record.
 - **Extended attributes and ACLs are lost**, which can widen access to the file.
 - **The original stays beside the file** until a person removes it. Nothing is restored or cleaned
-  up automatically, and an uncertain file keeps its lock.
+  up automatically, and an uncertain file keeps its lock. A staged file can remain beside it.
+- **The record can fail on a full disk.** The report says so, nothing further is started, and the
+  attempt stays unresolved.
+- A process that changes mounts or moves folders between a check and the write it precedes is
+  outside what this guards against.
 
 ## Limits
 

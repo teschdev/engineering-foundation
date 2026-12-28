@@ -4,6 +4,7 @@ import {
   closeSync,
   constants,
   fchmodSync,
+  fstatSync,
   fsyncSync,
   linkSync,
   lstatSync,
@@ -11,11 +12,11 @@ import {
   readFileSync,
   realpathSync,
   renameSync,
-  statfsSync,
+  statSync,
   unlinkSync,
   writeFileSync
 } from 'node:fs'
-import { sep } from 'node:path'
+import { join, sep } from 'node:path'
 import { mounts } from './journal.js'
 
 /**
@@ -32,45 +33,102 @@ export interface Target {
   read(): Uint8Array
   /** `at` is called between steps. What it throws stands for the process stopping there. */
   replace(expected: Uint8Array, next: Uint8Array, names: Names, at?: (step: Step) => void): Outcome
-  /** `keepLock` leaves the file closed to further attempts until a person looks at it. */
-  close(keepLock: boolean): void
+  /** Whether a name beside the target exists, asked of the folder that was opened. */
+  has(name: string): boolean
+  /** Whether the path of the target still leads to the folder that was opened. */
+  inPlace(): boolean
+  /** `keepLock` leaves the file closed to further attempts. Returns whether a lock remains. */
+  close(keepLock: boolean): boolean
 }
 
-const ext4 = 0xef53
 const openDirectory = (path: string): number =>
   openSync(path, constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW)
 const code = (error: unknown): string | undefined => (error as NodeJS.ErrnoException).code
+const identity = (handle: number): string => {
+  const { dev, ino } = fstatSync(handle, { bigint: true })
+  return `${dev}:${ino}`
+}
+/** Opens one folder at a time, so that no link on the way is followed. */
+function walk(root: string, parts: readonly string[]): { handle: number; root: string } {
+  let handle = openDirectory(realpathSync.native(root))
+  try {
+    const anchor = identity(handle)
+    for (const part of parts) {
+      const next = openDirectory(`/proc/self/fd/${handle}/${part}`)
+      closeSync(handle)
+      handle = next
+    }
+    return { handle, root: anchor }
+  } catch (error) {
+    closeSync(handle)
+    throw error
+  }
+}
+/** The directory itself, so that another one put in its place is noticed. */
+export function rootIdentity(root: string): string {
+  const { handle, root: anchor } = walk(root, [])
+  closeSync(handle)
+  return anchor
+}
+/** Whether the root holds a plain file of this name. */
+export function hasMarker(root: string, name: string): boolean {
+  try {
+    return lstatSync(join(realpathSync.native(root), name)).isFile()
+  } catch (error) {
+    if (code(error) === 'ENOENT') return false
+    throw error
+  }
+}
 
-/** Mounted directories and unknown filesystems are outside what was qualified. */
+/** Mounted directories and filesystems other than ext4 are outside what was qualified. */
 export function checkFilesystem(root: string): void {
   if (process.platform !== 'linux') throw Error('unsupported-platform')
   const project = realpathSync.native(root)
-  const table = mounts(readFileSync('/proc/self/mountinfo', 'utf8'))
-  if (table.some((mount) => mount.point.startsWith(project + sep))) throw Error('mount-inside-project')
-  if (statfsSync(project).type !== ext4) throw Error('unsupported-filesystem')
+  const table = readFileSync('/proc/self/mountinfo', 'utf8')
+  if (mounts(table).some((mount) => mount.point.startsWith(project + sep))) throw Error('mount-inside-project')
+  // ext2 and ext3 share the number that statfs reports, so the mount list names the type.
+  const device = statSync(project, { bigint: true }).dev
+  const major = ((device >> 8n) & 0xfffn) | ((device >> 32n) & ~0xfffn)
+  const minor = (device & 0xffn) | ((device >> 12n) & ~0xffn)
+  const line = table.split('\n').find((entry) => entry.split(' ')[2] === `${major}:${minor}`)
+  if (line?.split(' - ')[1]?.split(' ')[0] !== 'ext4') throw Error('unsupported-filesystem')
 }
 
 /** A plain file of this user, reached without following any link. It stays locked until closed. */
-export function openTarget(root: string, path: string): Target {
+export function openTarget(root: string, path: string, anchor: string): Target {
   const parts = path.split('/')
   const name = parts.pop()!
   if (!name || [...parts, name].some((part) => part === '' || part === '.' || part === '..'))
     throw Error('unsafe-target')
-  let parent = openDirectory(realpathSync.native(root))
-  const within = (file: string): string => `/proc/self/fd/${parent}/${file}`
   const lock = `${name}.eft-lock`
+  let parent: number
   try {
-    for (const part of parts) {
-      const next = openDirectory(within(part))
+    const opened = walk(root, parts)
+    parent = opened.handle
+    if (opened.root !== anchor) {
       closeSync(parent)
-      parent = next
+      throw Error('project-replaced')
     }
+  } catch (error) {
+    throw Error('unsafe-target', { cause: error })
+  }
+  const within = (file: string): string => `/proc/self/fd/${parent}/${file}`
+  try {
     closeSync(openSync(within(lock), 'wx', 0o600))
   } catch (error) {
     closeSync(parent)
     throw Error(code(error) === 'EEXIST' ? 'target-locked' : 'unsafe-target', { cause: error })
   }
-  function inspect(): { bytes: Uint8Array; mode: number } {
+  function has(file: string): boolean {
+    try {
+      lstatSync(within(file))
+      return true
+    } catch (error) {
+      if (code(error) === 'ENOENT') return false
+      throw error
+    }
+  }
+  function inspect(): { bytes: Uint8Array; mode: number; gid: number } {
     const found = lstatSync(within(name))
     if (
       !found.isFile() ||
@@ -80,7 +138,7 @@ export function openTarget(root: string, path: string): Target {
       !(found.mode & 0o200)
     )
       throw Error('unsafe-target')
-    return { bytes: readFileSync(within(name)), mode: found.mode & 0o7777 }
+    return { bytes: readFileSync(within(name)), mode: found.mode & 0o7777, gid: found.gid }
   }
   const same = (file: string, expected: Uint8Array): boolean => readFileSync(within(file)).equals(expected)
   const remove = (file: string): void => {
@@ -98,24 +156,28 @@ export function openTarget(root: string, path: string): Target {
       // A name left by anything else is never written through or over.
       const handle = openSync(within(names.staged), 'wx', 0o600)
       try {
-        // Writes everything or throws. A single write call may stop short on a full disk.
-        writeFileSync(handle, next)
-        fchmodSync(handle, found.mode)
-        fsyncSync(handle)
+        try {
+          // A setgid folder hands new files its own group, which would move who may read them.
+          if (fstatSync(handle).gid !== found.gid) throw Error('group-would-change')
+          // Writes everything or throws. A single write call may stop short on a full disk.
+          writeFileSync(handle, next)
+          fchmodSync(handle, found.mode)
+          fsyncSync(handle)
+        } finally {
+          closeSync(handle)
+        }
       } catch (error) {
         remove(names.staged)
         throw error
-      } finally {
-        closeSync(handle)
       }
       at('staged')
       try {
-        lstatSync(within(names.aside))
-        throw Error('aside-name-taken')
+        if (has(names.aside)) throw Error('aside-name-taken')
+        renameSync(within(name), within(names.aside))
       } catch (error) {
-        if (code(error) !== 'ENOENT') throw error
+        remove(names.staged)
+        throw error
       }
-      renameSync(within(name), within(names.aside))
       at('aside')
       const untouched = same(names.aside, expected)
       try {
@@ -129,18 +191,38 @@ export function openTarget(root: string, path: string): Target {
       remove(names.staged)
       if (!untouched) {
         remove(names.aside)
+        fsyncSync(parent)
         return 'changed'
       }
       at('published')
       fsyncSync(parent)
       return same(names.aside, expected) ? 'replaced' : 'late-write'
     },
-    close(keepLock): void {
+    has,
+    inPlace(): boolean {
+      try {
+        const again = walk(root, parts)
+        const same = again.root === anchor && identity(again.handle) === identity(parent)
+        closeSync(again.handle)
+        return same
+      } catch {
+        return false
+      }
+    },
+    close(keepLock): boolean {
+      let locked = keepLock
       try {
         if (!keepLock) remove(lock)
-      } finally {
-        closeSync(parent)
+      } catch {
+        locked = true
       }
+      // Closing a folder opened for reading loses nothing, so it never replaces the result.
+      try {
+        closeSync(parent)
+      } catch {
+        return locked
+      }
+      return locked
     }
   }
 }
