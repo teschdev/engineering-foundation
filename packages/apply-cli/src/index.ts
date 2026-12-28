@@ -105,6 +105,8 @@ function outcome(report: ApplyReport): { lines: string[]; code: ExitCode } {
   return { lines, code: clean && untouched ? 1 : 3 }
 }
 
+const unsettled: readonly string[] = ['pending', 'prepared', 'indeterminate']
+
 /** The three answers, kept apart so that a good one does not hide a bad one. */
 function findings(result: Verification): string[] {
   const where = (scope: Verification['operations'][number]['scope']): string =>
@@ -125,11 +127,15 @@ function findings(result: Verification): string[] {
     for (const { capabilityId, scope, before, after } of result.changed)
       lines.push(`  ${capabilityId} (${where(scope)}): ${before ?? 'absent'} -> ${after ?? 'absent'}`)
   }
-  if (result.partial) lines.push('Part of the project was not read, so a difference may go unseen.')
+  if (result.operations.some((o) => unsettled.includes(o.recorded)))
+    lines.push('This attempt is unsettled and blocks the next apply. Run restore to settle it.')
+  // Without an earlier reading it is already said that nothing can be compared.
+  if (result.partial && result.changed !== null)
+    lines.push('Part of the project was not read, so a difference may go unseen.')
   return lines
 }
 
-/** Zero only when every file holds its change and meets its policy. */
+/** Zero only when every file is recorded as completed, holds its change and meets its policy. */
 async function check(command: Command, io: Terminal, attempt?: string): Promise<ExitCode> {
   const result = await verify(
     {
@@ -141,7 +147,10 @@ async function check(command: Command, io: Terminal, attempt?: string): Promise<
     { baselines: createBaselines(io.domain()) }
   )
   for (const line of findings(result)) io.out(line)
-  return result.operations.every((o) => o.file === 'yes' && o.setting === 'yes') ? 0 : 3
+  const done = result.operations.every(
+    (o) => o.recorded === 'completed' && o.file === 'yes' && o.setting === 'yes'
+  )
+  return done ? 0 : 3
 }
 
 const actions: Record<NonNullable<Restorable['found']>, string> = {

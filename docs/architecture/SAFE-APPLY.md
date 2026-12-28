@@ -97,8 +97,9 @@ tries them on an example project.
 ## Verification (M14)
 
 `apply` shows the result when it ends, and `verify` shows it again for the last attempt that applied
-a plan. `verify` asks nothing and needs no marker. It exits 0 only when every file holds its change
-and meets its policy, 3 when an answer is no or unknown, and 1 when there is nothing to verify.
+a plan. `verify` asks nothing and needs no marker. It exits 0 only when every file is recorded as
+completed, holds its change and meets its policy, 3 otherwise, and 1 when there is nothing to
+verify.
 `apply` keeps its own exit code.
 
 `apply` keeps, with the attempt, what the project looked like before. `verify` reads it again and

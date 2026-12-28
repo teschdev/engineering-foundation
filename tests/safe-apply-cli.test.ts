@@ -15,6 +15,9 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { afterEach, describe, expect, test } from 'vitest'
 import { run, type Terminal } from '../packages/apply-cli/src/index.js'
+import { applyPlan } from '../packages/apply/src/index.js'
+import { createChangePlanner } from '../packages/assessment/src/index.js'
+import { createConsentDesk } from '../packages/core/src/index.js'
 import { checkFilesystem } from '../packages/infrastructure/src/writer.js'
 
 const created: string[] = []
@@ -337,6 +340,30 @@ describe.skipIf(!supported)('safe-apply verify', () => {
     const later = session()
     expect(await run(['verify', root, '--record', record], later.io)).toBe(3)
     expect(later.text()).toMatch(/File holds the change: yes\n {4}Policy is met: no/u)
+  })
+  test('does not report success for an attempt left unsettled', async () => {
+    const root = copy()
+    const record = join(temporary(), 'record')
+    const planner = createChangePlanner(session().io.domain())
+    const { plan } = await planner.plan({ root, eftVersion: '1.0.0' })
+    const desk = createConsentDesk()
+    const consent = await desk.grant(
+      plan,
+      plan.content.operations.map((o) => o.id)
+    )
+    await applyPlan(
+      { root, journal: record, presented: plan, consent, eftVersion: '1.0.0' },
+      {
+        planner,
+        desk,
+        at: (step): void => {
+          if (step === 'published') throw Error('interrupted')
+        }
+      }
+    )
+    const s = session()
+    expect(await run(['verify', root, '--record', record], s.io)).toBe(3)
+    expect(s.text()).toMatch(/recorded as indeterminate[\s\S]*File holds the change: yes[\s\S]*Run restore/u)
   })
   test('refuses without a record, and asks for one', async () => {
     const s = session()

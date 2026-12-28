@@ -47,7 +47,8 @@ corepack pnpm safe-apply verify /tmp/eft-demo --record /tmp/eft-record
 ```
 
 It reads the copy again and writes nothing. Add `"strictNullChecks": false` to `tsconfig.json`
-and run it once more: the file no longer holds the change, and the policy is not met.
+and run it once more: the file no longer holds the change, and the policy is not met. Remove that
+line again before the next step, or `restore` leaves the file as it is.
 
 ## 5. Put it back
 
