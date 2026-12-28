@@ -291,3 +291,90 @@ describe.skipIf(process.platform !== 'linux')('maturity report', () => {
     expect([code, errors.join('')]).toEqual([2, 'EFT_INVALID_ARGUMENTS: Check --help.\n'])
   })
 })
+
+// Each of these was claimed by an earlier version and is not so.
+describe.skipIf(process.platform !== 'linux')('maturity report claims nothing in doubt', () => {
+  const lock = JSON.stringify({ lockfileVersion: 3, packages: { '': {}, 'node_modules/jest': {} } })
+  const files = (
+    change: Record<string, string>,
+    step = 'npm test',
+    on = '[push]'
+  ): Record<string, string> => ({
+    'package.json': JSON.stringify({
+      name: 'api',
+      scripts: { lint: 'eslint .', test: 'jest', ci: 'eslint . && jest' },
+      devDependencies: { jest: '30.0.0', eslint: '9.0.0' }
+    }),
+    'package-lock.json': lock,
+    '.github/workflows/ci.yml': `on: ${on}\njobs:\n  a:\n    runs-on: x\n    steps:\n      - run: ${JSON.stringify(step)}\n`,
+    ...change
+  })
+  const noted = async (input: Record<string, string>): Promise<string> =>
+    (await report(project(input)))
+      .split('\n')
+      .filter((l) => /^ {3}(Broken|Not found)/u.test(l))
+      .join('\n')
+  const manifest = (scripts: Record<string, string>, extra: object = {}): string =>
+    JSON.stringify({ name: 'api', scripts, devDependencies: { jest: '30.0.0' }, ...extra })
+
+  test.each([
+    'corepack pnpm lint && corepack pnpm test',
+    'xvfb-run -a npm test && npm run lint',
+    'sudo npm test && ! npm run lint',
+    'timeout 600 npm test',
+    'if npm run lint; then npm test; fi',
+    '{ npm run lint; npm test; }',
+    'bun run lint && bun test',
+    'mise run check',
+    'yarn ci'
+  ])('about CI running %s', async (step) => {
+    expect(await noted(files({}, step))).not.toContain(' step in CI')
+  })
+  test.each([
+    'jest -t "(unit|mocha)"',
+    'command -v mocha && mocha || jest',
+    'if [ -x node_modules/.bin/mocha ]; then mocha; fi',
+    'npx mocha && pnpm dlx mocha'
+  ])('about the script %s', async (script) => {
+    expect(await noted(files({ 'package.json': manifest({ test: script }) }))).not.toContain('Broken')
+  })
+  test.each([
+    ['an older pnpm lock', { 'pnpm-lock.yaml': "lockfileVersion: '5.4'\npackages:\n  /mocha/8.0.0: {}\n" }],
+    ['a yarn project', { 'package.json': manifest({ test: 'mocha' }, { packageManager: 'yarn@4.0.0' }) }]
+  ])('about a tool with %s', async (name, change) => {
+    const input = files({ 'package.json': manifest({ test: 'mocha' }), ...change })
+    if (name === 'an older pnpm lock') delete input['package-lock.json']
+    expect(await noted(input)).not.toContain('Broken')
+  })
+  test.each([
+    { 'jest.config.js': "module.exports = require('@org/jest-config')\n" },
+    { 'vitest.config.ts': "import base from '@org/config'\nexport default base\n" },
+    { 'package.json': manifest({ test: 'jest -c config/j.js' }) },
+    { 'package.json': manifest({ test: 'nyc jest' }) }
+  ])('about a threshold that may be elsewhere %#', async (change) => {
+    expect(await noted(files(change))).not.toContain('coverage')
+  })
+  test('about a long chain of scripts or a long comment', async () => {
+    const chain = Object.fromEntries(Array.from({ length: 4000 }, (_, i) => ['a' + i, 'npm run a' + (i + 1)]))
+    const input = files(
+      { 'package.json': manifest(chain), 'jest.config.js': '// from' + ' '.repeat(200000) + '\n' },
+      'npm run a0'
+    )
+    const started = Date.now()
+    expect(await noted(input)).not.toContain(' step in CI')
+    expect(Date.now() - started).toBeLessThan(10000)
+  })
+  test('and counts a push that only ignores tags as no gate', async () => {
+    expect(await noted(files({}, 'npm test', "{push: {tags-ignore: ['x']}}"))).toContain(
+      'workflow on push or pull request'
+    )
+  })
+  test('and does not count installing a browser as a test', async () => {
+    expect(await noted(files({}, 'npx playwright install --with-deps'))).toContain('test step in CI')
+  })
+  test('and notes a broken build script under verification', async () => {
+    const input = files({ 'package.json': manifest({ build: 'nest build' }) })
+    const text = await report(project(input))
+    expect(text.slice(text.indexOf('3. Verification'))).toContain('"build" script calls nest')
+  })
+})

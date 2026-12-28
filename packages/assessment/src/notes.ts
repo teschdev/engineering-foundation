@@ -41,47 +41,71 @@ const providers: Record<string, readonly string[]> = {
   ng: ['@angular/cli'],
   nest: ['@nestjs/cli']
 }
-const capabilityOf: Record<string, string> = {
-  lint: 'quality.lint',
-  test: 'quality.unit-tests',
-  build: 'verification.build',
-  typecheck: 'quality.type-safety'
+const concerns: Record<string, { capability: string; layer: 2 | 3 }> = {
+  lint: { capability: 'quality.lint', layer: 2 },
+  test: { capability: 'quality.unit-tests', layer: 2 },
+  build: { capability: 'verification.build', layer: 3 },
+  typecheck: { capability: 'quality.type-safety', layer: 2 }
 }
+// A script with any of these decides at run time what it calls.
+const conditional = /\|\||<<|\$\(|`|(^|[\s;&|])(if|case|command|which|test|\[\[?)(\s|$)/u
+// Words that stand before the command they run.
+const prefixes =
+  /^([A-Za-z_]\w*=.*|cross-env|env|sudo|corepack|time|then|do|else|if|elif|while|until|!|\{|\})$/u
 
-/** The commands of a shell line, each as its words, without leading assignments or runners. */
+/** The commands of a shell line, each as its words. Separators inside quotes are not separators. */
 function commands(line: string): string[][] {
   return line
     .replace(/(^|\s)#[^\n]*/gu, '$1')
     .replace(/\\\r?\n/gu, ' ')
+    .replace(/\$\(\([^()]*\)\)/gu, '0')
+    .replace(/"(?:[^"\\]|\\.)*"|'[^']*'/gu, (quoted) =>
+      quoted.includes('$(') ? quoted : quoted.replace(/[;|&\n()`]/gu, '_')
+    )
     .split(/&&|\|\||\$\(+|[;|&\n()`]/u)
-    .map((part) => part.trim().split(/\s+/u))
-    .map((words) => {
-      while (words.length && /^(\w+=.*|cross-env|then|do|else|time)$/u.test(words[0]!)) words.shift()
-      if (words[0] === 'npx') words.shift()
-      else if (/^(pnpm|yarn)$/u.test(words[0] ?? '') && /^(exec|dlx)$/u.test(words[1] ?? ''))
-        words.splice(0, 2)
-      return words
+    .map((part) => {
+      const words = part.trim().split(/\s+/u)
+      let skipped = 0
+      while (skipped < words.length && prefixes.test(words[skipped]!)) skipped++
+      return words.slice(skipped)
     })
     .filter((words) => words.length && words[0])
 }
 
+const locked = new WeakMap<object, Set<string> | undefined>()
+/** The package names of a lock file, or nothing when its format is not one read here. */
+function lockedNames(document: Data, npm: boolean): Set<string> | undefined {
+  if (!locked.has(document)) {
+    const version = String(document['lockfileVersion'])
+    const known = npm ? /^[23]$/u : /^[69]\.0$/u
+    const keys = Object.keys(data(document['packages']))
+    const names = keys.map((key) =>
+      npm
+        ? key.slice(key.lastIndexOf('node_modules/') + 'node_modules/'.length)
+        : key.slice(key.startsWith('/') ? 1 : 0, key.indexOf('@', 2))
+    )
+    locked.set(document, known.test(version) && keys.length ? new Set(names) : undefined)
+  }
+  return locked.get(document)
+}
 /** True only when a lock file was read and it names none of these packages. */
 function absentFromLock(snapshot: Snapshot, dir: string, packages: readonly string[]): boolean {
   for (const at of upwards(dir)) {
     const npm = snapshot.files.get(within(at, 'package-lock.json'))
     const pnpm = snapshot.files.get(within(at, 'pnpm-lock.yaml'))
     if (!npm && !pnpm) continue
-    const keys = Object.keys(data((npm ?? pnpm)!['packages']))
-    return (
-      keys.length > 0 &&
-      !packages.some((name) =>
-        keys.some((key) =>
-          npm
-            ? key === 'node_modules/' + name || key.endsWith('/node_modules/' + name)
-            : key.startsWith(name + '@') || key.startsWith('/' + name + '@')
-        )
-      )
-    )
+    const names = npm && pnpm ? undefined : lockedNames((npm ?? pnpm)!, !!npm)
+    return names !== undefined && !packages.some((name) => names.has(name))
+  }
+  return false
+}
+/** Yarn and Bun lock files are not read, so an npm lock beside them proves nothing. */
+function otherManager(snapshot: Snapshot): boolean {
+  for (const [path, document] of snapshot.files) {
+    if (path.includes('node_modules/')) continue
+    if (/(^|\/)package\.json$/u.test(path) && /^(yarn|bun)/u.test(String(document['packageManager'])))
+      return true
+    if (path.startsWith('.github/workflows/') && /\b(yarn|bun)\b/u.test(JSON.stringify(document))) return true
   }
   return false
 }
@@ -102,20 +126,19 @@ function broken(snapshot: Snapshot, dir: string): Note[] {
   for (const name of Object.keys(scripts).sort()) {
     const kind = /^(lint|test|build|typecheck)(:[\w-]+)?$/u.exec(name)?.[1]
     const script = scripts[name]
-    if (!kind || typeof script !== 'string') continue
-    for (const [binary] of commands(script)) {
-      const packages = Object.hasOwn(providers, binary!) ? providers[binary!]! : undefined
-      if (!packages || declared(snapshot, dir, packages) || !absentFromLock(snapshot, dir, packages)) continue
+    if (!kind || typeof script !== 'string' || conditional.test(script)) continue
+    const binary = [...new Set(commands(script).map((words) => words[0]!))].find((word) => {
+      const packages = Object.hasOwn(providers, word) ? providers[word]! : undefined
+      return !!packages && !declared(snapshot, dir, packages) && absentFromLock(snapshot, dir, packages)
+    })
+    if (binary)
       notes.push({
         state: 'Broken',
         project: dir,
-        layer: 2,
-        capability: capabilityOf[kind]!,
+        ...concerns[kind]!,
         text: `"${name}" script calls ${binary}, which is not in package.json or the lock file`,
         files: [file]
       })
-      break
-    }
   }
   return notes
 }
@@ -125,49 +148,75 @@ const plain =
   /^(actions\/(checkout|setup-[\w-]+|cache|upload-artifact|download-artifact)|pnpm\/action-setup|android-actions\/setup-android|softprops\/action-gh-release|docker\/(login|setup-buildx|setup-qemu|build-push|metadata)-action)@/u
 const linters = /^(eslint|biome|oxlint|tslint|standard|xo)$/u
 const testers = /^(jest|vitest|karma|mocha|ava|playwright|cypress)$/u
-const hiding =
-  /^(bash|sh|zsh|make|just|task|turbo|nx|lerna|concurrently|run-s|run-p|npm-run-all|wireit|gulp|grunt|docker|docker-compose|node|tsx|ts-node|python3?|source|\.|eval|xargs)$/u
+// Commands known not to run a project's lint or tests. Any other one may, so nothing is claimed then.
+const harmless =
+  /^(echo|printf|cd|mkdir|rm|cp|mv|ls|cat|sed|awk|grep|cut|head|tail|tee|base64|chmod|chown|ln|touch|export|set|unset|exit|return|true|false|test|\[\[?|fi|done|esac|for|read|sleep|date|pwd|which|command|wget|curl|git|tar|unzip|zip|gzip|yes|jq|find|apt|apt-get|sdkmanager|cap|prisma|nest|tsc|vite|webpack|prettier|0)$/u
+const installs = /^(ci|install|i|add|audit|publish|--version|-v|config|cache)$/u
+const depth = 32
 
 interface Seen {
   lint: boolean
   test: boolean
   hidden: boolean
 }
-/** Follows package scripts, from every manifest, as far as the files allow. */
-function follow(line: string, scripts: Map<string, string[]>, seen: Seen, visited: Set<string>): void {
-  for (const words of commands(line)) {
+/** The command a package runner was asked for, without the runner. */
+function direct(words: string[]): string[] {
+  if (words[0] === 'npx') return words.slice(1)
+  const runs = /^(pnpm|yarn)$/u.test(words[0]!) && /^(exec|dlx)$/u.test(words[1] ?? '')
+  return runs ? words.slice(2) : words
+}
+/** Follows package scripts, from every manifest of the project, as far as the files allow. */
+function follow(
+  line: string,
+  scripts: Map<string, string[]>,
+  seen: Seen,
+  visited: Set<string>,
+  level = 0
+): void {
+  if (level > depth || line.includes('<<')) {
+    seen.hidden = true
+    return
+  }
+  for (const command of commands(line)) {
+    const words = direct(command)
+    if (!words.length) continue
     // A path through a variable is known by its last part; a command that is only a variable is not.
     const written = words[0]!.replace(/["']/gu, '')
     const first = written.startsWith('./') ? written : written.slice(written.lastIndexOf('/') + 1)
     const second = words[1] ?? ''
-    if (words.some((word) => linters.test(word)) || /^(ng|nx|next) lint$/u.test(first + ' ' + second))
-      seen.lint = true
-    if (
-      words.some((word) => testers.test(word)) ||
-      /^(ng|nx|node) (test|--test)$/u.test(first + ' ' + second)
-    )
-      seen.test = true
+    if (second !== 'install') {
+      if (words.some((word) => linters.test(word)) || /^(ng|nx|next) lint$/u.test(first + ' ' + second))
+        seen.lint = true
+      if (
+        words.some((word) => testers.test(word)) ||
+        /^(ng|nx|node) (test|--test)$/u.test(first + ' ' + second)
+      )
+        seen.test = true
+    }
     if (/^(npm|pnpm|yarn)$/u.test(first)) {
-      if (/^(ci|install|i|add|audit|publish|--version|-v|config|cache)$/u.test(second)) continue
-      const called = words.slice(1).find((word) => scripts.has(word))
       const asked = second === 'run' ? (words[2] ?? '') : second
+      const called = words.slice(1).find((word) => scripts.has(word))
+      // npm keeps these names for itself; Yarn and pnpm run a script that takes one of them.
+      if (installs.test(second) && (first === 'npm' || !scripts.has(second))) continue
       if (/lint/u.test(asked)) seen.lint = true
       if (/test|spec|e2e/u.test(asked)) seen.test = true
       if (!called) seen.hidden = true
       else if (!visited.has(called)) {
         visited.add(called)
-        for (const text of scripts.get(called)!) follow(text, scripts, seen, visited)
+        for (const text of scripts.get(called)!) follow(text, scripts, seen, visited, level + 1)
       }
-    } else if (/gradlew?$/u.test(first)) {
+    } else if (/^gradlew?$/u.test(first.replace('./', ''))) {
       if (words.slice(1).some((word) => /lint|test|check|build/iu.test(word))) seen.hidden = true
-    } else if (hiding.test(first) || first.startsWith('./') || first.includes('$')) seen.hidden = true
+    } else if (first === 'ng') {
+      if (!/^(build|serve|version|lint|test)$/u.test(second)) seen.hidden = true
+    } else if (!linters.test(first) && !testers.test(first) && !harmless.test(first)) seen.hidden = true
   }
 }
 
 function ciNotes(snapshot: Snapshot): Note[] {
   const scripts = new Map<string, string[]>()
   for (const [path, manifest] of snapshot.files)
-    if (path === 'package.json' || path.endsWith('/package.json'))
+    if (/(^|\/)package\.json$/u.test(path) && !path.includes('node_modules/'))
       for (const [name, text] of Object.entries(data(manifest['scripts'])))
         if (typeof text === 'string') scripts.set(name, [...(scripts.get(name) ?? []), text])
   const gates: string[] = []
@@ -179,7 +228,10 @@ function ciNotes(snapshot: Snapshot): Note[] {
     const triggers = typeof on === 'string' ? [on] : Array.isArray(on) ? on : Object.keys(data(on))
     // A push filtered to tags alone publishes; it does not gate a change.
     const push = data(data(on)['push'])
-    const tagsOnly = push['tags'] !== undefined && push['branches'] === undefined && !push['branches-ignore']
+    const tagsOnly =
+      (push['tags'] !== undefined || push['tags-ignore'] !== undefined) &&
+      push['branches'] === undefined &&
+      push['branches-ignore'] === undefined
     const gating = triggers.some(
       (t) => t === 'pull_request' || t === 'pull_request_target' || (t === 'push' && !tagsOnly)
     )
@@ -216,6 +268,10 @@ function ciNotes(snapshot: Snapshot): Note[] {
   ]
 }
 
+// Modules a runner configuration may load that cannot set a threshold.
+const known =
+  /^(path|node:[\w/]+|vite|vitest(\/config)?|karma-[\w-]+|@angular-devkit\/build-angular(\/plugins\/karma)?|@vitejs\/[\w-]+|@analogjs\/[\w/-]+)$/u
+
 function coverageNotes(snapshot: Snapshot, dir: string): Note[] {
   const file = within(dir, 'package.json')
   const manifest = snapshot.files.get(file)
@@ -240,11 +296,17 @@ function coverageNotes(snapshot: Snapshot, dir: string): Note[] {
   for (const [path, text] of snapshot.texts) if (read(path)) looked.set(path, text)
   for (const [path, document] of snapshot.files) if (read(path)) looked.set(path, JSON.stringify(document))
   const all = [...looked.values()].join('\n')
-  // A threshold, or a setting that could bring one from a file that was not read.
+  // A threshold, or a setting that could bring one from a file or a package that was not read.
+  const imported = [...all.matchAll(/(?:require\(|from|import\()\s*['"]([^'"\n]+)['"]/gu)]
+  const scripts = JSON.stringify(data(manifest['scripts']))
   if (
-    /threshold|check-coverage|\bcheck\s*:|preset|extends|mergeConfig|\.\.\.[\w(]|(require\(|from\s+)\s*['"]\.|--config[=\s"]/iu.test(
+    /threshold|check-coverage|\bcheck\s*:|preset|extends|mergeConfig|\.\.\.[\w(]|--config[=\s"]/iu.test(
       all
-    )
+    ) ||
+    imported.some((match) => !known.test(match[1]!)) ||
+    // Their settings live in files that are not read, or in one named on the command line.
+    /\b(nyc|c8)\b|\s-c[=\s]/u.test(scripts) ||
+    ['nyc', 'c8'].some((tool) => sections.some((s) => Object.hasOwn(data(manifest[s]), tool)))
   )
     return []
   // An Angular project has angular.json; it is only worth naming when it mentions coverage.
@@ -272,8 +334,9 @@ export function notes(snapshot: Snapshot, workspace: Workspace): Note[] {
   if (!dirs.includes('.')) dirs.unshift('.')
   const javascript = dirs.filter((dir) => snapshot.files.has(within(dir, 'package.json')))
   if (!javascript.length) return []
+  const npm = !otherManager(snapshot)
   return [
-    ...javascript.flatMap((dir) => [...broken(snapshot, dir), ...coverageNotes(snapshot, dir)]),
+    ...javascript.flatMap((dir) => [...(npm ? broken(snapshot, dir) : []), ...coverageNotes(snapshot, dir)]),
     ...ciNotes(snapshot)
   ]
 }
