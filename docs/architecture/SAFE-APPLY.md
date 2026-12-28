@@ -1,8 +1,8 @@
 <!-- SPDX-License-Identifier: CC-BY-4.0 -->
-# Safe apply (M12, part 2: consent and record)
+# Safe apply (M12)
 
-Nothing here writes to a project. There is no executor and no command yet. See the
-[qualification](APPLY-QUALIFICATION.md) for what a later writer can and cannot guarantee.
+No command applies anything yet, and no passive path can import the writer. See the
+[qualification](APPLY-QUALIFICATION.md) for what the executor can and cannot guarantee.
 
 ## The plan is derived again
 
@@ -23,6 +23,22 @@ Before a change, an attempt is written to a directory outside the project that o
 user can read: the original bytes, then the intent with the names to be used beside each target,
 then one new file per state change. Nothing is rewritten. An attempt with an unsettled operation,
 or one that cannot be read, is reported as unresolved for a person to look at.
+
+## Executor
+
+It inserts one boolean into an existing JSON file. Creating documents is refused. It runs only on
+Linux ext4, on a tree with no mount inside it, whose root holds `.eft-disposable-copy`.
+
+Every target is opened without following links, locked and checked before the record is written,
+and the record is written before the first change. Files are changed one at a time as the
+qualification describes. The first operation that does not end as planned stops the rest, and the
+report says what was completed, failed, not started or is uncertain.
+
+- **For a moment there is no file**, and a stop there leaves it that way, with the original beside
+  it under the name in the report and the record.
+- **Extended attributes and ACLs are lost**, which can widen access to the file.
+- **The original stays beside the file** until a person removes it. Nothing is restored or cleaned
+  up automatically, and an uncertain file keeps its lock.
 
 ## Limits
 

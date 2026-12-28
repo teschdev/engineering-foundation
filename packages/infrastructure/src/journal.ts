@@ -98,7 +98,7 @@ interface Mount {
 }
 const unescaped = (text: string): string =>
   text.replace(/\\([0-7]{3})/gu, (_, code: string) => String.fromCharCode(parseInt(code, 8)))
-function mounts(table: string): Mount[] {
+export function mounts(table: string): Mount[] {
   return table
     .split('\n')
     .filter(Boolean)

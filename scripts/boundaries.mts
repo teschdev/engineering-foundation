@@ -18,6 +18,8 @@ const rules: Record<string, string[]> = {
   discovery, 'adapter-repository': [contracts],
   'adapter-javascript': [repository], 'adapter-typescript': [repository, 'typescript'],
   'adapter-angular': [repository, 'semver'],
+  // Nothing lists '@eft/apply' or the writing modules but apply itself.
+  apply: ['@eft/core', '@eft/assessment', '@eft/infrastructure/journal', '@eft/infrastructure/writer'],
   assessment: [...discovery, repository, '@eft/core', '@eft/discovery', 'ajv/dist/2020.js']
 }
 const violations: string[] = []
@@ -87,7 +89,9 @@ for (const pkg of Object.keys(rules)) {
     for (const name of Object.keys(manifest[field] ?? {})) {
       if (pkg === 'adapter-angular' && name === '@types/semver' && field === 'devDependencies') continue
       const entry = name === 'ajv' ? 'ajv/dist/2020.js' : name
-      if (field !== 'dependencies' || !rules[pkg]?.includes(entry) ||
+      // apply may name the infrastructure package, but only its two writing subpaths are importable.
+      const subpaths = pkg === 'apply' && name === '@eft/infrastructure'
+      if (field !== 'dependencies' || !(subpaths || rules[pkg]?.includes(entry)) ||
           (name.startsWith('@eft/') && manifest[field]?.[name] !== 'workspace:*')) {
         violations.push(`${file}: forbidden dependency ${name}`)
       }

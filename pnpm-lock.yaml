@@ -79,6 +79,18 @@ importers:
         specifier: workspace:*
         version: link:../discovery
 
+  packages/apply:
+    dependencies:
+      '@eft/assessment':
+        specifier: workspace:*
+        version: link:../assessment
+      '@eft/core':
+        specifier: workspace:*
+        version: link:../core
+      '@eft/infrastructure':
+        specifier: workspace:*
+        version: link:../infrastructure
+
   packages/assessment:
     dependencies:
       '@eft/adapter-angular':
