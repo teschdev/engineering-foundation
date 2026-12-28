@@ -42,7 +42,8 @@ eft="$consumer/node_modules/.bin/engineering-foundation"
 
 From a checkout, a separate command can add `strict` to a disposable copy of a project and put it
 back. The commands above still write nothing. Follow the
-[five-minute walkthrough](docs/SAFE-APPLY-WALKTHROUGH.md).
+[five-minute walkthrough](docs/SAFE-APPLY-WALKTHROUGH.md), or see it catch a real template error in an
+[Angular project](docs/SAFE-APPLY-ANGULAR.md).
 
 For automation, capture the exit status before parsing. Keep reports outside the target.
 
