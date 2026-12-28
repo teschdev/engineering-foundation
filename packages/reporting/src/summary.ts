@@ -181,6 +181,12 @@ type Step = Note['step']
 const shownSteps = 3
 // What to do about a gap of the policy. The files are the ones that show it.
 const remedies: Record<string, (files: string) => Step> = {
+  'angular.compatibility': () => ({
+    rank: 0,
+    title: 'Align the Angular versions',
+    why: 'the declared versions are not supported together',
+    how: 'see which package disagrees with "engineering-foundation audit", then follow the Angular version guide'
+  }),
   'quality.type-safety': (files) => ({
     rank: 2,
     title: 'Turn on strict type checks',
@@ -213,16 +219,18 @@ function nextSteps(
   scopes: readonly { where: string; items: Map<string, Item>; notes: readonly Note[] }[]
 ): string[] {
   const steps = new Map<string, Step & { where: string }>()
-  const gapped = new Set<string>()
-  // Projects come before the workspace, so that a gap is named where it lives.
+  // One step per thing to do: two scripts that miss the same tool are one installation.
+  const add = (key: string, step: Step, where: string): void => {
+    if (!steps.has(key)) steps.set(key, { ...step, where })
+  }
   for (const { where, items, notes } of scopes) {
-    for (const note of notes) steps.set(`${where} ${note.step.title}`, { ...note.step, where })
+    for (const note of notes) add(`${where} ${note.step.title}`, note.step, where)
     for (const entry of report.result.catalog) {
       const item = items.get(entry.id)
-      if (item?.state !== 'Gap' || (!where && gapped.has(entry.id))) continue
-      gapped.add(entry.id)
+      // A note about the same capability already says what to do, and more precisely.
+      if (item?.state !== 'Gap' || notes.some((n) => n.capability === entry.id)) continue
       const step = remedies[entry.id]?.(cite(item.files)) ?? remedy(entry.name, entry.number)
-      steps.set(`${where} ${entry.id}`, { ...step, where })
+      add(`${where} ${entry.id}`, step, where)
     }
   }
   const ordered = [...steps.values()].sort((a, b) => a.rank - b.rank)

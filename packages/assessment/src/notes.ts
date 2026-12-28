@@ -151,7 +151,12 @@ function declared(snapshot: Snapshot, dir: string, packages: readonly string[]):
   })
 }
 
-function manager(snapshot: Snapshot, dir: string): 'npm' | 'pnpm' | 'yarn' {
+function manager(snapshot: Snapshot, dir: string): 'npm' | 'pnpm' | 'yarn' | 'bun' {
+  const declaredBy = upwards(dir)
+    .map((at) => String(snapshot.files.get(within(at, 'package.json'))?.['packageManager'] ?? ''))
+    .find(Boolean)
+  if (declaredBy?.startsWith('bun') || [...snapshot.markers].some((path) => /(^|\/)bun\.lockb?$/u.test(path)))
+    return 'bun'
   if (otherManager(snapshot)) return 'yarn'
   return upwards(dir).some((at) => snapshot.files.has(within(at, 'pnpm-lock.yaml'))) ? 'pnpm' : 'npm'
 }
@@ -177,8 +182,8 @@ function broken(snapshot: Snapshot, dir: string): Note[] {
         files: [file],
         step: {
           rank: 0,
-          title: `Make the "${name}" script work`,
-          why: `it calls ${binary}, which a clean install does not provide`,
+          title: `Install ${providers[binary]![0]}`,
+          why: `the "${name}" script calls ${binary}, which a clean install does not provide`,
           how: `${install} ${providers[binary]![0]}, configure it, then run ${manager(snapshot, dir)} run ${name}`
         }
       })
@@ -262,10 +267,10 @@ function ciNotes(snapshot: Snapshot): Note[] {
     if (/(^|\/)package\.json$/u.test(path) && !path.includes('node_modules/'))
       for (const [name, text] of Object.entries(data(manifest['scripts'])))
         if (typeof text === 'string') scripts.set(name, [...(scripts.get(name) ?? []), text])
-  const gates: string[] = []
-  const onPullRequest: string[] = []
   const seen: Seen = { lint: false, test: false, hidden: false }
-  const visited = new Set<string>()
+  const gates: string[] = []
+  // Workflows a step could be added to: they run on pull requests, with the code of the change.
+  const onPullRequest: { path: string; checks: boolean; installs: boolean }[] = []
   for (const [path, document] of snapshot.files) {
     if (!/^\.github\/workflows\/[^/]+\.ya?ml$/u.test(path)) continue
     const on = document['on']
@@ -281,19 +286,30 @@ function ciNotes(snapshot: Snapshot): Note[] {
     )
     if (!gating) continue
     gates.push(path)
-    if (triggers.some((t) => t !== 'push' && String(t).startsWith('pull_request'))) onPullRequest.push(path)
+    const own: Seen = { lint: false, test: false, hidden: false }
+    const visited = new Set<string>()
+    let installed = false
     for (const job of Object.values(data(document['jobs'])).map(data)) {
-      if (job['uses'] !== undefined) seen.hidden = true
+      if (job['uses'] !== undefined) own.hidden = true
       for (const step of (Array.isArray(job['steps']) ? job['steps'] : []).map(data)) {
         const used = step['uses']
         if (typeof used === 'string') {
-          if (/lint/iu.test(used)) seen.lint = true
-          if (/test|cypress|playwright/iu.test(used)) seen.test = true
-          if (!plain.test(used)) seen.hidden = true
+          if (/lint/iu.test(used)) own.lint = true
+          if (/test|cypress|playwright/iu.test(used)) own.test = true
+          if (!plain.test(used)) own.hidden = true
         }
-        if (typeof step['run'] === 'string') follow(step['run'], scripts, seen, visited)
+        const run = step['run']
+        if (typeof run !== 'string') continue
+        if (/\b(npm (ci|install|i)|(pnpm|yarn|bun) (install|i))\b|^\s*yarn\s*$/mu.test(run)) installed = true
+        follow(run, scripts, own, visited)
       }
     }
+    seen.lint ||= own.lint
+    seen.test ||= own.test
+    seen.hidden ||= own.hidden
+    // `pull_request_target` runs the base branch with its secrets: nothing is added there.
+    if (triggers.includes('pull_request'))
+      onPullRequest.push({ path, checks: own.lint || own.test, installs: installed })
   }
   const note = (text: string, capability: string, files: string[], step: Step): Note => ({
     state: 'Not found',
@@ -304,25 +320,37 @@ function ciNotes(snapshot: Snapshot): Note[] {
     files,
     step
   })
+  const exists = [...snapshot.files.keys()].some((path) => /^\.github\/workflows\//u.test(path))
   if (!gates.length)
     return [
       note('workflow on push or pull request', 'verification.ci', ['.github/workflows'], {
         rank: 1,
         title: 'Check every change automatically',
         why: 'no GitHub workflow was found that runs on a push or a pull request',
-        how: 'add .github/workflows/ci.yml that runs on pull_request: install, lint, test and build'
+        how: exists
+          ? 'add the pull_request trigger to the workflow that checks the code, or add a new workflow for it'
+          : 'add a workflow in .github/workflows that runs on pull_request: install, lint, test and build'
       })
     ]
   if (seen.hidden) return []
   gates.sort()
-  const workflow = [...onPullRequest].sort()[0] ?? gates[0]!
+  // The workflow that already checks or installs; otherwise none is named.
+  const candidates = [...onPullRequest].sort((a, b) => (a.path < b.path ? -1 : 1))
+  const workflow =
+    (candidates.find((c) => c.checks) ?? candidates.find((c) => c.installs))?.path ??
+    'a workflow that runs on pull_request and installs the dependencies'
   const run = manager(snapshot, '.')
-  const scripted = (name: string): boolean => typeof data(rootScripts)[name] === 'string'
-  const rootScripts = snapshot.files.get('package.json')?.['scripts']
-  const add = (name: 'lint' | 'test'): string =>
-    scripted(name)
-      ? `once "${run} run ${name}" passes on your machine, add it as a step in ${workflow}`
-      : `add a "${name}" script to package.json, then a step that runs it in ${workflow}`
+  const add = (name: 'lint' | 'test'): string => {
+    const owners = [...snapshot.files]
+      .filter(([path]) => /(^|\/)package\.json$/u.test(path) && !path.includes('node_modules/'))
+      .filter(([, manifest]) => typeof data(manifest['scripts'])[name] === 'string')
+      .map(([path]) => (path === 'package.json' ? '.' : path.slice(0, -'/package.json'.length)))
+      .sort()
+    if (!owners.length)
+      return `add a "${name}" script to package.json, then a step that runs it in ${workflow}`
+    const where = snapshot.files.has('package.json') && owners.includes('.') ? '' : ` in ${owners[0]!}`
+    return `once "${run} run ${name}" passes${where} on your machine, add a step that runs it in ${workflow}`
+  }
   return [
     ...(seen.test
       ? []
@@ -355,6 +383,21 @@ const thresholds: Record<string, string> = {
   jest: 'add coverageThreshold to the jest configuration, starting from what "jest --coverage" reports',
   vitest: 'add test.coverage.thresholds to the Vitest configuration, starting from the current numbers',
   karma: 'add coverageReporter.check.global to the Karma configuration, starting from the current numbers'
+}
+
+/** The runner the test script calls, or the only one declared; otherwise no file or key is named. */
+function coverageHow(manifest: Data): string {
+  const script = String(data(manifest['scripts'])['test'] ?? '')
+  const declaredRunners = Object.keys(thresholds).filter((r) =>
+    sections.some((s) => Object.hasOwn(data(manifest[s]), r))
+  )
+  const called = Object.keys(thresholds).find((r) =>
+    new RegExp('(^|[\\s/])' + r + '(\\s|$)', 'u').test(script)
+  )
+  const runner = called ?? (declaredRunners.length === 1 ? declaredRunners[0] : undefined)
+  return runner
+    ? thresholds[runner]!
+    : "add a coverage threshold to the test runner's configuration, starting from the current numbers"
 }
 
 function coverageNotes(snapshot: Snapshot, dir: string): Note[] {
@@ -415,7 +458,7 @@ function coverageNotes(snapshot: Snapshot, dir: string): Note[] {
         rank: 3,
         title: 'Set a minimum test coverage',
         why: 'without one, coverage can fall and nothing fails',
-        how: thresholds[runners.find((r) => sections.some((s) => Object.hasOwn(data(manifest[s]), r)))!]!
+        how: coverageHow(manifest)
       }
     }
   ]

@@ -422,7 +422,7 @@ describe.skipIf(process.platform !== 'linux')('next steps', () => {
     const text = await report(join(process.cwd(), 'examples/maturity-report'))
     expect(readFileSync('docs/MATURITY-REPORT.md', 'utf8')).toContain('```text\n' + text + '\n```')
     expect(steps(text)).toEqual([
-      '1. Make the "lint" script work',
+      '1. Install eslint',
       '2. Run lint in CI',
       '3. Turn on strict type checks'
     ])
@@ -447,5 +447,72 @@ describe.skipIf(process.platform !== 'linux')('next steps', () => {
     const text = await report(root)
     expect(steps(text)).toEqual([])
     expect(text).toContain('Next steps\nNone: nothing was found broken, missing or below the policy.')
+  })
+})
+
+describe.skipIf(process.platform !== 'linux')('next steps do not mislead', () => {
+  const page = async (files: Record<string, string>): Promise<string> =>
+    (await report(project(files))).split('\nNext steps\n')[1]!.split('\n\nDetails')[0]!
+  const manifest = (scripts: Record<string, string>, extra: object = {}): string =>
+    JSON.stringify({ name: 'api', scripts, devDependencies: { jest: '30.0.0' }, ...extra })
+  const lock = JSON.stringify({ lockfileVersion: 3, packages: { '': {}, 'node_modules/jest': {} } })
+  const flow = (on: string, ...runs: string[]): string =>
+    `on: ${on}\njobs:\n  a:\n    runs-on: x\n    steps:\n` + runs.map((r) => `      - run: ${r}\n`).join('')
+  const base = { 'package.json': manifest({ lint: 'jest', test: 'jest' }), 'package-lock.json': lock }
+
+  test.each([
+    [
+      'a workflow that runs the base branch',
+      { '.github/workflows/a.yml': flow('[pull_request_target]', 'echo hi') }
+    ],
+    ['a workflow that installs nothing', { '.github/workflows/a.yml': flow('[pull_request]', 'echo hi') }],
+    ['a deployment on push', { '.github/workflows/a.yml': flow('[push]', 'npm ci') }]
+  ])('never names %s as the place for a step', async (_, extra) => {
+    const files = {
+      ...base,
+      ...extra,
+      '.github/workflows/b.yml': flow('[pull_request]', 'npm ci', 'npm test')
+    }
+    const text = await page(files)
+    expect(text).toContain('in .github/workflows/b.yml')
+    expect(text).not.toContain('a.yml')
+  })
+  test('names no file when no pull request workflow is fit', async () => {
+    const text = await page({ ...base, '.github/workflows/deploy.yml': flow('[push]', 'npm ci') })
+    expect(text).toContain('in a workflow that runs on pull_request and installs the dependencies')
+  })
+  test('does not ask to overwrite a workflow that exists', async () => {
+    const text = await page({
+      ...base,
+      '.github/workflows/ci.yml': flow('{workflow_dispatch: {}}', 'npm test')
+    })
+    expect(text).toContain('add the pull_request trigger')
+  })
+  test('speaks of bun to a bun project', async () => {
+    const files = {
+      'package.json': manifest({ test: 'jest' }, { packageManager: 'bun@1.1.0' }),
+      '.github/workflows/ci.yml': flow('[pull_request]', 'echo ready')
+    }
+    expect(await page(files)).toContain('"bun run test"')
+  })
+  test('finds the scripts of a member', async () => {
+    const files = {
+      'package.json': JSON.stringify({ name: 'root', private: true, workspaces: ['packages/*'] }),
+      'packages/a/package.json': manifest({ test: 'jest' }),
+      '.github/workflows/ci.yml': flow('[pull_request]', 'npm ci')
+    }
+    expect(await page(files)).toContain('"npm run test" passes in packages/a')
+  })
+  test('asks to install a tool once, however many scripts miss it', async () => {
+    const scripts = { lint: 'eslint .', 'lint:ci': 'eslint .', 'lint:fix': 'eslint --fix .' }
+    const text = await page({ 'package.json': manifest(scripts), 'package-lock.json': lock })
+    expect(text.match(/Install eslint/gu)).toHaveLength(1)
+  })
+  test.each([
+    [{ test: 'vitest run' }, 'to the Vitest configuration'],
+    [{ test: 'node run-tests.js' }, "to the test runner's configuration"]
+  ])('names the runner the test script calls: %o', async (scripts, expected) => {
+    const extra = { devDependencies: { jest: '30.0.0', vitest: '4.0.0' } }
+    expect(await page({ 'package.json': manifest(scripts, extra) })).toContain(expected)
   })
 })

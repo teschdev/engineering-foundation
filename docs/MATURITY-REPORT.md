@@ -51,12 +51,12 @@ price-api
    Unknown   Architecture Documentation, Agent Instructions, Engineering Guidelines
 
 Next steps
-1. Make the "lint" script work
-   Why: it calls eslint, which a clean install does not provide.
+1. Install eslint
+   Why: the "lint" script calls eslint, which a clean install does not provide.
    How: npm install --save-dev eslint, configure it, then run npm run lint.
 2. Run lint in CI
    Why: no workflow that runs on a push or a pull request does.
-   How: once "npm run lint" passes on your machine, add it as a step in .github/workflows/ci.yml.
+   How: once "npm run lint" passes on your machine, add a step that runs it in .github/workflows/ci.yml.
 3. Turn on strict type checks
    Why: the compiler lets null and untyped values through.
    How: set strictNullChecks and noImplicitAny to true in tsconfig.json, then fix what it reports.
