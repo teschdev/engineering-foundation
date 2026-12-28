@@ -24,6 +24,11 @@ const shownNotes = 3
 const aside = /(^|\/)(__fixtures__|fixtures?|examples?|demos?)\//u
 // What the Community policy requires: a gap is shown by these, not by any other disabled flag.
 const required = /\.(strictNullChecks|noImplicitAny|strictTemplates)$/u
+// Every flag the policy asks of a capability; fewer of them do not meet it.
+const flags: Record<string, readonly string[]> = {
+  'quality.type-safety': ['strictNullChecks', 'noImplicitAny'],
+  'angular.template-type-safety': ['strictTemplates']
+}
 // A catalog name that describes the problem reads backwards after "Has".
 const satisfied: Record<string, string> = { 'architecture.circular-dependencies': 'No circular dependencies' }
 
@@ -106,15 +111,18 @@ function collect(report: Audit, scope: string): Map<string, Item> {
     const found = kept.risks
     // A cycle is a gap wherever it was seen, also where no policy was evaluated, as at a monorepo root.
     const cycle = found.some((f) => f.code === 'dependency-cycle')
-    // What the policy decided holds only if something outside the examples shows it. Evidence that is
-    // a member's is not an example's: the workspace keeps what the policy decided about it.
-    const decidedByAside = scoped.evidence.length > 0 && kept.evidence.length === 0
+    // What the policy decided holds only if something outside the examples shows it. This looks at all
+    // the evidence: what a member shows counts for the workspace, what only an example shows does not.
+    const files = observed.filter((e) => e.source !== '.')
+    const decidedByAside = files.length > 0 && files.every((e) => aside.test(e.source))
     const offOnlyAside =
       observed.some((e) => isOff(e) && required.test(e.location ?? '') && aside.test(e.source)) &&
       !kept.evidence.some((e) => isOff(e) && required.test(e.location ?? ''))
     const metOutside =
       offOnlyAside &&
-      kept.evidence.some((e) => e.payload?.['value'] === true && required.test(e.location ?? ''))
+      (flags[id] ?? []).every((flag) =>
+        kept.evidence.some((e) => e.payload?.['value'] === true && e.location?.endsWith('.' + flag))
+      )
     const state: State =
       (compliance === 'noncompliant' && !decidedByAside && !offOnlyAside) || cycle
         ? 'Gap'

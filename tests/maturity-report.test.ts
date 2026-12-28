@@ -204,6 +204,22 @@ describe.skipIf(process.platform !== 'linux')('maturity report', () => {
     })
     expect(await report(root)).toMatch(/Has +TypeScript Strictness/u)
   })
+  test('does not meet the policy with one of its flags outside the examples', async () => {
+    const root = project({
+      ...sample,
+      'tsconfig.json': '{"compilerOptions":{"strictNullChecks":true}}',
+      'examples/loose/tsconfig.json': '{"compilerOptions":{"strict":false}}'
+    })
+    expect(await report(root)).toMatch(/Found +TypeScript Strictness/u)
+  })
+  test('takes no document of an example member for the workspace', async () => {
+    const root = project({
+      'package.json': JSON.stringify({ name: 'root', private: true, workspaces: ['examples/*'] }),
+      'examples/x/package.json': '{"name":"x"}',
+      'examples/x/ARCHITECTURE.md': '# Architecture\n'
+    })
+    expect(await report(root)).not.toMatch(/Has +Architecture Documentation/u)
+  })
   test('does not take what examples and fixtures declare for the project', async () => {
     const root = project({
       ...sample,
