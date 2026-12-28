@@ -58,6 +58,8 @@ export interface Attempt {
   readonly directory: string
   readonly operations: readonly Recorded[]
   mark(operationId: string, state: OperationState): void
+  /** Keeps the note given to begin(). Called once the states are recorded. Never throws. */
+  keepNote(): void
 }
 export interface Unresolved {
   readonly attempt: string
@@ -76,7 +78,7 @@ export interface Stored {
   original(operationId: string): Promise<Uint8Array>
   /** What was kept with the attempt when it began, refused if it has changed. */
   note(): Promise<string | null>
-  /** The digest of the file as it is now, or null when it cannot be read as a plain file. */
+  /** The digest of the file now, 'absent' when no plain file is there, null when it cannot be read. */
   current(operationId: string): Promise<string | null>
   mark(operationId: string, state: OperationState): void
 }
@@ -269,8 +271,15 @@ function inspect(directory: string, current: Identity): Unresolved['reason'] | n
   }
 }
 
-export function openJournal(directory: string, projectRoot: string): Journal {
+export function openJournal(
+  directory: string,
+  projectRoot: string,
+  options: { readonly create?: boolean } = {}
+): Journal {
   const project = realpathSync.native(projectRoot)
+  // A reader makes nothing, not even the record folder.
+  if (options.create === false && !lstatSync(directory, { throwIfNoEntry: false }))
+    throw Error('nothing-to-verify')
   const journal = privateDirectory(directory, project)
   const opened = lstatSync(journal, { bigint: true })
   /** Checked again before writing: the path may have been moved or replaced since. */
@@ -329,7 +338,9 @@ export function openJournal(directory: string, projectRoot: string): Journal {
         async note(): Promise<string | null> {
           if (intent.noteDigest === undefined) return null
           const path = join(attempt, 'note.json')
-          if (statSync(path).size > maxNote) throw Error('journal-damaged')
+          const info = statSync(path, { throwIfNoEntry: false })
+          if (!info) return null
+          if (info.size > maxNote) throw Error('journal-damaged')
           const bytes = new Uint8Array(readFileSync(path))
           if ((await sha256(bytes)) !== intent.noteDigest) throw Error('journal-note-mismatch')
           return new TextDecoder().decode(bytes)
@@ -339,13 +350,15 @@ export function openJournal(directory: string, projectRoot: string): Journal {
           if (!found) return null
           try {
             const path = join(project, found.path)
-            // No link anywhere on the way, and nothing outside the project.
-            if (!within(project, path) || realpathSync.native(path) !== path) return null
+            if (!within(project, path)) return null
+            // A link on the way, or anything but a plain file, is not the file that was written.
+            if (realpathSync.native(path) !== path) return 'absent'
             const info = lstatSync(path)
-            if (!info.isFile() || info.size > maxOriginals) return null
+            if (!info.isFile() || info.size > maxOriginals) return 'absent'
             return await sha256(new Uint8Array(readFileSync(path)))
-          } catch {
-            return null
+          } catch (error) {
+            const code = (error as NodeJS.ErrnoException).code
+            return code === 'ENOENT' || code === 'ENOTDIR' || code === 'ELOOP' ? 'absent' : null
           }
         },
         mark: marker(attempt, intent.operations)
@@ -392,20 +405,11 @@ export function openJournal(directory: string, projectRoot: string): Journal {
         for (const [index, { original }] of wanted.entries())
           if (original) store(join(attempt, `original-${index}`), original)
         // Written last: an intent on disk means the originals it names are there.
-        // Only what allows a later check: failing to keep it is no reason to refuse the change.
-        let noted = false
-        if (kept)
-          try {
-            store(join(attempt, 'note.json'), kept)
-            noted = true
-          } catch {
-            noted = false
-          }
         const intent: Intent = {
           ...identity(project),
           planId,
           operations: recorded,
-          ...(noted && noteDigest ? { noteDigest } : {})
+          ...(noteDigest ? { noteDigest } : {})
         }
         store(join(attempt, 'intent.json'), JSON.stringify(intent))
       } catch (error) {
@@ -413,7 +417,21 @@ export function openJournal(directory: string, projectRoot: string): Journal {
         rmSync(attempt, { recursive: true, force: true })
         throw error
       }
-      return { id, directory: attempt, operations: recorded, mark: marker(attempt, recorded) }
+      return {
+        id,
+        directory: attempt,
+        operations: recorded,
+        mark: marker(attempt, recorded),
+        keepNote(): void {
+          // Only what allows a fuller check later. It is written last, so that it takes no room
+          // the record of the change needs, and failing to keep it changes nothing else.
+          try {
+            if (kept) store(join(attempt, 'note.json'), kept)
+          } catch {
+            // Verification then says that there is no earlier reading.
+          }
+        }
+      }
     },
     unresolved(): Unresolved[] {
       const found: Unresolved[] = []

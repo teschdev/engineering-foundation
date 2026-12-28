@@ -51,8 +51,11 @@ function newest(journal: ReturnType<typeof openJournal>): [string, Stored] {
     try {
       const stored = journal.open(id)
       if (stored.restorationOf === null) found.push([id, stored])
-    } catch {
-      continue
+    } catch (error) {
+      // A damaged record may be the newest one, so an older one must not stand in for it.
+      const code = (error as Error).message
+      if (code !== 'journal-other-project' && code !== 'journal-unknown-attempt')
+        throw Error('journal-damaged', { cause: error })
     }
   }
   const last = found.sort(([, a], [, b]) => a.createdAt.getTime() - b.createdAt.getTime()).at(-1)
@@ -60,9 +63,10 @@ function newest(journal: ReturnType<typeof openJournal>): [string, Stored] {
   return last
 }
 
-async function read(stored: Stored): Promise<Note> {
+/** Null when the attempt kept nothing: it was interrupted, or the disk was full. */
+async function read(stored: Stored): Promise<Note | null> {
   const text = await stored.note()
-  if (text === null) throw Error('nothing-to-verify')
+  if (text === null) return null
   const note = JSON.parse(text) as Note
   await checkBaseline(note.baseline)
   return note
@@ -80,20 +84,22 @@ const complianceOf = (baseline: Baseline): Map<string, string> =>
  */
 export async function verify(request: VerifyRequest, services: VerifyServices): Promise<Verification> {
   const { root, eftVersion } = request
-  const journal = openJournal(request.journal, root)
+  const journal = openJournal(request.journal, root, { create: false })
   const [attempt, stored] = request.attempt
     ? [request.attempt, journal.open(request.attempt)]
     : newest(journal)
   if (stored.restorationOf !== null) throw Error('nothing-to-verify')
-  const { baseline: before, targets } = await read(stored)
+  const note = await read(stored)
+  const before = note?.baseline ?? null
+  const targets = note?.targets ?? []
   let after: Baseline | null = null
-  let incomparable: string | null = null
+  let incomparable: string | null = before ? null : 'no-earlier-reading'
   try {
     after = await services.baselines.capture({ root, eftVersion })
   } catch (error) {
-    incomparable = error instanceof Error ? error.message : 'unreadable'
+    incomparable ??= error instanceof Error ? error.message : 'unreadable'
   }
-  const compared = after && compareBaselines(before, after)
+  const compared = before && after && compareBaselines(before, after)
   incomparable ??= compared?.incompatibility ?? null
   const now = after ? complianceOf(after) : new Map<string, string>()
   const operations: Verified[] = []
@@ -111,7 +117,7 @@ export async function verify(request: VerifyRequest, services: VerifyServices): 
     })
   }
   let changed: Changed[] | null = null
-  if (after && !incomparable) {
+  if (before && after && !incomparable) {
     const was = complianceOf(before)
     const scopes = new Map(
       [...before.content.decisions, ...after.content.decisions].map((d) => [key(d), d] as const)
@@ -125,6 +131,6 @@ export async function verify(request: VerifyRequest, services: VerifyServices): 
         after: now.get(id) ?? null
       }))
   }
-  const partial = [before, after].some((b) => b !== null && b.content.coverage.limitations.length > 0)
+  const partial = [before, after].some((b) => b === null || b.content.coverage.limitations.length > 0)
   return { attempt, operations, changed, incomparable, partial }
 }

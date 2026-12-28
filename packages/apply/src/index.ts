@@ -192,6 +192,7 @@ export async function applyPlan(request: ApplyRequest, services: ApplyServices):
       }
       report.push({ id, path, state, reason, original })
     }
+    attempt.keepNote()
     closed = true
     const locked = new Set(
       prepared.filter(({ path, target }) => target.close(keep.has(path))).map(({ path }) => path)

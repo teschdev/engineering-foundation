@@ -99,5 +99,6 @@ tries all three on an example project.
 answers three things apart, for each file: whether it holds what was written, whether the policy the
 change was meant to meet is now met (inheritance included), and what else the passive audit decides
 differently. "unknown" means reading was not enough. Nothing is written or run, so it never says
-that the project builds or that its tests pass. A record that could not keep the earlier state
-cannot be verified, and the change itself is not refused for that.
+that the project builds or that its tests pass. The earlier state is written last, so that it
+takes no room the record needs. An attempt without it, interrupted or out of space, still says
+what each file holds, and "unknown" for the rest.

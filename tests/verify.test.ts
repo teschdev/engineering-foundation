@@ -1,5 +1,15 @@
 // SPDX-License-Identifier: MPL-2.0
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+  writeFileSync
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, test } from 'vitest'
@@ -113,6 +123,28 @@ describe.skipIf(!supported)('verify', () => {
     const { plan } = await planner.plan({ root: run.root, eftVersion: '1.0.0' })
     expect(plan.content.operations).toEqual([])
     expect(state(run.root)).toEqual(before)
+  })
+  test('says no for a file that is gone or became a link', async () => {
+    const run = await applied()
+    rmSync(join(run.root, 'tsconfig.json'))
+    expect((await verify(request(run), services)).operations[0]).toMatchObject({ file: 'no' })
+    symlinkSync('src/a.ts', join(run.root, 'tsconfig.json'))
+    expect((await verify(request(run), services)).operations[0]).toMatchObject({ file: 'no' })
+  })
+  test('still answers for the file when the earlier reading was not kept', async () => {
+    const run = await applied()
+    rmSync(join(run.journal, run.attempt, 'note.json'))
+    const result = await verify(request(run), services)
+    expect(result).toMatchObject({ incomparable: 'no-earlier-reading', changed: null, partial: true })
+    expect(result.operations[0]).toMatchObject({ file: 'yes', setting: 'unknown' })
+  })
+  test('makes no record folder, and does not look past a damaged record', async () => {
+    const run = await applied()
+    const missing = join(temporary(), 'none')
+    await expect(verify({ ...request(run), journal: missing }, services)).rejects.toThrow('nothing-to-verify')
+    expect(existsSync(missing)).toBe(false)
+    mkdirSync(join(run.journal, '00000000-0000-0000-0000-000000000000'))
+    await expect(verify(request(run), services)).rejects.toThrow('journal-damaged')
   })
   test('refuses a record that was altered, or that is about another project', async () => {
     const run = await applied()
