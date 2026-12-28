@@ -7,12 +7,15 @@ interface Item {
   readonly state: State
   readonly files: Set<string>
   readonly off: Set<string>
+  readonly risks: Set<string>
 }
 
 const titles = ['Code and architecture', 'Lint, types and tests', 'Verification', 'Documentation']
 const rank: Record<State, number> = { Unknown: 0, Found: 1, Has: 2, Gap: 3 }
 const shownFiles = 2
 const shownProjects = 6
+// What the Community policy requires: a gap is shown by these, not by any other disabled flag.
+const required = /\.(strictNullChecks|noImplicitAny|strictTemplates)$/u
 // A catalog name that describes the problem reads backwards after "Has".
 const satisfied: Record<string, string> = { 'architecture.circular-dependencies': 'No circular dependencies' }
 
@@ -23,6 +26,10 @@ const idOf = (scope: Scope): string => (scope.kind === 'project' ? scope.project
 function collect(report: Audit, scope: string): Map<string, Item> {
   const { evaluations, executions } = report.result
   const here = executions.filter((e) => idOf(e.scope) === scope)
+  // The workspace is observed over the whole tree: a member's files are reported under the member.
+  const members = scope
+    ? []
+    : report.result.workspace.projects.filter((p) => p.relativePath !== '.').map((p) => p.relativePath + '/')
   const decided = new Map(
     evaluations
       .filter((e) => idOf(e.requirement.scope as Scope) === scope)
@@ -36,17 +43,22 @@ function collect(report: Audit, scope: string): Map<string, Item> {
     if (compliance === 'not-applicable') continue
     if (!compliance && own.every((e) => e.assessment.applicability === 'not-applicable')) continue
     const present = own.some((e) => e.assessment.availability === 'present')
+    const found = own.flatMap((e) => e.findings.filter((f) => f.category === 'risk'))
+    // A cycle is a gap wherever it was seen, also where no policy was evaluated, as at a monorepo root.
+    const cycle = found.some((f) => f.code === 'dependency-cycle')
     const state: State =
-      compliance === 'noncompliant'
+      compliance === 'noncompliant' || cycle
         ? 'Gap'
         : compliance === 'compliant'
           ? 'Has'
-          : present
+          : present || found.length
             ? 'Found'
             : 'Unknown'
-    const evidence = own.flatMap((e) => e.evidence)
+    const evidence = own
+      .flatMap((e) => e.evidence)
+      .filter((e) => !members.some((prefix) => e.source.startsWith(prefix)))
     const off = evidence.filter(
-      (e) => e.payload?.['value'] === false && /CompilerOptions\.|^compilerOptions\./iu.test(e.location ?? '')
+      (e) => e.payload?.['value'] === false && /compilerOptions\./iu.test(e.location ?? '')
     )
     // A gap names only what shows it.
     const cited = new Set<string>(own.flatMap((e) => e.findings.flatMap((f) => f.evidenceIds)))
@@ -57,11 +69,12 @@ function collect(report: Audit, scope: string): Map<string, Item> {
           ? evidence
           : cited.size
             ? evidence.filter((e) => cited.has(e.id))
-            : off
+            : off.filter((e) => required.test(e.location ?? ''))
     items.set(id, {
       state,
       files: new Set(shown.map((e) => e.source.split('#')[0]!).filter((file) => file !== '.')),
-      off: new Set(state === 'Gap' ? [] : off.map((e) => e.location!.split('.').at(-1)!))
+      off: new Set(state === 'Gap' ? [] : off.map((e) => e.location!.split('.').at(-1)!)),
+      risks: new Set(found.map((f) => f.code).filter((code) => code !== 'dependency-cycle'))
     })
   }
   return items
@@ -71,12 +84,17 @@ function merge(into: Map<string, Item>, from: Map<string, Item>): void {
   for (const [id, item] of from) {
     const known = into.get(id)
     if (!known) into.set(id, item)
-    else
+    else {
+      const [high, low] = rank[item.state] > rank[known.state] ? [item, known] : [known, item]
+      // Only the side that decided the state names its files; a weaker one would blur them.
+      const equal = rank[high.state] === rank[low.state]
       into.set(id, {
-        state: rank[item.state] > rank[known.state] ? item.state : known.state,
-        files: new Set([...known.files, ...item.files]),
-        off: new Set([...known.off, ...item.off])
+        state: high.state,
+        files: new Set([...high.files, ...(equal ? low.files : [])]),
+        off: new Set([...high.off, ...(equal ? low.off : [])]),
+        risks: new Set([...high.risks, ...low.risks])
       })
+    }
   }
 }
 
@@ -87,14 +105,16 @@ function section(report: Audit, title: string, items: Map<string, Item>): string
     if (!entries.length) continue
     lines.push(`${index + 1}. ${name}`)
     for (const entry of entries) {
-      const { state, files, off } = items.get(entry.id)!
+      const { state, files, off, risks } = items.get(entry.id)!
       if (state === 'Unknown') continue
       const listed = [...files].sort()
       const rest = listed.length - shownFiles
       const where = listed.length
         ? ` (${listed.slice(0, shownFiles).join(', ')}${rest > 0 ? `, +${rest}` : ''})`
         : ''
-      const exception = off.size ? `; off: ${[...off].sort().join(', ')}` : ''
+      const exception =
+        (off.size ? `; off: ${[...off].sort().join(', ')}` : '') +
+        (risks.size ? `; risk: ${[...risks].sort().join(', ')}` : '')
       const label = state === 'Has' ? (satisfied[entry.id] ?? entry.name) : entry.name
       lines.push(`   ${state.padEnd(8)} ${label}${where}${exception}`)
     }

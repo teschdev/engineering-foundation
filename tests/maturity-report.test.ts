@@ -97,6 +97,35 @@ describe.skipIf(process.platform !== 'linux')('maturity report', () => {
     expect(text).toMatch(/Workspace\n[\s\S]*Unit Testing/u)
     expect(text).toContain('api (packages/api)')
   })
+  test('shows a cycle and keeps member files out of the workspace of a monorepo', async () => {
+    const root = project({
+      'package.json': JSON.stringify({ name: 'root', private: true, workspaces: ['packages/*'] }),
+      'tsconfig.json': '{"compilerOptions":{"strict":true}}',
+      'scripts/x.ts': "import { y } from './y'\nexport const x = y\n",
+      'scripts/y.ts': "import { x } from './x'\nexport const y = x\n",
+      'packages/a/package.json': JSON.stringify({ name: 'a', devDependencies: { typescript: '5.9.3' } }),
+      'packages/a/tsconfig.json': '{"compilerOptions":{"strict":false}}'
+    })
+    const [workspace, member] = (await report(root)).split('a (packages/a)')
+    expect(workspace).toContain('Gap      Circular Dependencies')
+    expect(workspace).not.toContain('packages/a/tsconfig.json')
+    expect(member).toContain('Gap      TypeScript Strictness (packages/a/tsconfig.json)')
+  })
+  test('names only the offending file of a gap in a single project', async () => {
+    const root = project({
+      ...sample,
+      'tsconfig.spec.json': '{"compilerOptions":{"strict":false}}',
+      'tsconfig.a.json': '{"compilerOptions":{"strict":true}}'
+    })
+    expect(await report(root)).toContain('Gap      TypeScript Strictness (tsconfig.spec.json)')
+  })
+  test('notes a risk on the line it concerns', async () => {
+    const root = project({
+      ...sample,
+      'src/a.test.ts': "import { test } from 'vitest'\ntest.skip('x', () => {})\n"
+    })
+    expect(await report(root)).toMatch(/Unit Testing .*; risk: skipped-test-syntax/u)
+  })
   test('says when not everything was read', async () => {
     const root = project({ ...sample, 'packages/x/package.json': '{' })
     expect(await report(root)).toContain('Not everything was read (')
