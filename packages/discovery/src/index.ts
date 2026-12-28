@@ -21,6 +21,8 @@ function file(dir: string, name: string): string {
   return dir === '.' ? name : dir + '/' + name
 }
 
+const unreadLocks = { matches: (name: string): boolean => /^(yarn\.lock|bun\.lockb?)$/.test(name), skip: [] }
+
 const indexed = new WeakMap<Snapshot, Map<string, string[]>>()
 
 // Marker file names directly inside one directory, in stable order.
@@ -119,7 +121,8 @@ export function discover(root: string): Discovery {
 }
 
 export function inventory(root: string, audit = true): Snapshot {
-  return snapshot(root, names, detectors.map(d => d.dependency), audit, ecosystems)
+  // Lock files that are not read are still recorded as present; they are no ecosystem of their own.
+  return snapshot(root, names, detectors.map(d => d.dependency), audit, [...ecosystems, unreadLocks])
 }
 
 export function identify(data: Snapshot): Discovery {
@@ -161,7 +164,8 @@ export function identify(data: Snapshot): Discovery {
     // A marker never turns a root container or an excluded JavaScript package into a project.
     const reserved = !!manifest || !!ts || files.has(file(dir, 'angular.json')) || files.has(file(dir, 'nx.json')) ||
       (dir === '.' && files.has('pnpm-workspace.yaml'))
-    const marker = reserved ? undefined : marked(data, dir)[0]
+    const marker = reserved ? undefined
+      : marked(data, dir).find((name) => ecosystems.some((ecosystem) => ecosystem.matches(name)))
     if (!script && !marker) continue
     let kind = candidate?.kind ?? 'unknown'
     if (nx?.projectType === 'application' || nx?.projectType === 'library') {

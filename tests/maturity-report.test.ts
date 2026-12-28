@@ -354,6 +354,32 @@ describe.skipIf(process.platform !== 'linux')('maturity report claims nothing in
   ])('about a threshold that may be elsewhere %#', async (change) => {
     expect(await noted(files(change))).not.toContain('coverage')
   })
+  test.each(['yarn.lock', 'bun.lock'])('about a tool when there is a %s', async (name) => {
+    const input = files({ 'package.json': manifest({ test: 'mocha' }), [name]: '# lock\n' })
+    expect(await noted(input)).not.toContain('Broken')
+  })
+  test('about lint after a quoted hash', async () => {
+    expect(await noted(files({}, 'echo "PR # $N" && npm run lint'))).not.toContain('lint step')
+  })
+  test('about a threshold in a configuration named by angular.json', async () => {
+    const angular = {
+      projects: { app: { architect: { test: { options: { karmaConfig: 'config/karma.conf.js' } } } } }
+    }
+    const input = files({
+      'angular.json': JSON.stringify(angular),
+      'config/karma.conf.js': 'module.exports = (c) => c.set({ coverageReporter: { check: {} } })\n'
+    })
+    expect(await noted(input)).not.toContain('coverage')
+  })
+  test('and still finds a broken script that names a test folder', async () => {
+    const input = files({ 'package.json': manifest({ test: 'mocha test' }) })
+    expect(await noted(input)).toContain('calls mocha')
+  })
+  test('in time for a long unterminated quote', async () => {
+    const started = Date.now()
+    await noted(files({}, '"' + '\\"'.repeat(200000)))
+    expect(Date.now() - started).toBeLessThan(10000)
+  })
   test('about a long chain of scripts or a long comment', async () => {
     const chain = Object.fromEntries(Array.from({ length: 4000 }, (_, i) => ['a' + i, 'npm run a' + (i + 1)]))
     const input = files(

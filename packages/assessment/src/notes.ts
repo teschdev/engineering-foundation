@@ -48,20 +48,42 @@ const concerns: Record<string, { capability: string; layer: 2 | 3 }> = {
   typecheck: { capability: 'quality.type-safety', layer: 2 }
 }
 // A script with any of these decides at run time what it calls.
-const conditional = /\|\||<<|\$\(|`|(^|[\s;&|])(if|case|command|which|test|\[\[?)(\s|$)/u
+const conditional = /\|\||<<|\$\(|`|(^|[;&|\n(])\s*(if|case|command|which|test|\[\[?)(\s|$)/u
 // Words that stand before the command they run.
 const prefixes =
   /^([A-Za-z_]\w*=.*|cross-env|env|sudo|corepack|time|then|do|else|if|elif|while|until|!|\{|\})$/u
 
-/** The commands of a shell line, each as its words. Separators inside quotes are not separators. */
+/**
+ * A line without its comments and with the separators inside quotes made inert, in one pass. Text in a
+ * substitution is left as it is, because it does run.
+ */
+function inert(line: string): string {
+  let out = ''
+  const unclosed = new Set<string>()
+  for (let i = 0; i < line.length; i++) {
+    const c = line[i]!
+    if (c === '#' && (i === 0 || /\s/u.test(line[i - 1]!))) {
+      while (i + 1 < line.length && line[i + 1] !== '\n') i++
+    } else if (c === '\\') out += c + (line[++i] ?? '')
+    else if ((c === '"' || c === "'") && !unclosed.has(c)) {
+      let end = i + 1
+      while (end < line.length && line[end] !== c) end += c === '"' && line[end] === '\\' ? 2 : 1
+      if (end >= line.length) {
+        unclosed.add(c)
+        out += c
+        continue
+      }
+      const quoted = line.slice(i, end + 1)
+      out += quoted.includes('$(') ? quoted : quoted.replace(/[;|&\n()`]/gu, '_')
+      i = end
+    } else out += c
+  }
+  return out
+}
+/** The commands of a shell line, each as its words. */
 function commands(line: string): string[][] {
-  return line
-    .replace(/(^|\s)#[^\n]*/gu, '$1')
-    .replace(/\\\r?\n/gu, ' ')
+  return inert(line.replace(/\\\r?\n/gu, ' '))
     .replace(/\$\(\([^()]*\)\)/gu, '0')
-    .replace(/"(?:[^"\\]|\\.)*"|'[^']*'/gu, (quoted) =>
-      quoted.includes('$(') ? quoted : quoted.replace(/[;|&\n()`]/gu, '_')
-    )
     .split(/&&|\|\||\$\(+|[;|&\n()`]/u)
     .map((part) => {
       const words = part.trim().split(/\s+/u)
@@ -101,6 +123,7 @@ function absentFromLock(snapshot: Snapshot, dir: string, packages: readonly stri
 }
 /** Yarn and Bun lock files are not read, so an npm lock beside them proves nothing. */
 function otherManager(snapshot: Snapshot): boolean {
+  if ([...snapshot.markers].some((path) => /(^|\/)(yarn\.lock|bun\.lockb?)$/u.test(path))) return true
   for (const [path, document] of snapshot.files) {
     if (path.includes('node_modules/')) continue
     if (/(^|\/)package\.json$/u.test(path) && /^(yarn|bun)/u.test(String(document['packageManager'])))
@@ -309,6 +332,9 @@ function coverageNotes(snapshot: Snapshot, dir: string): Note[] {
     ['nyc', 'c8'].some((tool) => sections.some((s) => Object.hasOwn(data(manifest[s]), tool)))
   )
     return []
+  // A builder may name a configuration elsewhere: one that was not read could hold a threshold.
+  const named = [...all.matchAll(/"(?:karmaConfig|runnerConfig|jestConfig|configFile)":"([^"]+)"/gu)]
+  if (named.some((match) => !looked.has(match[1]!.replace(/^\.\//u, '')))) return []
   // An Angular project has angular.json; it is only worth naming when it mentions coverage.
   const files = [...looked.keys()].filter(
     (p) => !/(angular|project)\.json$/u.test(p) || /coverage/iu.test(looked.get(p)!)
