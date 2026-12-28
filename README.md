@@ -38,7 +38,7 @@ For a one page view of where a project stands and what to do next, run `"$eft" r
 
 1. **Detect** lists the workspace, projects and technology observations. Compare declared ranges, resolved versions and installed versions separately.
 2. **Audit** compares evidence against Community policy `eft.community@0.1.0`. Layer 1 focuses on code and architecture. Filters narrow what you see after full execution.
-3. **Plan** links gaps to recommendations. Use the scope and evidence to decide what to investigate or verify. EFT never applies the plan.
+3. **Plan** links gaps to recommendations. Use the scope and evidence to decide what to investigate or verify. `plan` never applies anything.
 
 ## Try safe apply (experimental)
 
@@ -46,6 +46,8 @@ A separate group of commands can add `strict` to a disposable copy of a project,
 effect and put it back. The commands above still write nothing.
 
 ```sh
+copy=/absolute/path/to/a/disposable/copy
+record=/absolute/path/to/a/record/folder
 "$eft" setup plan "$copy"
 "$eft" setup apply "$copy" --record "$record"
 "$eft" setup verify "$copy" --record "$record"

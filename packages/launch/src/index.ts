@@ -9,7 +9,10 @@ try {
     const { main } = await import('@eft/apply-cli/setup')
     const manifest = readFileSync(new URL('../../../package.json', import.meta.url), 'utf8')
     const { version } = JSON.parse(manifest) as { version: string }
-    process.exitCode = await main(process.argv.slice(3), version, 'engineering-foundation setup')
+    // The real directory, as the passive commands read it. An inherited INIT_CWD is not where we are.
+    const cwd = process.cwd()
+    const command = 'engineering-foundation setup'
+    process.exitCode = await main(process.argv.slice(3), { version, command, cwd })
   } else await import('@eft/cli/bin')
 } catch {
   process.exitCode = 1

@@ -14,18 +14,23 @@ async function discardPending(input: typeof process.stdin): Promise<void> {
   input.setRawMode(false)
 }
 
-/** Runs the command against this process: its terminal, its directory and its streams. */
-export async function main(args: readonly string[], version: string, command: string): Promise<ExitCode> {
+export interface Invocation {
+  readonly version: string
+  /** How the person calls the command. */
+  readonly command: string
+  /** What relative paths are read against. */
+  readonly cwd: string
+}
+
+/** Runs the command against this process: its terminal and its streams. */
+export async function main(args: readonly string[], invocation: Invocation): Promise<ExitCode> {
   // A reader that stops early, such as `head`, must not end the process in the middle of its work.
   process.stdout.on('error', (error: NodeJS.ErrnoException) => {
     if (error.code !== 'EPIPE') process.exitCode = 3
   })
   const schema = new URL('../../../schemas/v1/domain.schema.json', import.meta.url)
   return run(args, {
-    // pnpm runs scripts from the repository root and says where the person was.
-    cwd: process.env['INIT_CWD'] ?? process.cwd(),
-    version,
-    command,
+    ...invocation,
     interactive: Boolean(process.stdin.isTTY && process.stdout.isTTY),
     domain: (): object => JSON.parse(readFileSync(schema, 'utf8')) as object,
     out: (text): void => void process.stdout.write(text + '\n'),

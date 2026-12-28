@@ -252,6 +252,7 @@ async function apply(command: Command, planner: ChangePlanner, io: Terminal): Pr
   io.out(
     [
       '',
+      `Directory: ${printable(root)}`,
       'Before you agree:',
       '  - Each file is missing for a moment while it is replaced.',
       '  - The original stays beside the file until you remove it.',

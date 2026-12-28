@@ -5,4 +5,6 @@ import { main } from './setup.js'
 
 const manifest = readFileSync(new URL('../../cli/package.json', import.meta.url), 'utf8')
 const { version } = JSON.parse(manifest) as { version: string }
-process.exitCode = await main(process.argv.slice(2), version, 'safe-apply')
+// pnpm runs scripts from the repository root and says where the person was.
+const cwd = process.env['INIT_CWD'] ?? process.cwd()
+process.exitCode = await main(process.argv.slice(2), { version, command: 'safe-apply', cwd })
