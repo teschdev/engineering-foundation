@@ -6,6 +6,12 @@ toolchain from the [README](../README.md), and Linux with an ext4 disk.
 
 The [example project](../examples/safe-apply) uses TypeScript 5 without `strict`.
 
+Run the commands from the root of the checkout, after installing its dependencies once:
+
+```sh
+corepack pnpm install --frozen-lockfile
+```
+
 ## 1. Make a copy
 
 ```sh

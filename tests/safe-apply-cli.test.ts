@@ -1,6 +1,16 @@
 // SPDX-License-Identifier: MPL-2.0
 import { spawnSync } from 'node:child_process'
-import { cpSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import {
+  chmodSync,
+  cpSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { afterEach, describe, expect, test } from 'vitest'
@@ -228,6 +238,49 @@ describe.skipIf(!supported)('safe-apply restore', () => {
     const none = session()
     expect(await run(back(root, join(temporary(), 'none')), none.io)).toBe(1)
     expect(none.text()).toContain('record folder does not exist')
+  })
+  test('explains a record that blocks apply and cannot be settled', async () => {
+    const root = copy()
+    const record = join(temporary(), 'record')
+    mkdirSync(join(record, '11111111-1111-1111-1111-111111111111'), { recursive: true, mode: 0o700 })
+    chmodSync(record, 0o700)
+    const refused = session()
+    expect(await run(['apply', root, '--record', record], refused.io)).toBe(1)
+    expect(refused.text()).toContain('Run restore')
+    const s = session()
+    expect(await run(back(root, record), s.io)).toBe(1)
+    expect(s.text()).toMatch(/cannot be read and blocks apply: \S+11111111/u)
+    expect(s.text()).not.toContain('Nothing to restore')
+  })
+  test('says to restore the newer change to a file first', async () => {
+    const root = copy()
+    writeFileSync(
+      join(root, 'package.json'),
+      JSON.stringify({
+        name: 'sample',
+        dependencies: { '@angular/core': '19.2.0' },
+        devDependencies: { typescript: '5.9.3' }
+      })
+    )
+    writeFileSync(
+      join(root, 'package-lock.json'),
+      JSON.stringify({
+        lockfileVersion: 3,
+        packages: {
+          'node_modules/typescript': { version: '5.9.3' },
+          'node_modules/@angular/core': { version: '19.2.0' }
+        }
+      })
+    )
+    writeFileSync(
+      join(root, 'tsconfig.json'),
+      '{\n  "compilerOptions": {\n    "target": "es2022"\n  },\n  "angularCompilerOptions": {\n    "strictInjectionParameters": true\n  }\n}\n'
+    )
+    const { record } = await applied(root)
+    expect(await run(['apply', root, '--record', record], session().io)).toBe(0)
+    const s = session('')
+    expect(await run(back(root, record), s.io)).toBe(1)
+    expect(s.text()).toContain('Restore the newer one first')
   })
   test('the example of the walkthrough goes there and back', async () => {
     const root = join(temporary(), 'demo')

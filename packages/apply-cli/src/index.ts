@@ -48,6 +48,9 @@ const reasons: Record<string, string> = {
   'journal-not-private': 'The record folder has to be yours alone (chmod 700).',
   'altered-since': 'The file changed since. It is left as it is.',
   'no-record': 'The record folder does not exist.',
+  'nothing-to-restore': 'There is nothing left to restore there. Something else may have just done it.',
+  'journal-original-mismatch': 'The kept original is not the one recorded. Nothing is written from it.',
+  'journal-damaged': 'The record is damaged.',
   'journal-parent-missing': 'The folder that is to hold the record folder does not exist.',
   'invalid-root': 'The directory does not exist, or its path goes through a link.',
   'unrecognized-workspace': 'No supported project was found in this directory.'
@@ -110,17 +113,26 @@ async function putBack(command: Command, io: Terminal): Promise<ExitCode> {
     return 1
   }
   if (!existsSync(record!)) throw Error('no-record')
-  const entries = await listRestorable(root, record!)
+  const { entries, stuck } = await listRestorable(root, record!)
   const choices = entries.filter((entry) => entry.found !== null)
   for (const { path, blocked } of entries.filter((entry) => entry.found === null))
+    if (blocked === 'target-locked')
+      io.out(
+        `Locked: ${printable(path)}. Make sure nothing is running, remove its .eft-lock file and run restore again.`
+      )
+    else if (blocked === 'altered-since' && choices.some((entry) => entry.path === path))
+      io.out(`Not yet available: an earlier change to ${printable(path)}. Restore the newer one first.`)
+    else io.out(`Not available: ${printable(path)}. ${reasons[blocked!] ?? printable(blocked!)}`)
+  for (const { directory, reason } of stuck)
     io.out(
-      blocked === 'target-locked'
-        ? `Locked: ${printable(path)}. Make sure nothing is running, then remove its .eft-lock file.`
-        : `Not available: ${printable(path)}. ${reasons[blocked!] ?? printable(blocked!)}`
+      reason === 'unreadable'
+        ? `This record cannot be read and blocks apply: ${printable(directory)}. Look at it, and move it out of the record folder if nothing needs it.`
+        : `This record is about a directory above or below this one and blocks apply: ${printable(directory)}. Run restore there.`
     )
   if (!choices.length) {
+    if (entries.length || stuck.length) return 1
     io.out('Nothing to restore.')
-    return entries.length ? 1 : 0
+    return 0
   }
   for (const [index, { path, createdAt, found }] of choices.entries())
     io.out(`  ${index + 1}. ${printable(path)}, ${createdAt.toISOString()}: ${actions[found!]}`)

@@ -34,6 +34,7 @@ export {
   inspectRestore,
   listRestorable,
   restore,
+  type Listing,
   type Restorable,
   type Restored,
   type RestoreServices,
