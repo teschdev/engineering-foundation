@@ -24,12 +24,15 @@ export interface Terminal {
   readonly command?: string
   /** Both directions are a terminal, so a person can read the question and answer it. */
   readonly interactive: boolean
+  /** An automated environment. Nothing is written there, even on a simulated terminal. */
+  readonly ci: boolean
   domain(): object
   out(text: string): void
   /** Where a refusal goes when the output has to stay readable by a program. */
   error(text: string): void
   ask(question: string): Promise<string>
 }
+const noCi = 'Refused: nothing is written in CI. Run this on your own machine, on a disposable copy.'
 /** 0 done, 1 refused with nothing changed, 2 wrong usage, 3 something incomplete or uncertain. */
 export type ExitCode = 0 | 1 | 2 | 3
 
@@ -42,6 +45,7 @@ const usage = (command: string): string =>
     `  ${command} restore [directory] --record <folder>  Ask, then put one file back.`,
     `A disposable copy is a Linux ext4 directory holding a file named ${disposableMarker}.`,
     'The record folder is outside the copy and keeps the original files.',
+    'apply and restore ask a person, and refuse to run in CI.',
     'plan and verify accept --format json (urn:eft:setup:v1).'
   ].join('\n')
 
@@ -172,6 +176,10 @@ const actions: Record<NonNullable<Restorable['found']>, string> = {
 
 async function putBack(command: Command, io: Terminal): Promise<ExitCode> {
   const { root, record } = command
+  if (io.ci) {
+    io.out(noCi)
+    return 1
+  }
   if (!io.interactive) {
     io.out('Refused: restoring needs a person at an interactive terminal.')
     return 1
@@ -255,6 +263,10 @@ function parse(args: readonly string[], cwd: string): Command | null {
 
 async function apply(command: Command, planner: ChangePlanner, io: Terminal): Promise<ExitCode> {
   const { root, record } = command
+  if (io.ci) {
+    io.out(noCi)
+    return 1
+  }
   if (!io.interactive) {
     io.out('Refused: applying needs a person at an interactive terminal.')
     return 1

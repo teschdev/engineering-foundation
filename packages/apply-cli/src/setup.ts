@@ -22,6 +22,21 @@ export interface Invocation {
   readonly cwd: string
 }
 
+/** Set by the usual CI systems. `CI=false` or `CI=0` says it is not one. */
+export function inCi(env: NodeJS.ProcessEnv): boolean {
+  const set = (value: string | undefined): boolean => !!value && value !== 'false' && value !== '0'
+  return [
+    'CI',
+    'CONTINUOUS_INTEGRATION',
+    'GITHUB_ACTIONS',
+    'GITLAB_CI',
+    'BUILDKITE',
+    'TF_BUILD',
+    'JENKINS_URL',
+    'TEAMCITY_VERSION'
+  ].some((name) => set(env[name]))
+}
+
 /** Runs the command against this process: its terminal and its streams. */
 export async function main(args: readonly string[], invocation: Invocation): Promise<ExitCode> {
   // A reader that stops early, such as `head`, must not end the process in the middle of its work.
@@ -32,6 +47,7 @@ export async function main(args: readonly string[], invocation: Invocation): Pro
   return run(args, {
     ...invocation,
     interactive: Boolean(process.stdin.isTTY && process.stdout.isTTY),
+    ci: inCi(process.env),
     domain: (): object => JSON.parse(readFileSync(schema, 'utf8')) as object,
     out: (text): void => void process.stdout.write(text + '\n'),
     error: (text): void => void process.stderr.write(text + '\n'),

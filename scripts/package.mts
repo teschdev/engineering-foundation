@@ -250,11 +250,16 @@ const installFlags: readonly string[] = [
   '--no-fund'
 ]
 /** Runs the installed command on a pseudo terminal and types the answer once it is asked. */
-function terminal(command: string, answer: string, cwd: string): Promise<{ status: number | null; out: string }> {
+function terminal(
+  command: string,
+  answer: string,
+  cwd: string,
+  extra: Record<string, string> = {}
+): Promise<{ status: number | null; out: string }> {
   const child = spawn('script', ['-qefc', command, '/dev/null'], {
     cwd,
     // As npm would leave it in a script that changed directory: it must not be followed.
-    env: { PATH: dirname(process.execPath) + ':/usr/bin:/bin', SHELL: '/bin/sh', INIT_CWD: dirname(cwd) },
+    env: { PATH: dirname(process.execPath) + ':/usr/bin:/bin', SHELL: '/bin/sh', INIT_CWD: dirname(cwd), ...extra },
     stdio: ['pipe', 'pipe', 'pipe']
   })
   let out = ''
@@ -264,7 +269,7 @@ function terminal(command: string, answer: string, cwd: string): Promise<{ statu
     if (typed || !out.includes('to continue: ')) return
     typed = true
     // Later than the moment in which earlier input is thrown away.
-    setTimeout(() => child.stdin.write(answer + '\r'), 500)
+    setTimeout(() => child.stdin.write(answer), 500)
   })
   return new Promise((done, fail) => {
     const limit = setTimeout(() => child.kill('SIGKILL'), 60000)
@@ -309,13 +314,24 @@ async function journey(root: string, bin: string, dir: string): Promise<void> {
     return
   }
   const call = (name: string): string => `'${bin}' setup ${name} . --record ../record`
-  const applied = await terminal(call('apply'), 'apply 1', copy)
+  // A person who leaves at the question, and a terminal that only looks like one, write nothing.
+  for (const [answer, extra] of [
+    ['\x04', {}],
+    ['\x03', {}],
+    ['apply 1\r', { CI: 'true' }]
+  ] as const) {
+    const refused = await terminal(call('apply'), answer, copy, extra)
+    assert.equal(refused.status, 1, refused.out)
+    assert.equal(fingerprint(copy), before)
+  }
+  console.log('Installed setup apply refuses a closed or cancelled question, and CI, OK')
+  const applied = await terminal(call('apply'), 'apply 1\r', copy)
   assert.equal(applied.status, 0, applied.out)
   assert.match(applied.out, /File holds the change: yes[\s\S]*Policy is met: yes/)
   const verified = piped('verify', copy, '--record', record, '--format', 'json')
   assert.equal(verified.status, 0)
   assert.equal(JSON.parse(verified.stdout).verified, true)
-  const restored = await terminal(call('restore'), 'restore 1', copy)
+  const restored = await terminal(call('restore'), 'restore 1\r', copy)
   assert.equal(restored.status, 0, restored.out)
   assert.equal(readFileSync(join(copy, 'tsconfig.json'), 'utf8'), original)
   assert.equal(piped('verify', copy, '--record', record).status, 3)

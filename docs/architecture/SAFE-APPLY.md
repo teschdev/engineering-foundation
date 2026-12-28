@@ -101,6 +101,10 @@ a plan. `verify` asks nothing and needs no marker. It exits 0 only when every fi
 completed, holds its change and meets its policy, 3 otherwise, and 1 when there is nothing to
 verify. `apply` also exits 3 when it wrote but that is not what was verified.
 
+`apply` and `restore` refuse to run in CI (`CI` or the variable of a usual CI system), even on a
+simulated terminal, and make no record there. `CI=false` or `CI=0` says it is not one. This stops
+an accident. It is not a boundary against someone who controls the environment.
+
 `setup plan` and `setup verify` accept `--format json` and give one line in the shape of
 [urn:eft:setup:v1](../../schemas/v1/setup.schema.json). A refusal goes to stderr and leaves stdout
 empty. Exit codes are the same as without it. `apply` and `restore` ask a person and have no JSON.
