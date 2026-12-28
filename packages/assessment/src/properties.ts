@@ -25,9 +25,7 @@ export function inspect(rule: Policy, entry: Execution, facts: readonly Evidence
         Boolean(
           complete &&
           coverage?.unresolved === 0 &&
-          coverage.files === tagged('source').length &&
-          coverage.edges === tagged('import').length &&
-          tagged('source').length
+          Number(coverage.files) > 0
         )
       break
     }

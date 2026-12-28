@@ -6,6 +6,8 @@ import { resolveConfig } from './config.js'
 export interface Edge {
   from: string
   to?: string
+  /** A package, a Node module or an asset: nothing that could import back. */
+  external?: boolean
   specifier: string
   kind: 'value' | 'type' | 'dynamic'
   line: number
@@ -26,7 +28,42 @@ export function source(path: string, text: string): ts.SourceFile | undefined {
   }
 }
 
+// The Node modules, listed here because an adapter may not import from Node.
+const builtins = new Set(
+  (
+    'assert async_hooks buffer child_process cluster console constants crypto dgram diagnostics_channel ' +
+    'dns domain events fs http http2 https inspector module net os path perf_hooks process punycode ' +
+    'querystring readline repl stream string_decoder sys timers tls trace_events tty url util v8 vm wasi ' +
+    'worker_threads zlib'
+  ).split(' ')
+)
+const asset = /\.(json|css|scss|sass|less|svg|png|jpe?g|gif|webp|html|md|txt|graphql|ya?ml)$/i
+const sections = ['dependencies', 'devDependencies', 'peerDependencies', 'optionalDependencies']
+const packageOf = (spec: string): string =>
+  spec
+    .split('/')
+    .slice(0, spec.startsWith('@') ? 2 : 1)
+    .join('/')
+
+/** The packages the manifests declare, and those that are code of this scope. */
+function packages(view: View): { declared: Set<string>; own: Set<string> } {
+  const declared = new Set<string>()
+  const own = new Set<string>()
+  for (const [path, doc] of view.files) {
+    if (!/(^|\/)package\.json$/.test(path)) continue
+    if (view.owns(path) && typeof doc.name === 'string') own.add(doc.name)
+    for (const section of sections)
+      for (const name of Object.keys(record(doc[section]))) {
+        declared.add(name)
+        // Types declared for a package tell that the package is used, also when it comes with another.
+        if (name.startsWith('@types/')) declared.add(name.slice(7).replace(/^(.+)__/, '@$1/'))
+      }
+  }
+  return { declared, own }
+}
+
 export function graph(view: View): Graph {
+  const { declared, own } = packages(view)
   const nodes: string[] = []
   const edges: Edge[] = []
   const issues = new Set<string>()
@@ -37,6 +74,24 @@ export function graph(view: View): Graph {
   const base = config.options.get('baseUrl')
   const multipleConfigs =
     [...view.files.keys()].filter((p) => view.owns(p) && /(^|\/)tsconfig[\w.-]*\.json$/.test(p)).length > 1
+  function external(from: string, spec: string): boolean {
+    if (/^\.\.?(\/|$)/.test(spec)) {
+      if (!asset.test(spec)) return false
+      const target = relative(from, spec)
+      return target !== undefined && !view.blocked.has(target)
+    }
+    if (spec.startsWith('node:') || builtins.has(packageOf(spec))) return true
+    // An alias or a folder under baseUrl may hide local code behind the name of a package.
+    const aliased = paths.some(([pattern]) => {
+      const [prefix = '', suffix] = pattern.split('*')
+      return suffix === undefined ? spec === pattern : spec.startsWith(prefix) && spec.endsWith(suffix)
+    })
+    const under = typeof base?.value === 'string' ? relative(base.source, base.value + '/' + spec) : undefined
+    const local =
+      under !== undefined &&
+      [...view.texts.keys()].some((p) => p.startsWith(under + '.') || p.startsWith(under + '/'))
+    return !aliased && !local && declared.has(packageOf(spec)) && !own.has(packageOf(spec))
+  }
   function resolve(from: string, spec: string): string | undefined {
     let path = /^\.\.?\//.test(spec) ? relative(from, spec) : undefined
     if (
@@ -79,6 +134,9 @@ export function graph(view: View): Graph {
       path + '.ts',
       path + '.tsx',
       path + '.js',
+      path + '.cjs',
+      path + '.mjs',
+      path + '.jsx',
       path + '/index.ts',
       path + '/index.js'
     ]
@@ -107,12 +165,14 @@ export function graph(view: View): Graph {
         return
       }
       const to = resolve(from, node.text)
-      if (!to || !view.owns(to)) issues.add('unresolved-import')
+      const outside = !to && external(from, node.text)
+      if (!outside && (!to || !view.owns(to))) issues.add('unresolved-import')
       edges.push({
         from,
         kind,
         specifier: node.text,
         ...(to ? { to } : {}),
+        ...(outside ? { external: true } : {}),
         line: file.getLineAndCharacterOfPosition(node.pos).line + 1
       })
     }
@@ -146,8 +206,7 @@ export function graph(view: View): Graph {
         )
       } else if (ts.isCallExpression(n)) {
         if (n.expression.kind === ts.SyntaxKind.ImportKeyword) add(n.arguments[0], 'dynamic')
-        if (ts.isIdentifier(n.expression) && n.expression.text === 'require')
-          issues.add('commonjs-unresolved')
+        if (ts.isIdentifier(n.expression) && n.expression.text === 'require') add(n.arguments[0], 'value')
       } else if (ts.isImportEqualsDeclaration(n) || ts.isImportTypeNode(n)) issues.add('unsupported-import')
       ts.forEachChild(n, (child) => {
         stack.push(child)
@@ -206,6 +265,16 @@ function cycles(nodes: string[], edges: Edge[]): string[][] {
   return result
 }
 
+/** FNV-1a: enough to tell that the graph changed, not a proof against someone forging it. */
+function fingerprint(text: string): string {
+  let hash = 0x811c9dc5
+  for (let i = 0; i < text.length; i++) hash = Math.imul(hash ^ text.charCodeAt(i), 0x01000193)
+  return (hash >>> 0).toString(16).padStart(8, '0')
+}
+
+// Evidence kept for one capability, less the coverage entry.
+const listed = 254
+
 export function circular(view: View, out: Observer): void {
   const { nodes, edges, issues } = graph(view)
   for (const issue of issues) out.limit(issue)
@@ -213,26 +282,37 @@ export function circular(view: View, out: Observer): void {
     out.limit('no-sources')
     return
   }
-  out.fact(view.root, 'graph-coverage', {
-    files: nodes.length,
-    edges: edges.length,
-    unresolved: edges.filter((e) => !e.to).length
-  })
-  const witnesses = new Set<string>()
+  const found = new Map<string, { kind: string; path: string[] }>()
   for (const kind of ['value', 'type', 'combined'] as const) {
     for (const path of cycles(
       nodes,
       edges.filter((e) => kind === 'combined' || (kind === 'type') === (e.kind === 'type'))
     )) {
       const key = JSON.stringify(path)
-      if (witnesses.has(key)) continue
-      witnesses.add(key)
-      out.fact(view.root, 'cycle', { kind, path })
-      out.finding('dependency-cycle', 'risk')
+      if (!found.has(key)) found.set(key, { kind, path })
     }
   }
-  for (const path of nodes) out.fact(path, 'source')
-  for (const edge of edges)
+  // The imports that could close a cycle. The digest shows a change also in what is not listed.
+  const followed = edges.filter((e) => !e.external)
+  const digest = fingerprint(
+    JSON.stringify([nodes.toSorted(), followed.map((e) => [e.from, e.to ?? null, e.kind]).sort()])
+  )
+  out.fact(view.root, 'graph-coverage', {
+    files: nodes.length,
+    edges: followed.length,
+    unresolved: followed.filter((e) => !e.to).length,
+    external: edges.length - followed.length,
+    digest
+  })
+  for (const cycle of found.values()) {
+    out.fact(view.root, 'cycle', cycle)
+    out.finding('dependency-cycle', 'risk')
+  }
+  // What decides is above; the listing takes only the room that is left, unresolved imports first.
+  let room = listed - found.size
+  for (const path of nodes.slice(0, Math.max(0, room))) out.fact(path, 'source')
+  room -= nodes.length
+  for (const edge of followed.toSorted((a, b) => Number(!!a.to) - Number(!!b.to)).slice(0, Math.max(0, room)))
     out.fact(
       edge.from,
       'import',

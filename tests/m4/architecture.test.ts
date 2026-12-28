@@ -115,3 +115,44 @@ test('mixed type and dynamic cycle is not a value-only cycle', async () => {
     'combined'
   ])
 })
+
+test.each([
+  ['a declared package', "import x from '@nestjs/common/decorators'"],
+  ['a Node module', "import { join } from 'node:path'; import fs from 'fs'"],
+  ['a required package', "const x = require('@nestjs/common')"],
+  ['a package known by its types', "import express from 'express'"],
+  ['an asset', "import './styles.scss'; import data from './data.json'"]
+])('an import of %s cannot close a cycle', async (_, code) => {
+  const entry = await evaluate(circular, {
+    'package.json': { dependencies: { '@nestjs/common': '1' }, devDependencies: { '@types/express': '1' } },
+    'a.ts': code
+  })
+  expect(entry.result.assessment.limitations).toEqual([])
+  expect(entry.result.assessment.assurance).toBe('verified')
+})
+test.each([
+  ['an undeclared package', {}, "import 'left-pad'"],
+  ['an alias of a declared name', { paths: { 'pkg/*': ['./missing/*'] } }, "import 'pkg/a'"],
+  ['a folder under baseUrl', { baseUrl: './src' }, "import 'pkg/a'"]
+])('%s stays unresolved', async (_, compilerOptions, code) => {
+  const entry = await evaluate(circular, {
+    'package.json': { dependencies: { pkg: '1' } },
+    'tsconfig.json': { compilerOptions },
+    'src/pkg/a.ts': 'export {}',
+    'a.ts': code
+  })
+  expect(entry.result.assessment.limitations).toContain('unresolved-import')
+})
+test('a required file closes a cycle', async () => {
+  const entry = await evaluate(circular, { 'a.js': "require('./b')", 'b.js': "require('./a')" })
+  expect(entry.findings[0]?.code).toBe('dependency-cycle')
+})
+test('more files than evidence kept still answer', async () => {
+  const files = Object.fromEntries(
+    Array.from({ length: 400 }, (_, i) => [`f${i}.ts`, i ? `import './f${i - 1}'` : 'export {}'])
+  )
+  const entry = await evaluate(circular, files)
+  expect(entry.result.assessment.limitations).toEqual([])
+  expect(entry.result.assessment.assurance).toBe('verified')
+  expect(entry.result.evidence.length).toBeLessThanOrEqual(256)
+})
