@@ -1,0 +1,49 @@
+<!-- SPDX-License-Identifier: CC-BY-4.0 -->
+# Try safe apply in five minutes
+
+This is experimental and only writes to a copy you declare disposable. You need a checkout, the
+toolchain from the [README](../README.md), and Linux with an ext4 disk.
+
+The [example project](../examples/safe-apply) uses TypeScript 5 without `strict`.
+
+## 1. Make a copy
+
+```sh
+rm -rf /tmp/eft-demo /tmp/eft-record
+cp -r examples/safe-apply /tmp/eft-demo
+```
+
+If `/tmp` is not ext4 on your machine, use a directory in your home instead.
+
+## 2. See what would change
+
+```sh
+corepack pnpm safe-apply plan /tmp/eft-demo
+```
+
+It names `tsconfig.json`, the line it would add, `"strict": true,`, and the risk. Nothing is
+written.
+
+## 3. Apply it
+
+```sh
+touch /tmp/eft-demo/.eft-disposable-copy
+corepack pnpm safe-apply apply /tmp/eft-demo --record /tmp/eft-record
+```
+
+Read the three costs and type exactly what it asks. The original stays beside the file.
+
+## 4. Put it back
+
+```sh
+corepack pnpm safe-apply restore /tmp/eft-demo --record /tmp/eft-record
+```
+
+Pick the change from the list. `tsconfig.json` returns byte for byte. Edit the file between steps
+3 and 4 and see that `restore` leaves your edit alone.
+
+## What it does not do yet
+
+Only `strict` (TypeScript 5) and `strictTemplates` (Angular 17 to 21) are applied. Other findings
+are listed for you. See [safe apply](architecture/SAFE-APPLY.md) for the limits, and
+[contributing](../CONTRIBUTING.md) to add a framework.

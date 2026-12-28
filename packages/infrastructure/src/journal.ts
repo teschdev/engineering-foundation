@@ -11,6 +11,7 @@ import {
   readFileSync,
   realpathSync,
   rmSync,
+  statSync,
   unlinkSync,
   writeFileSync
 } from 'node:fs'
@@ -66,6 +67,8 @@ export interface Unresolved {
 }
 /** An attempt read back from disk, to put a file back. */
 export interface Stored {
+  /** When the attempt was recorded. */
+  readonly createdAt: Date
   /** The attempt this one was putting back, or null when it was applying a plan. */
   readonly restorationOf: string | null
   readonly operations: readonly (Recorded & { readonly state: OperationState })[]
@@ -307,6 +310,7 @@ export function openJournal(directory: string, projectRoot: string): Journal {
       // A rename keeps the directory. A new one at the same path is another project.
       if (intent.directory !== current.directory) throw Error('journal-other-project')
       return {
+        createdAt: statSync(join(attempt, 'intent.json')).mtime,
         restorationOf: intent.planId.startsWith('restore:') ? intent.planId.slice(8) : null,
         operations: intent.operations.map((o) => ({ ...o, state: last.get(o.id)! })),
         async original(operationId): Promise<Uint8Array> {

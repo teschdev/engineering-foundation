@@ -83,9 +83,12 @@ From a checkout, on Linux with an ext4 disk:
 corepack pnpm safe-apply plan path/to/copy
 touch path/to/copy/.eft-disposable-copy
 corepack pnpm safe-apply apply path/to/copy --record path/to/record
+corepack pnpm safe-apply restore path/to/copy --record path/to/record
 ```
 
 `plan` writes nothing. `apply` needs an interactive terminal and the exact confirmation it asks
 for; there is no flag to skip it. Exit codes: 0 done, 1 refused with nothing changed, 2 wrong
 usage, 3 something incomplete or uncertain. The command is separate from the passive one and is
-not part of the installable package. Restoring from the terminal is not available yet.
+not part of the installable package. `restore` lists
+what can be put back and asks for one by number. The [walkthrough](../SAFE-APPLY-WALKTHROUGH.md)
+tries all three on an example project.

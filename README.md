@@ -38,6 +38,12 @@ eft="$consumer/node_modules/.bin/engineering-foundation"
 2. **Audit** compares evidence against Community policy `eft.community@0.1.0`. Layer 1 focuses on code and architecture. Filters narrow what you see after full execution.
 3. **Plan** links gaps to recommendations. Use the scope and evidence to decide what to investigate or verify. EFT never applies the plan.
 
+## Try safe apply (experimental)
+
+From a checkout, a separate command can add `strict` to a disposable copy of a project and put it
+back. The commands above still write nothing. Follow the
+[five-minute walkthrough](docs/SAFE-APPLY-WALKTHROUGH.md).
+
 For automation, capture the exit status before parsing. Keep reports outside the target.
 
 ```sh

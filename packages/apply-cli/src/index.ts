@@ -1,9 +1,18 @@
 // SPDX-License-Identifier: MPL-2.0
+import { existsSync } from 'node:fs'
 import { isAbsolute, sep } from 'node:path'
 import { parseArgs } from 'node:util'
-import { applyPlan, disposableMarker, preflight, type ApplyReport } from '@eft/apply'
+import {
+  applyPlan,
+  disposableMarker,
+  listRestorable,
+  preflight,
+  restore,
+  type ApplyReport,
+  type Restorable
+} from '@eft/apply'
 import { createChangePlanner, type ChangePlanner } from '@eft/assessment'
-import { createConsentDesk, type ChangePlan } from '@eft/core'
+import { createConsentDesk, createRestoreDesk, type ChangePlan } from '@eft/core'
 
 export interface Terminal {
   readonly cwd: string
@@ -21,6 +30,7 @@ const usage = [
   'Engineering Foundation — safe apply (experimental, disposable copies only)',
   '  safe-apply plan  [directory]                    Show what would change. Writes nothing.',
   '  safe-apply apply [directory] --record <folder>  Ask, then apply to a disposable copy.',
+  '  safe-apply restore [directory] --record <folder>  Ask, then put one file back.',
   `A disposable copy is a Linux ext4 directory holding a file named ${disposableMarker}.`,
   'The record folder is outside the copy and keeps the original files.'
 ].join('\n')
@@ -30,12 +40,14 @@ const reasons: Record<string, string> = {
   'unsupported-platform': 'Writing is only supported on Linux.',
   'unsupported-filesystem': 'Writing is only supported on ext4.',
   'mount-inside-project': 'A directory is mounted inside the project.',
-  'unresolved-attempt': 'An earlier attempt on this project is unresolved. Look at the record folder.',
+  'unresolved-attempt': 'An earlier attempt on this project is unresolved. Run restore to settle it.',
   'target-locked': 'A file is locked. Make sure nothing is running, then remove its .eft-lock file.',
   'unsafe-target': 'A file is not a plain, writable file of yours with a single name.',
   'stale-or-altered-plan': 'The project changed after the plan was shown. Run the command again.',
   'journal-inside-project': 'The record folder has to be outside the project.',
   'journal-not-private': 'The record folder has to be yours alone (chmod 700).',
+  'altered-since': 'The file changed since. It is left as it is.',
+  'no-record': 'The record folder does not exist.',
   'journal-parent-missing': 'The folder that is to hold the record folder does not exist.',
   'invalid-root': 'The directory does not exist, or its path goes through a link.',
   'unrecognized-workspace': 'No supported project was found in this directory.'
@@ -83,8 +95,55 @@ function outcome(report: ApplyReport): { lines: string[]; code: ExitCode } {
   return { lines, code: clean && untouched ? 1 : 3 }
 }
 
+const actions: Record<NonNullable<Restorable['found']>, string> = {
+  applied: 'put the original back',
+  missing: 'create the missing file again from the original',
+  original: 'mark as settled, the file already holds the original',
+  altered: 'mark as settled, the file was changed since and is not written',
+  untouched: 'mark as settled, the file is not written'
+}
+
+async function putBack(command: Command, io: Terminal): Promise<ExitCode> {
+  const { root, record } = command
+  if (!io.interactive) {
+    io.out('Refused: restoring needs a person at an interactive terminal.')
+    return 1
+  }
+  if (!existsSync(record!)) throw Error('no-record')
+  const entries = await listRestorable(root, record!)
+  const choices = entries.filter((entry) => entry.found !== null)
+  for (const { path, blocked } of entries.filter((entry) => entry.found === null))
+    io.out(
+      blocked === 'target-locked'
+        ? `Locked: ${printable(path)}. Make sure nothing is running, then remove its .eft-lock file.`
+        : `Not available: ${printable(path)}. ${reasons[blocked!] ?? printable(blocked!)}`
+    )
+  if (!choices.length) {
+    io.out('Nothing to restore.')
+    return entries.length ? 1 : 0
+  }
+  for (const [index, { path, createdAt, found }] of choices.entries())
+    io.out(`  ${index + 1}. ${printable(path)}, ${createdAt.toISOString()}: ${actions[found!]}`)
+  const answer = await io.ask('Type "restore <number>" to continue: ')
+  const chosen = choices.find((_, index) => answer === `restore ${index + 1}`)
+  if (!chosen) {
+    io.out('Nothing was changed.')
+    return 1
+  }
+  const { attempt, operationId, found } = chosen
+  const desk = createRestoreDesk()
+  const consent = desk.grant({ attempt, operationId, found: found! })
+  const result = await restore({ root, journal: record!, attempt, operationId }, consent, { desk })
+  io.out(`${result.state}: ${printable(result.path)}${result.reason ? ` (${printable(result.reason)})` : ''}`)
+  if (result.replaced) io.out(`  Replaced content kept at ${printable(result.replaced)}`)
+  if (result.locked) io.out(`  Still locked: ${printable(result.path)}.eft-lock`)
+  if (!result.recorded) io.out('The record could not be completed.')
+  if (!result.recorded || result.locked || result.state === 'indeterminate') return 3
+  return result.state === 'failed' ? 1 : 0
+}
+
 interface Command {
-  readonly name: 'plan' | 'apply'
+  readonly name: 'plan' | 'apply' | 'restore'
   readonly root: string
   readonly record: string | undefined
 }
@@ -99,8 +158,8 @@ function parse(args: readonly string[], cwd: string): Command | null {
       options: { record: { type: 'string' } }
     })
     const [name, directory = '.', ...rest] = positionals
-    if ((name !== 'plan' && name !== 'apply') || rest.length || !directory) return null
-    if ((name === 'apply') !== Boolean(values.record)) return null
+    if ((name !== 'plan' && name !== 'apply' && name !== 'restore') || rest.length || !directory) return null
+    if ((name !== 'plan') !== Boolean(values.record)) return null
     return { name, root: absolute(directory), record: values.record && absolute(values.record) }
   } catch {
     return null
@@ -160,6 +219,7 @@ export async function run(args: readonly string[], io: Terminal): Promise<ExitCo
     return 2
   }
   try {
+    if (command.name === 'restore') return await putBack(command, io)
     const planner = createChangePlanner(io.domain())
     if (command.name === 'apply') return await apply(command, planner, io)
     const { plan } = await planner.plan({ root: command.root, eftVersion: io.version })

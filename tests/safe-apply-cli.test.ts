@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 import { spawnSync } from 'node:child_process'
-import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { cpSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { afterEach, describe, expect, test } from 'vitest'
@@ -83,7 +83,13 @@ describe('safe-apply plan', () => {
     expect(snapshot(root)).toEqual(state)
   })
   test('rejects what it does not understand', async () => {
-    for (const args of [['delete'], ['apply', '.'], ['plan', '.', '--record', 'x'], ['plan', '.', '--yes']])
+    for (const args of [
+      ['delete'],
+      ['apply', '.'],
+      ['plan', '.', '--record', 'x'],
+      ['plan', '.', '--yes'],
+      ['restore', '.']
+    ])
       expect(await run(args, session().io)).toBe(2)
   })
 })
@@ -173,6 +179,65 @@ describe.skipIf(!supported)('safe-apply apply', () => {
     }
     expect(await run(start(root), io)).toBe(1)
     expect(s.text()).toContain('nothing was changed: The project changed')
+  })
+})
+
+describe.skipIf(!supported)('safe-apply restore', () => {
+  async function applied(root = copy()): Promise<{ root: string; record: string }> {
+    const record = join(temporary(), 'record')
+    expect(await run(['apply', root, '--record', record], session().io)).toBe(0)
+    return { root, record }
+  }
+  const back = (root: string, record: string): string[] => ['restore', root, '--record', record]
+
+  test('lists the change and puts the file back byte for byte', async () => {
+    const { root, record } = await applied()
+    const s = session('restore 1')
+    expect(await run(back(root, record), s.io)).toBe(0)
+    expect(s.text()).toMatch(/1\. tsconfig\.json, \S+: put the original back/u)
+    expect(s.text()).toContain('restored: tsconfig.json')
+    expect(readFileSync(join(root, 'tsconfig.json'), 'utf8')).toBe(before)
+    const again = session('restore 1')
+    expect(await run(back(root, record), again.io)).toBe(0)
+    expect([again.text(), again.questions]).toEqual(['Nothing to restore.', []])
+  })
+  test.each(['', 'restore', 'restore 2', 'restore 0', 'RESTORE 1'])(
+    'changes nothing after "%s"',
+    async (answer) => {
+      const { root, record } = await applied()
+      const state = snapshot(root)
+      expect(await run(back(root, record), session(answer).io)).toBe(1)
+      expect(snapshot(root)).toEqual(state)
+    }
+  )
+  test('leaves a later edit alone and says so', async () => {
+    const { root, record } = await applied()
+    writeFileSync(join(root, 'tsconfig.json'), 'their work')
+    const s = session('restore 1')
+    expect(await run(back(root, record), s.io)).toBe(1)
+    expect([s.text().includes('The file changed since'), s.questions]).toEqual([true, []])
+    expect(readFileSync(join(root, 'tsconfig.json'), 'utf8')).toBe('their work')
+  })
+  test('says how to unlock, and needs a person and a record', async () => {
+    const { root, record } = await applied()
+    writeFileSync(join(root, 'tsconfig.json.eft-lock'), '')
+    const locked = session('restore 1')
+    expect(await run(back(root, record), locked.io)).toBe(1)
+    expect(locked.text()).toContain('remove its .eft-lock')
+    expect(await run(back(root, record), session('restore 1', false).io)).toBe(1)
+    const none = session()
+    expect(await run(back(root, join(temporary(), 'none')), none.io)).toBe(1)
+    expect(none.text()).toContain('record folder does not exist')
+  })
+  test('the example of the walkthrough goes there and back', async () => {
+    const root = join(temporary(), 'demo')
+    cpSync('examples/safe-apply', root, { recursive: true })
+    const original = readFileSync(join(root, 'tsconfig.json'), 'utf8')
+    writeFileSync(join(root, '.eft-disposable-copy'), '')
+    const { record } = await applied(root)
+    expect(readFileSync(join(root, 'tsconfig.json'), 'utf8')).toContain('"strict": true,')
+    expect(await run(back(root, record), session('restore 1').io)).toBe(0)
+    expect(readFileSync(join(root, 'tsconfig.json'), 'utf8')).toBe(original)
   })
 })
 

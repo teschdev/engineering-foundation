@@ -106,6 +106,46 @@ export async function inspectRestore(subject: RestoreSubject): Promise<Restorati
   }
 }
 
+export interface Restorable {
+  readonly attempt: string
+  readonly operationId: string
+  readonly path: string
+  readonly createdAt: Date
+  /** Null when nothing can be done now, for the reason given. */
+  readonly found: Restoration['found'] | null
+  readonly blocked: string | null
+}
+
+/** What a person could restore or settle on this project, newest first. It changes nothing. */
+export async function listRestorable(root: string, record: string): Promise<Restorable[]> {
+  checkFilesystem(root)
+  if (!hasMarker(root, disposableMarker)) throw Error('not-a-disposable-copy')
+  const journal = openJournal(record, root)
+  const found: Restorable[] = []
+  for (const attempt of journal.attempts()) {
+    let stored: Stored
+    try {
+      stored = journal.open(attempt)
+    } catch {
+      // Another project's, or damaged. The executor reports what blocks this one.
+      continue
+    }
+    for (const operation of stored.operations) {
+      const settledOnly = stored.restorationOf !== null || operation.state === 'pending'
+      if (!(settledOnly ? open : published).includes(operation.state)) continue
+      const { id: operationId, path } = operation
+      const entry = { attempt, operationId, path, createdAt: stored.createdAt }
+      try {
+        const subject = { root, journal: record, attempt, operationId }
+        found.push({ ...entry, found: (await inspectRestore(subject)).found, blocked: null })
+      } catch (error) {
+        found.push({ ...entry, found: null, blocked: (error as Error).message })
+      }
+    }
+  }
+  return found.sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
+}
+
 /** Once the file is settled, earlier tries at putting it back have nothing left to say. */
 function settleRestorations(journal: Journal, of: string, path: string): boolean {
   let recorded = true
