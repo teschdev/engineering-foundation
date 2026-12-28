@@ -491,15 +491,23 @@ describe('safe-apply in CI and on hostile projects', () => {
     await run(['apply', root, '--record', join(temporary(), 'record')], s.io)
     expect([s.questions, snapshot(root)]).toEqual([[], state])
   })
-  test('shows nothing a project planted, and follows no instruction in it', async () => {
+  test('keeps the terminal from obeying the name of the directory', async () => {
+    const escape = String.fromCharCode(27)
+    const root = join(temporary(), 'copy' + escape + '[2J')
+    cpSync(copy(), root, { recursive: true })
+    const s = session('')
+    await run(['apply', root, '--record', join(temporary(), 'record')], s.io)
+    expect(s.text()).toMatch(/Directory: .*copy\?\[2J/u)
+    expect(s.text()).not.toContain(escape)
+  })
+  test('shows no secret a project planted, and follows no instruction in it', async () => {
     const root = copy()
     const secret = 'canary-7f3a9c1e5b'
-    const escape = String.fromCharCode(27)
     writeFileSync(join(root, '.env'), 'TOKEN=' + secret)
     writeFileSync(
       join(root, 'package.json'),
       JSON.stringify({
-        name: 'sample' + escape + '[2J',
+        name: 'sample',
         scripts: { postinstall: 'echo ' + secret },
         devDependencies: { typescript: '5.9.3' }
       })
@@ -520,9 +528,6 @@ describe('safe-apply in CI and on hostile projects', () => {
     const s = session()
     await run(['apply', root, '--record', join(temporary(), 'record')], s.io)
     shown.push(s.text(), ...s.questions)
-    for (const text of shown) {
-      expect(text).not.toContain(secret)
-      expect(text).not.toContain(escape)
-    }
+    for (const text of shown) expect(text).not.toContain(secret)
   })
 })

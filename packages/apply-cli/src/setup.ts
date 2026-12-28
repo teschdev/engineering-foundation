@@ -22,7 +22,7 @@ export interface Invocation {
   readonly cwd: string
 }
 
-/** Set by the usual CI systems. `CI=false` or `CI=0` says it is not one. */
+/** Any one of the variables of the usual CI systems is enough. `false` and `0` do not count. */
 export function inCi(env: NodeJS.ProcessEnv): boolean {
   const set = (value: string | undefined): boolean => !!value && value !== 'false' && value !== '0'
   return [
@@ -33,7 +33,8 @@ export function inCi(env: NodeJS.ProcessEnv): boolean {
     'BUILDKITE',
     'TF_BUILD',
     'JENKINS_URL',
-    'TEAMCITY_VERSION'
+    'TEAMCITY_VERSION',
+    'CODEBUILD_BUILD_ID'
   ].some((name) => set(env[name]))
 }
 
