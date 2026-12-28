@@ -25,6 +25,9 @@ function usage(command?: Request['command']): string {
     ...commands.map((c): string => 'engineering-foundation ' + c + ' [options] [directory]'),
     ...(command ? [help[command]] : Object.values(help)),
     ...(!command ? ['engineering-foundation report [directory]   One page summary of an audit.'] : []),
+    ...(!command
+      ? ['engineering-foundation setup --help   Experimental: change a disposable copy, and verify it.']
+      : []),
     'Directory defaults to . (no parent search). Use -- before a path starting with a dash.',
     '--help   --format human|json (default human)   --no-color   --non-interactive',
     'No prompts or colors. Physical inspection requires Linux, procfs and a stable tree.',

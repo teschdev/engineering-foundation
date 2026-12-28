@@ -9,10 +9,11 @@ import {
   realpathSync,
   renameSync,
   rmSync,
+  statfsSync,
   statSync,
   writeFileSync
 } from 'node:fs'
-import { execFileSync, spawnSync } from 'node:child_process'
+import { execFileSync, spawn, spawnSync } from 'node:child_process'
 import { basename, dirname, join, relative, resolve } from 'node:path'
 import { tmpdir } from 'node:os'
 import assert from 'node:assert/strict'
@@ -30,7 +31,7 @@ function manifest(root: string): Manifest {
 const version = manifest('packages/cli').version
 const name = 'engineering-foundation'
 const archive = resolve('dist', name + '-' + version + '.tgz')
-const entry = 'lib/cli/src/launch.js'
+const entry = 'lib/launch/src/index.js'
 const runtime = new Map<string, string>()
 const dependencies: Record<string, string> = {}
 function materialize(root: string, modules: string, key: string): void {
@@ -69,16 +70,28 @@ function stage(root: string): void {
     assert(pkg && !file.includes('..') && file.endsWith('.js'))
     const src = readFileSync(join('dist', file), 'utf8')
     const ast = ts.createSourceFile(file, src, ts.ScriptTarget.Latest)
+    // Static imports and exports, and `import()` of a literal.
+    const specifiers: ts.StringLiteral[] = []
+    const find = (node: ts.Node): void => {
+      const spec =
+        ts.isImportDeclaration(node) || ts.isExportDeclaration(node)
+          ? node.moduleSpecifier
+          : ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword
+            ? node.arguments[0]
+            : undefined
+      if (spec && ts.isStringLiteral(spec)) specifiers.push(spec)
+      ts.forEachChild(node, find)
+    }
+    find(ast)
     let code = src
-    for (const stmt of [...ast.statements].reverse()) {
-      if (!ts.isImportDeclaration(stmt) && !ts.isExportDeclaration(stmt)) continue
-      const spec = stmt.moduleSpecifier
-      if (!spec || !ts.isStringLiteral(spec)) continue
+    // From the end, so that earlier positions stay true.
+    for (const spec of specifiers.sort((a, b) => b.pos - a.pos)) {
       const id = spec.text
       if (id.startsWith('node:')) continue
       if (id.startsWith('.')) copy(join(dirname(file), id))
       else if (id.startsWith('@eft/')) {
-        const target = id.slice(5) + '/src/index.js'
+        const [local, subpath = 'index'] = id.slice(5).split('/')
+        const target = local + '/src/' + subpath + '.js'
         copy(target)
         code =
           code.slice(0, spec.getStart(ast)) +
@@ -99,8 +112,7 @@ function stage(root: string): void {
     mkdirSync(dirname(dest), { recursive: true })
     writeFileSync(dest, code)
   }
-  copy('cli/src/bin.js')
-  copy('cli/src/launch.js')
+  copy('launch/src/index.js')
   chmodSync(join(root, entry), 0o755)
   for (const resource of [
     'README.md',
@@ -235,7 +247,82 @@ const installFlags: readonly string[] = [
   '--no-audit',
   '--no-fund'
 ]
-function smoke(root: string): void {
+/** Runs the installed command on a pseudo terminal and types the answer once it is asked. */
+function terminal(command: string, answer: string): Promise<{ status: number | null; out: string }> {
+  const child = spawn('script', ['-qefc', command, '/dev/null'], {
+    env: { PATH: dirname(process.execPath) + ':/usr/bin:/bin', SHELL: '/bin/sh' },
+    stdio: ['pipe', 'pipe', 'pipe']
+  })
+  let out = ''
+  let typed = false
+  child.stdout.on('data', (data: Buffer) => {
+    out += data.toString()
+    if (typed || !out.includes('to continue: ')) return
+    typed = true
+    // Later than the moment in which earlier input is thrown away.
+    setTimeout(() => child.stdin.write(answer + '\r'), 500)
+  })
+  return new Promise((done, fail) => {
+    const limit = setTimeout(() => child.kill('SIGKILL'), 60000)
+    child.on('error', fail)
+    child.on('close', (status) => {
+      clearTimeout(limit)
+      done({ status, out })
+    })
+  })
+}
+/** The whole journey from the installed package: plan, apply, verify, restore. */
+async function journey(root: string, bin: string, dir: string): Promise<void> {
+  const copy = join(root, 'journey')
+  const record = join(root, 'record')
+  mkdirSync(copy)
+  const original = '{\n  "compilerOptions": {\n    "target": "es2022"\n  }\n}\n'
+  writeFileSync(join(copy, 'package.json'), '{"name":"journey","devDependencies":{"typescript":"5.9.3"}}')
+  writeFileSync(
+    join(copy, 'package-lock.json'),
+    '{"lockfileVersion":3,"packages":{"node_modules/typescript":{"version":"5.9.3"}}}'
+  )
+  writeFileSync(join(copy, 'tsconfig.json'), original)
+  writeFileSync(join(copy, '.eft-disposable-copy'), '')
+  const piped = (...args: string[]): { status: number | null; stdout: string } =>
+    spawnSync(bin, ['setup', ...args], {
+      env: { PATH: dirname(process.execPath) },
+      input: 'apply 1\n',
+      encoding: 'utf8'
+    })
+  const before = fingerprint(copy)
+  assert.equal(piped('plan', copy).status, 0)
+  assert.equal(piped('apply', copy, '--record', record).status, 1)
+  assert.equal(piped('verify', copy, '--record', record).status, 1)
+  assert.equal(fingerprint(copy), before)
+  console.log('Installed setup without a terminal writes nothing OK')
+  // Writing is only supported on ext4, so elsewhere there is no journey to take.
+  if (statfsSync(copy).type !== 0xef53) {
+    console.log('SKIPPED installed setup journey: the temporary directory is not ext4')
+    return
+  }
+  const call = (name: string): string => `'${bin}' setup ${name} '${copy}' --record '${record}'`
+  const applied = await terminal(call('apply'), 'apply 1')
+  assert.equal(applied.status, 0, applied.out)
+  assert.match(applied.out, /File holds the change: yes[\s\S]*Policy is met: yes/)
+  assert.equal(piped('verify', copy, '--record', record).status, 0)
+  const restored = await terminal(call('restore'), 'restore 1')
+  assert.equal(restored.status, 0, restored.out)
+  assert.equal(readFileSync(join(copy, 'tsconfig.json'), 'utf8'), original)
+  assert.equal(piped('verify', copy, '--record', record).status, 3)
+  console.log('Installed setup apply, verify and restore OK')
+  // The passive commands do not load the writing side.
+  const writing = join(dir, 'lib', 'apply-cli')
+  renameSync(writing, writing + '.hidden')
+  try {
+    assert.equal(spawnSync(bin, ['audit', copy], { env: { PATH: dirname(process.execPath) } }).status, 0)
+    assert.notEqual(piped('plan', copy).status, 0)
+  } finally {
+    renameSync(writing + '.hidden', writing)
+  }
+  console.log('Installed passive commands without the writing side OK')
+}
+async function smoke(root: string): Promise<void> {
   inspect()
   assert(!root.startsWith(process.cwd() + '/'))
   writeFileSync(join(root, 'package.json'), '{"private":true}')
@@ -341,6 +428,7 @@ function smoke(root: string): void {
     assert(invoke(['audit', '--format=json'], 0))
     console.log('Detected missing resource and restored', resource)
   }
+  await journey(root, bin, dir)
 }
 const root = mkdtempSync(join(tmpdir(), 'eft-dist-'))
 try {
@@ -352,7 +440,7 @@ try {
       inspect()
       break
     case 'test':
-      smoke(root)
+      await smoke(root)
       break
     case 'cli':
       stage(root)

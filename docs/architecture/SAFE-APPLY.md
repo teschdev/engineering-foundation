@@ -89,8 +89,8 @@ corepack pnpm safe-apply verify path/to/copy --record path/to/record
 
 `plan` writes nothing. `apply` needs an interactive terminal and the exact confirmation it asks
 for; there is no flag to skip it. Exit codes: 0 done, 1 refused with nothing changed, 2 wrong
-usage, 3 something incomplete or uncertain. The command is separate from the passive one and is
-not part of the installable package. `restore` lists
+usage, 3 something incomplete or uncertain. From the installed package the same command is
+`engineering-foundation setup`; the passive commands do not load the code that writes. `restore` lists
 what can be put back and asks for one by number. The [walkthrough](../SAFE-APPLY-WALKTHROUGH.md)
 tries them on an example project.
 
@@ -99,8 +99,7 @@ tries them on an example project.
 `apply` shows the result when it ends, and `verify` shows it again for the last attempt that applied
 a plan. `verify` asks nothing and needs no marker. It exits 0 only when every file is recorded as
 completed, holds its change and meets its policy, 3 otherwise, and 1 when there is nothing to
-verify.
-`apply` keeps its own exit code.
+verify. `apply` also exits 3 when it wrote but that is not what was verified.
 
 `apply` keeps, with the attempt, what the project looked like before. `verify` reads it again and
 answers three things apart, for each file: whether it holds what was written, whether the policy the

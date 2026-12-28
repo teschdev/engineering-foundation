@@ -19,6 +19,8 @@ import { createConsentDesk, createRestoreDesk, type ChangePlan } from '@eft/core
 export interface Terminal {
   readonly cwd: string
   readonly version: string
+  /** How the person calls this command, for the usage text. */
+  readonly command?: string
   /** Both directions are a terminal, so a person can read the question and answer it. */
   readonly interactive: boolean
   domain(): object
@@ -28,15 +30,16 @@ export interface Terminal {
 /** 0 done, 1 refused with nothing changed, 2 wrong usage, 3 something incomplete or uncertain. */
 export type ExitCode = 0 | 1 | 2 | 3
 
-const usage = [
-  'Engineering Foundation — safe apply (experimental, disposable copies only)',
-  '  safe-apply plan  [directory]                    Show what would change. Writes nothing.',
-  '  safe-apply apply [directory] --record <folder>  Ask, then apply to a disposable copy.',
-  '  safe-apply restore [directory] --record <folder>  Ask, then put one file back.',
-  '  safe-apply verify [directory] --record <folder>   Say whether the last apply took effect.',
-  `A disposable copy is a Linux ext4 directory holding a file named ${disposableMarker}.`,
-  'The record folder is outside the copy and keeps the original files.'
-].join('\n')
+const usage = (command: string): string =>
+  [
+    'Engineering Foundation — safe apply (experimental, disposable copies only)',
+    `  ${command} plan    [directory]                    Show what would change. Writes nothing.`,
+    `  ${command} apply   [directory] --record <folder>  Ask, then apply to a disposable copy.`,
+    `  ${command} verify  [directory] --record <folder>  Say whether the last apply took effect.`,
+    `  ${command} restore [directory] --record <folder>  Ask, then put one file back.`,
+    `A disposable copy is a Linux ext4 directory holding a file named ${disposableMarker}.`,
+    'The record folder is outside the copy and keeps the original files.'
+  ].join('\n')
 
 const reasons: Record<string, string> = {
   'not-a-disposable-copy': `This directory has no ${disposableMarker} file. Work on a copy and create it there.`,
@@ -271,26 +274,27 @@ async function apply(command: Command, planner: ChangePlanner, io: Terminal): Pr
   )
   const { lines, code } = outcome(report)
   for (const line of lines) io.out(line)
+  // Success is only what was verified. What was done stands, so this never reads as "nothing changed".
+  let verified = false
   try {
-    // What was done stands whatever this says, so it does not change the exit code.
-    await check(command, io, report.attempt)
+    verified = (await check(command, io, report.attempt)) === 0
   } catch (error) {
     const reason = error instanceof Error ? error.message : 'unknown'
     io.out('The change could not be verified: ' + (reasons[reason] ?? printable(reason)))
   }
   if (code === 0 && plan.content.intents.some((i) => i.deferred))
     io.out('More changes are waiting. Run apply again to see them.')
-  return code
+  return code === 0 && !verified ? 3 : code
 }
 
 export async function run(args: readonly string[], io: Terminal): Promise<ExitCode> {
   if (!args.length || args.includes('--help')) {
-    io.out(usage)
+    io.out(usage(io.command ?? 'safe-apply'))
     return 0
   }
   const command = parse(args, io.cwd)
   if (!command) {
-    io.out(usage)
+    io.out(usage(io.command ?? 'safe-apply'))
     return 2
   }
   try {

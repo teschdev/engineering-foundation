@@ -341,6 +341,22 @@ describe.skipIf(!supported)('safe-apply verify', () => {
     expect(await run(['verify', root, '--record', record], later.io)).toBe(3)
     expect(later.text()).toMatch(/File holds the change: yes\n {4}Policy is met: no/u)
   })
+  test('apply does not exit 0 when the policy is not met after writing', async () => {
+    const root = copy()
+    const s = session()
+    const { out } = s.io
+    // Another file turns the option off between the write and the verification.
+    s.io.out = (line): void => {
+      out(line)
+      if (line === 'Result:')
+        writeFileSync(
+          join(root, 'tsconfig.app.json'),
+          JSON.stringify({ extends: './tsconfig.json', compilerOptions: { strictNullChecks: false } })
+        )
+    }
+    expect(await run(['apply', root, '--record', join(temporary(), 'record')], s.io)).toBe(3)
+    expect(s.text()).toMatch(/completed: tsconfig.json[\s\S]*Policy is met: no/u)
+  })
   test('does not report success for an attempt left unsettled', async () => {
     const root = copy()
     const record = join(temporary(), 'record')

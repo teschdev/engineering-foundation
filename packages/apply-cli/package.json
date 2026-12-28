@@ -3,7 +3,10 @@
   "private": true,
   "type": "module",
   "license": "MPL-2.0",
-  "exports": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./setup": "./src/setup.ts"
+  },
   "dependencies": {
     "@eft/apply": "workspace:*",
     "@eft/assessment": "workspace:*",

@@ -21,6 +21,8 @@ const rules: Record<string, string[]> = {
   // Only apply imports the writing modules, and only the separate command imports apply.
   apply: ['@eft/core', '@eft/assessment', '@eft/infrastructure/journal', '@eft/infrastructure/writer'],
   'apply-cli': ['@eft/apply', '@eft/assessment', '@eft/core', 'node:fs', 'node:util', 'node:path', 'node:readline/promises'],
+  // The installed command: one literal import for each side, so neither loads the other.
+  launch: ['@eft/cli', '@eft/cli/bin', '@eft/apply-cli', '@eft/apply-cli/setup', 'node:fs'],
   assessment: [...discovery, repository, '@eft/core', '@eft/discovery', 'ajv/dist/2020.js']
 }
 const violations: string[] = []
