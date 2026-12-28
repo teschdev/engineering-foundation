@@ -16,7 +16,11 @@ interface Item {
 const titles = ['Code and architecture', 'Lint, types and tests', 'Verification', 'Documentation']
 const rank: Record<State, number> = { Unknown: 0, Found: 1, Has: 2, Gap: 3 }
 const shownFiles = 2
-const shownProjects = 6
+// A page: what does not fit is counted instead of listed.
+const pageLines = 60
+const shownNames = 4
+// Examples and fixtures are written to show or to test something; they are not the project.
+const aside = /(^|\/)(__fixtures__|fixtures?|examples?|demos?)\//u
 // What the Community policy requires: a gap is shown by these, not by any other disabled flag.
 const required = /\.(strictNullChecks|noImplicitAny|strictTemplates)$/u
 // A catalog name that describes the problem reads backwards after "Has".
@@ -58,6 +62,23 @@ function ownOfWorkspace(
   }
 }
 
+const isOff = (e: Evidence): boolean =>
+  e.payload?.['value'] === false && /compilerOptions\./iu.test(e.location ?? '')
+
+/** Drops what was seen only in examples and fixtures. */
+function withoutAside(
+  observed: readonly Evidence[],
+  from: { evidence: readonly Evidence[]; risks: readonly Finding[] }
+): { evidence: readonly Evidence[]; risks: readonly Finding[] } {
+  return {
+    evidence: from.evidence.filter((e) => !aside.test(e.source)),
+    risks: from.risks.filter((risk) => {
+      const files = observed.filter((e) => e.source !== '.' && risk.evidenceIds.includes(e.id))
+      return !files.length || !files.every((e) => aside.test(e.source))
+    })
+  }
+}
+
 /** What is known about each capability in one scope. Capabilities that do not apply are left out. */
 function collect(report: Audit, scope: string): Map<string, Item> {
   const { evaluations, executions } = report.result
@@ -76,25 +97,29 @@ function collect(report: Audit, scope: string): Map<string, Item> {
     if (!compliance && own.every((e) => e.assessment.applicability === 'not-applicable')) continue
     const all = own.flatMap((e) => e.findings.filter((f) => f.category === 'risk'))
     const observed = own.flatMap((e) => e.evidence)
-    const kept = scope ? { evidence: observed, risks: all } : ownOfWorkspace(report, id, observed, all)
+    const scoped = scope ? { evidence: observed, risks: all } : ownOfWorkspace(report, id, observed, all)
+    const kept = withoutAside(observed, scoped)
     const present =
       own.some((e) => e.assessment.availability === 'present') &&
       (!observed.length || kept.evidence.length > 0)
     const found = kept.risks
     // A cycle is a gap wherever it was seen, also where no policy was evaluated, as at a monorepo root.
     const cycle = found.some((f) => f.code === 'dependency-cycle')
+    // What the policy decided holds only if something outside the examples shows it.
+    const decidedByAside = observed.length > 0 && kept.evidence.length === 0
+    const offOnlyAside =
+      observed.some((e) => isOff(e) && required.test(e.location ?? '') && aside.test(e.source)) &&
+      !kept.evidence.some((e) => isOff(e) && required.test(e.location ?? ''))
     const state: State =
-      compliance === 'noncompliant' || cycle
+      (compliance === 'noncompliant' && !decidedByAside && !offOnlyAside) || cycle
         ? 'Gap'
-        : compliance === 'compliant'
+        : compliance === 'compliant' && !decidedByAside
           ? 'Has'
           : present || found.length
             ? 'Found'
             : 'Unknown'
     const evidence = kept.evidence
-    const off = evidence.filter(
-      (e) => e.payload?.['value'] === false && /compilerOptions\./iu.test(e.location ?? '')
-    )
+    const off = evidence.filter(isOff)
     // A gap names only what shows it.
     const cited = new Set<string>(own.flatMap((e) => e.findings.flatMap((f) => f.evidenceIds)))
     const shown =
@@ -134,6 +159,11 @@ function merge(into: Map<string, Item>, from: Map<string, Item>): void {
 }
 
 /** The first files of a list, and how many more there are. */
+/** The first names of a list, and how many more there are. */
+function list(names: readonly string[]): string {
+  const rest = names.length - shownNames
+  return names.slice(0, shownNames).map(safeText).join(', ') + (rest > 0 ? `, +${rest}` : '')
+}
 function cite(files: Iterable<string>): string {
   const listed = [...files].sort()
   const rest = listed.length - shownFiles
@@ -149,12 +179,19 @@ function noted(note: Note): string {
   )
 }
 
-function section(report: Audit, title: string, items: Map<string, Item>, notes: readonly Note[]): string[] {
+/** `brief` leaves out what is unknown and the layer names, for one of many projects. */
+function section(
+  report: Audit,
+  title: string,
+  items: Map<string, Item>,
+  notes: readonly Note[],
+  brief = false
+): string[] {
   const lines = ['', title]
   for (const [index, name] of titles.entries()) {
     const entries = report.result.catalog.filter((c) => c.number === index + 1 && items.has(c.id))
     if (!entries.length) continue
-    lines.push(`${index + 1}. ${name}`)
+    if (!brief) lines.push(`${index + 1}. ${name}`)
     const here = notes.filter((n) => n.layer === index + 1)
     lines.push(...here.filter((n) => n.state === 'Broken').map(noted))
     for (const entry of entries) {
@@ -162,7 +199,7 @@ function section(report: Audit, title: string, items: Map<string, Item>, notes: 
       if (state === 'Unknown') continue
       const listed = cite(files)
       const exception =
-        (off.size ? `; off: ${[...off].sort().join(', ')}` : '') +
+        (off.size ? `; off: ${list([...off].sort())}` : '') +
         (risks.size ? `; risk: ${[...risks].sort().join(', ')}` : '')
       const label = state === 'Has' ? (satisfied[entry.id] ?? entry.name) : entry.name
       lines.push(line(state, `${label}${listed ? ` (${listed})` : ''}${exception}`))
@@ -172,7 +209,7 @@ function section(report: Audit, title: string, items: Map<string, Item>, notes: 
     const unknown = entries.filter(
       (e) => items.get(e.id)!.state === 'Unknown' && !here.some((n) => n.capability === e.id)
     )
-    if (unknown.length) lines.push(line('Unknown', unknown.map((e) => e.name).join(', ')))
+    if (unknown.length && !brief) lines.push(line('Unknown', unknown.map((e) => e.name).join(', ')))
   }
   return lines
 }
@@ -250,23 +287,25 @@ function nextSteps(
 
 /** One page over an audit already validated. It adds no observation of its own. */
 export function summary(report: Audit, notes: readonly Note[] = []): string {
-  const { projects } = report.result.workspace
+  const all = report.result.workspace.projects
+  const projects = all.filter((p) => !aside.test(p.relativePath + '/'))
   const own = new Map(projects.map((p) => [p.id as string, collect(report, p.id)]))
+  const known = (id: string): boolean => [...own.get(id)!.values()].some((i) => i.state !== 'Unknown')
   // Listing that a folder was searched for documents is not something found in it.
   const observed = (id: string): boolean =>
-    [...own.get(id)!.values()].some((i) => i.state !== 'Unknown') ||
     report.result.executions.some(
       (e) => idOf(e.scope) === id && e.evidence.some((x) => x.description !== 'recognized-document-inventory')
     )
-  // A nested folder with nothing observed, such as a generated native shell, gets one line only.
+  // A project gets a section when something could be said about it; the rest are named in one line.
   const assessed = projects.filter(
-    (p) => p.relativePath === '.' || observed(p.id) || notes.some((n) => n.project === p.relativePath)
+    (p) => p.relativePath === '.' || known(p.id) || notes.some((n) => n.project === p.relativePath)
   )
+  const unjudged = projects.filter((p) => !assessed.includes(p) && observed(p.id))
   // Notes about the root belong to the workspace section when the root is not a project of its own.
   const root = projects.some((p) => p.relativePath === '.')
   const at = (path: string): Note[] => notes.filter((n) => n.project === path)
   const shared = [...at(''), ...(root ? [] : at('.'))]
-  const others = projects.filter((p) => !assessed.includes(p))
+  const others = projects.filter((p) => !assessed.includes(p) && !unjudged.includes(p))
   const workspace = collect(report, '')
   const lines = [
     'Engineering Foundation — maturity report',
@@ -277,47 +316,54 @@ export function summary(report: Audit, notes: readonly Note[] = []): string {
   if (report.limitations.length)
     lines.push(`Not everything was read (${report.limitations.join(', ')}). Something may be missing.`)
   const only = assessed.length === 1 && assessed[0]!.relativePath === '.' ? assessed[0]! : undefined
-  if (only) {
-    merge(own.get(only.id)!, workspace)
-    lines.push(...section(report, only.name, own.get(only.id)!, [...shared, ...at('.')]))
-  } else {
-    if (workspace.size) lines.push(...section(report, 'Workspace', workspace, shared))
-    // Projects with a gap come first, so that the limit never hides one behind a clean one.
-    const gaps = (id: string): number =>
-      [...own.get(id)!.values()].filter((i) => i.state === 'Gap').length +
-      at(projects.find((p) => p.id === id)!.relativePath).filter((n) => n.state === 'Broken').length
-    const ordered = [...assessed].sort((a, b) => gaps(b.id) - gaps(a.id))
-    for (const p of ordered.slice(0, shownProjects))
-      lines.push(...section(report, `${p.name} (${p.relativePath})`, own.get(p.id)!, at(p.relativePath)))
-    const hidden = ordered.slice(shownProjects)
-    if (hidden.length)
-      lines.push(
-        '',
-        `${hidden.length} more project(s) not shown, ${hidden.filter((p) => gaps(p.id)).length} with gaps.`
-      )
-  }
-  if (others.length)
-    lines.push(
-      '',
-      `Also detected, nothing observed: ${others
-        .slice(0, shownProjects)
-        .map((p) => p.relativePath)
-        .join(', ')}${others.length > shownProjects ? `, +${others.length - shownProjects}` : ''}`
-    )
-  const inProject = assessed.map((p) => ({
+  if (only) merge(own.get(only.id)!, workspace)
+  // Projects with a gap come first, so that the page never hides one behind a clean one.
+  const gaps = (id: string): number =>
+    [...own.get(id)!.values()].filter((i) => i.state === 'Gap').length +
+    at(projects.find((p) => p.id === id)!.relativePath).filter((n) => n.state === 'Broken').length
+  const ordered = [...assessed].sort((a, b) => gaps(b.id) - gaps(a.id))
+  const inProject = ordered.map((p) => ({
     where: p.relativePath === '.' || only ? '' : p.relativePath,
     items: own.get(p.id)!,
     notes: at(p.relativePath)
   }))
-  lines.push(
-    ...nextSteps(
-      report,
-      // With one project the workspace is already merged into it.
-      only
-        ? [{ where: '', items: own.get(only.id)!, notes: [...shared, ...at('.')] }]
-        : [...inProject, { where: '', items: workspace, notes: shared }]
-    )
+  const steps = nextSteps(
+    report,
+    // With one project the workspace is already merged into it.
+    only
+      ? [{ where: '', items: own.get(only.id)!, notes: [...shared, ...at('.')] }]
+      : [...inProject, { where: '', items: workspace, notes: shared }]
   )
-  lines.push('', 'Details and evidence: engineering-foundation audit')
+  const named = (title: string, group: typeof projects): string[] =>
+    group.length ? ['', `${title}: ${list(group.map((p) => p.relativePath))}`] : []
+  const footer = [
+    ...named('Could not judge anything in', unjudged),
+    ...named('Also detected, nothing observed', others),
+    ...(all.length > projects.length
+      ? ['', `Examples and fixtures not counted: ${all.length - projects.length}`]
+      : []),
+    ...steps,
+    '',
+    'Details and evidence: engineering-foundation audit'
+  ]
+  if (only) lines.push(...section(report, only.name, own.get(only.id)!, [...shared, ...at('.')]))
+  else {
+    if (workspace.size) lines.push(...section(report, 'Workspace', workspace, shared))
+    let hidden = 0
+    let hiddenWithGaps = 0
+    for (const p of ordered) {
+      const title = `${p.name} (${p.relativePath})`
+      const lone = ordered.length === 1
+      const block = section(report, title, own.get(p.id)!, at(p.relativePath), !lone)
+      // Two lines are kept for the count of what did not fit.
+      if (lines.length + block.length + footer.length + 2 <= pageLines) lines.push(...block)
+      else {
+        hidden++
+        if (gaps(p.id)) hiddenWithGaps++
+      }
+    }
+    if (hidden) lines.push('', `${hidden} more project(s) not shown, ${hiddenWithGaps} with gaps.`)
+  }
+  lines.push(...footer)
   return lines.join('\n')
 }
