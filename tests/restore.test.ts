@@ -3,9 +3,12 @@ import { spawnSync } from 'node:child_process'
 import {
   chmodSync,
   existsSync,
+  linkSync,
+  mkdirSync,
   mkdtempSync,
   readdirSync,
   readFileSync,
+  renameSync,
   rmSync,
   statSync,
   writeFileSync
@@ -175,6 +178,79 @@ describe.skipIf(!supported)('restoration', () => {
     expect(readFileSync(s.config, 'utf8')).toBe(before)
     expect(readFileSync(join(s.root, result.replaced!), 'utf8')).toBe(after)
     expect(unresolved(s)).toBe(0)
+  })
+  test('cannot be spent twice, and nothing is left to restore afterwards', async () => {
+    const s = applied()
+    const subject = s.subject()
+    const desk = createRestoreDesk()
+    const consent = desk.grant(await inspectRestore(subject))
+    expect((await restore(subject, consent, { desk })).state).toBe('restored')
+    await expect(restore(subject, consent, { desk })).rejects.toThrow('consent-unknown-or-spent')
+    await expect(inspectRestore(subject)).rejects.toThrow('nothing-to-restore')
+  })
+  test('lets go of an open attempt whose file a person changed, without writing', async () => {
+    const s = sample()
+    expect(s.run('published').signal).toBe('SIGKILL')
+    unlock(s.root)
+    writeFileSync(s.config, 'their work')
+    const result = await putBack(s.subject())
+    expect([result.state, unresolved(s)]).toEqual(['left-as-is', 0])
+    expect(readFileSync(s.config, 'utf8')).toBe('their work')
+  })
+  test('does not undo, through a failed attempt, what another one wrote', async () => {
+    const s = sample()
+    expect(s.run('never', before.length + 4).status).toBe(0)
+    const failed = s.subject()
+    expect(s.run('never').status).toBe(0)
+    await expect(inspectRestore(failed)).rejects.toThrow('nothing-to-restore')
+    expect(readFileSync(s.config, 'utf8')).toBe(after)
+  })
+  test('settles an interrupted restoration together with the file', async () => {
+    const s = applied()
+    const subject = s.subject()
+    const desk = createRestoreDesk()
+    await restore(subject, desk.grant(await inspectRestore(subject)), {
+      desk,
+      at: (step) => {
+        if (step === 'published') throw Error('stop')
+      }
+    })
+    expect(unresolved(s)).toBe(1)
+    unlock(s.root)
+    expect((await putBack(subject)).state).toBe('restored')
+    expect(unresolved(s)).toBe(0)
+  })
+  test('finishes after a stop that left the file with two names', async () => {
+    const s = applied()
+    const subject = s.subject()
+    const [operation] = openJournal(s.journal, s.root).open(subject.attempt).operations
+    linkSync(s.config, join(s.root, operation!.staged))
+    expect((await putBack(subject)).state).toBe('restored')
+    expect([readFileSync(s.config, 'utf8'), statSync(s.config).nlink]).toEqual([before, 1])
+  })
+  test('calls a file it created again uncertain, not failed, if it stops afterwards', async () => {
+    const s = sample()
+    expect(s.run('aside').signal).toBe('SIGKILL')
+    unlock(s.root)
+    const subject = s.subject()
+    const desk = createRestoreDesk()
+    const result = await restore(subject, desk.grant(await inspectRestore(subject)), {
+      desk,
+      at: () => {
+        throw Error('stop')
+      }
+    })
+    expect([result.state, result.locked]).toEqual(['indeterminate', true])
+    expect(readFileSync(s.config, 'utf8')).toBe(before)
+  })
+  test('does not accept a new directory at the same path as the same project', async () => {
+    const s = applied()
+    const subject = s.subject()
+    renameSync(s.root, s.root + '-old')
+    created.push(s.root + '-old')
+    mkdirSync(s.root)
+    writeFileSync(join(s.root, disposableMarker), '')
+    await expect(inspectRestore(subject)).rejects.toThrow('journal-other-project')
   })
   test('leaves a file someone else changed exactly as it is', async () => {
     const s = applied()

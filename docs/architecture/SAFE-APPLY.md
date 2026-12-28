@@ -49,12 +49,14 @@ report says what was completed, failed, not started or is uncertain.
 
 A person can put one file of an attempt back as it was, with a new single-use consent for that
 file alone. The kept bytes are verified against the record. A file that holds anything other than
-those bytes or what EFT wrote is left as it is. The restoration is recorded as an attempt of its
-own, and keeps what it replaced beside the file.
+those bytes or what that attempt wrote is never written over. Only an operation that may have
+changed the file can be put back: a failed or never started one cannot. The restoration is recorded
+as an attempt of its own, keeps what it replaced beside the file, and is itself never put back.
 
 Nothing is resumed or rolled back as a group. After an interruption the lock stays: a person checks
 that nothing is still running, removes `<file>.eft-lock`, and then asks to restore. A file that
-was never changed is only marked as settled. A missing file is created again with the permissions
+was never changed, one a person has since edited, and an interrupted restoration are only marked
+as settled, again with consent and without writing. A missing file is created again with the permissions
 of the copy set aside, or readable by its owner alone when that copy is gone.
 
 ## Limits

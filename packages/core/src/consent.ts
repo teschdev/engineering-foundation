@@ -53,8 +53,11 @@ export function createConsentDesk(): ConsentDesk {
 export interface Restoration {
   readonly attempt: string
   readonly operationId: string
-  /** What the file held when the person was asked. */
-  readonly found: 'applied' | 'missing' | 'original'
+  /**
+   * What the person was told when asked. The first two write the original back; the others
+   * only settle the record and leave the file as it is.
+   */
+  readonly found: 'applied' | 'missing' | 'original' | 'altered' | 'untouched'
 }
 export interface RestoreDesk {
   grant(restoration: Restoration): Restoration

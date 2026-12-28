@@ -30,7 +30,10 @@ export interface Names {
   readonly aside: string
 }
 export interface Target {
-  read(): Uint8Array
+  /** `twins` are names this attempt may have left pointing at the same file. */
+  read(twins?: readonly string[]): Uint8Array
+  /** Removes those of the names that are the target itself, which leaves it with one. */
+  release(twins: readonly string[]): void
   /** `at` is called between steps. What it throws stands for the process stopping there. */
   replace(expected: Uint8Array, next: Uint8Array, names: Names, at?: (step: Step) => void): Outcome
   /**
@@ -134,11 +137,17 @@ export function openTarget(root: string, path: string, anchor: string): Target {
       throw error
     }
   }
-  function inspect(): { bytes: Uint8Array; mode: number; gid: number } {
+  /** The names among these that are a second name of the target. */
+  function linked(twins: readonly string[]): string[] {
+    if (!has(name)) return []
+    const target = lstatSync(within(name), { bigint: true })
+    return twins.filter((twin) => has(twin) && lstatSync(within(twin), { bigint: true }).ino === target.ino)
+  }
+  function inspect(twins: readonly string[] = []): { bytes: Uint8Array; mode: number; gid: number } {
     const found = lstatSync(within(name))
     if (
       !found.isFile() ||
-      found.nlink !== 1 ||
+      found.nlink !== 1 + linked(twins).length ||
       found.uid !== process.getuid?.() ||
       found.gid !== process.getgid?.() ||
       !(found.mode & 0o200)
@@ -175,7 +184,10 @@ export function openTarget(root: string, path: string, anchor: string): Target {
     }
   }
   return {
-    read: () => inspect().bytes,
+    read: (twins): Uint8Array => inspect(twins).bytes,
+    release(twins): void {
+      for (const twin of linked(twins)) remove(twin)
+    },
     replace(expected, next, names, at = (): void => {}): Outcome {
       const found = inspect()
       if (!Buffer.from(expected).equals(found.bytes)) return 'changed'
