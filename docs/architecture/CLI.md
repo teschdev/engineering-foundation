@@ -175,5 +175,6 @@ No recommendation authorizes the CLI to make changes.
 
 `engineering-foundation report [directory]` runs the same passive audit and prints one page: each
 layer with what was found, the files that show it, and what reading could not tell. A nested
-folder with nothing found gets one line. There is no score, no option and no JSON form; `audit`
-keeps the full evidence.
+folder with nothing found gets one line, and after six projects the rest are only counted. A line
+says `Has` or `Gap` only when the policy was evaluated, and `Found` when something is declared but
+could not be judged. There is no score and no JSON form; `audit` keeps the full evidence.

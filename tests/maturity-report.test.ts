@@ -57,12 +57,63 @@ describe.skipIf(process.platform !== 'linux')('maturity report', () => {
   })
   test('gives a folder with nothing found one line, not a section', async () => {
     const text = await report(project(sample))
-    expect(text).toContain('Also detected, nothing found: android')
+    expect(text).toContain('Also detected, nothing observed: android')
     expect(text).not.toContain('(android)')
   })
   test('shows a setting that fails the policy as a gap', async () => {
     const root = project({ ...sample, 'tsconfig.json': '{"compilerOptions":{"strict":false}}' })
     expect(await report(root)).toMatch(/Gap {6}TypeScript Strictness \(tsconfig\.json\)/u)
+  })
+  test('says found, not has, when the audit could not judge', async () => {
+    const root = project({ ...sample, 'tsconfig.app.json': '{"extends":"@nope/base/tsconfig.json"}' })
+    const text = await report(root)
+    expect(text).toMatch(/Found {4}TypeScript Strictness/u)
+    expect(text).not.toMatch(/Has {6}TypeScript Strictness/u)
+  })
+  test('names the absence of cycles, and cites no file the audit did not tie to one', async () => {
+    expect(await report(project(sample))).toContain('Has      No circular dependencies')
+    const root = project({
+      ...sample,
+      'src/a.ts': "import { b } from './b'\nexport const a = b\n",
+      'src/b.ts': "import { a } from './a'\nexport const b = a\n"
+    })
+    // The audit records that there is a cycle, not which files form it.
+    expect((await report(root)).split('\n')).toContain('   Gap      Circular Dependencies')
+  })
+  test('shows the root tooling of a monorepo and a nested project that has findings', async () => {
+    const root = project({
+      'package.json': JSON.stringify({
+        name: 'root',
+        private: true,
+        workspaces: ['packages/*'],
+        scripts: { test: 'vitest run' },
+        devDependencies: { typescript: '5.9.3', vitest: '4.0.0' }
+      }),
+      'tsconfig.json': '{"compilerOptions":{"strict":true}}',
+      'packages/api/package.json': JSON.stringify({ name: 'api', scripts: { lint: 'eslint .' } })
+    })
+    const text = await report(root)
+    expect(text).toMatch(/Workspace\n[\s\S]*TypeScript Strictness/u)
+    expect(text).toMatch(/Workspace\n[\s\S]*Unit Testing/u)
+    expect(text).toContain('api (packages/api)')
+  })
+  test('says when not everything was read', async () => {
+    const root = project({ ...sample, 'packages/x/package.json': '{' })
+    expect(await report(root)).toContain('Not everything was read (')
+  })
+  test('stays short with many projects', async () => {
+    const many = Object.fromEntries(
+      Array.from({ length: 40 }, (_, i) => [
+        `packages/p${i}/package.json`,
+        JSON.stringify({ name: 'p' + i, scripts: { test: 'vitest run' } })
+      ])
+    )
+    const text = await report(project({ ...sample, ...many }))
+    expect(text).toContain('more project(s) not shown')
+    expect(text.split('\n').length).toBeLessThan(140)
+  })
+  test('accepts the options that never change the output', () => {
+    expect(() => parse(['report', '--no-color', '--non-interactive', '.'], '/', '1')).not.toThrow()
   })
   test.each([
     ['--format', 'json'],

@@ -52,9 +52,17 @@ function absolute(dir: string, cwd: string): string {
 /** The one page view of an audit. It takes no option. */
 function report(rest: string[], cwd: string): Action {
   if (rest.length === 1 && rest[0] === '--help') return { text: reportHelp }
-  const paths = rest[0] === '--' ? rest.slice(1) : rest
+  // The output never has color or prompts, so these two are accepted as everywhere else.
+  const end = rest.indexOf('--')
+  const options = (end < 0 ? rest : rest.slice(0, end)).filter((a) => a.startsWith('-'))
+  if (options.some((a) => a !== '--no-color' && a !== '--non-interactive')) invalid()
+  if (new Set(options).size !== options.length) invalid()
+  const paths = [
+    ...(end < 0 ? rest : rest.slice(0, end)).filter((a) => !a.startsWith('-')),
+    ...(end < 0 ? [] : rest.slice(end + 1))
+  ]
   const [dir = '.'] = paths
-  if (paths.length > 1 || !dir || dir.includes('\0') || (rest[0] !== '--' && dir.startsWith('-'))) invalid()
+  if (paths.length > 1 || !dir || dir.includes('\0')) invalid()
   return { format: 'summary', request: { command: 'audit', root: absolute(dir, cwd), filters: {} } }
 }
 export function parse(args: string[], cwd: string, version: string): Action {
