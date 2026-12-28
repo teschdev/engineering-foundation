@@ -375,6 +375,15 @@ describe.skipIf(process.platform !== 'linux')('maturity report claims nothing in
     const input = files({ 'package.json': manifest({ test: 'mocha test' }) })
     expect(await noted(input)).toContain('calls mocha')
   })
+  test('about a threshold the unit test builder searches for', async () => {
+    const angular = { projects: { app: { architect: { test: { options: { runnerConfig: true } } } } } }
+    expect(await noted(files({ 'angular.json': JSON.stringify(angular) }))).not.toContain('coverage')
+  })
+  test('in time for a long run of blank lines', async () => {
+    const started = Date.now()
+    await noted(files({ 'package.json': manifest({ test: '\n'.repeat(200000) + 'x' }) }))
+    expect(Date.now() - started).toBeLessThan(10000)
+  })
   test('in time for a long unterminated quote', async () => {
     const started = Date.now()
     await noted(files({}, '"' + '\\"'.repeat(200000)))

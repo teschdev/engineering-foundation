@@ -48,7 +48,7 @@ const concerns: Record<string, { capability: string; layer: 2 | 3 }> = {
   typecheck: { capability: 'quality.type-safety', layer: 2 }
 }
 // A script with any of these decides at run time what it calls.
-const conditional = /\|\||<<|\$\(|`|(^|[;&|\n(])\s*(if|case|command|which|test|\[\[?)(\s|$)/u
+const conditional = /\|\||<<|\$\(|`|(^|[;&|\n(])[ \t\r]*(if|case|command|which|test|\[\[?)(\s|$)/u
 // Words that stand before the command they run.
 const prefixes =
   /^([A-Za-z_]\w*=.*|cross-env|env|sudo|corepack|time|then|do|else|if|elif|while|until|!|\{|\})$/u
@@ -335,6 +335,8 @@ function coverageNotes(snapshot: Snapshot, dir: string): Note[] {
   // A builder may name a configuration elsewhere: one that was not read could hold a threshold.
   const named = [...all.matchAll(/"(?:karmaConfig|runnerConfig|jestConfig|configFile)":"([^"]+)"/gu)]
   if (named.some((match) => !looked.has(match[1]!.replace(/^\.\//u, '')))) return []
+  // `true` asks the builder to search for a configuration under its own names.
+  if (all.includes('"runnerConfig":true')) return []
   // An Angular project has angular.json; it is only worth naming when it mentions coverage.
   const files = [...looked.keys()].filter(
     (p) => !/(angular|project)\.json$/u.test(p) || /coverage/iu.test(looked.get(p)!)
