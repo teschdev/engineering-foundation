@@ -151,14 +151,21 @@ function declared(snapshot: Snapshot, dir: string, packages: readonly string[]):
   })
 }
 
+/** The declared manager, or the one whose lock file is nearest. A lock elsewhere says nothing here. */
 function manager(snapshot: Snapshot, dir: string): 'npm' | 'pnpm' | 'yarn' | 'bun' {
-  const declaredBy = upwards(dir)
-    .map((at) => String(snapshot.files.get(within(at, 'package.json'))?.['packageManager'] ?? ''))
-    .find(Boolean)
-  if (declaredBy?.startsWith('bun') || [...snapshot.markers].some((path) => /(^|\/)bun\.lockb?$/u.test(path)))
-    return 'bun'
-  if (otherManager(snapshot)) return 'yarn'
-  return upwards(dir).some((at) => snapshot.files.has(within(at, 'pnpm-lock.yaml'))) ? 'pnpm' : 'npm'
+  for (const at of upwards(dir)) {
+    const declared = String(snapshot.files.get(within(at, 'package.json'))?.['packageManager'] ?? '')
+    const named = /^(npm|pnpm|yarn|bun)@/u.exec(declared)?.[1]
+    if (named) return named as 'npm' | 'pnpm' | 'yarn' | 'bun'
+  }
+  for (const at of upwards(dir)) {
+    if (snapshot.files.has(within(at, 'package-lock.json'))) return 'npm'
+    if (snapshot.files.has(within(at, 'pnpm-lock.yaml'))) return 'pnpm'
+    if (snapshot.markers.has(within(at, 'yarn.lock'))) return 'yarn'
+    if (snapshot.markers.has(within(at, 'bun.lock')) || snapshot.markers.has(within(at, 'bun.lockb')))
+      return 'bun'
+  }
+  return 'npm'
 }
 function broken(snapshot: Snapshot, dir: string): Note[] {
   const file = within(dir, 'package.json')
@@ -261,6 +268,9 @@ function follow(
   }
 }
 
+// A script of an installed package, a fixture or an example is not one the project runs.
+const aside = /(^|\/)(node_modules|tests?|__\w+__|fixtures?|examples?|demos?)\//u
+
 function ciNotes(snapshot: Snapshot): Note[] {
   const scripts = new Map<string, string[]>()
   for (const [path, manifest] of snapshot.files)
@@ -308,7 +318,10 @@ function ciNotes(snapshot: Snapshot): Note[] {
     seen.test ||= own.test
     seen.hidden ||= own.hidden
     // `pull_request_target` runs the base branch with its secrets: nothing is added there.
-    if (triggers.includes('pull_request'))
+    // Nor is a workflow that only some files start.
+    const filter = data(data(on)['pull_request'])
+    const filtered = filter['paths'] !== undefined || filter['paths-ignore'] !== undefined
+    if (triggers.includes('pull_request') && !filtered)
       onPullRequest.push({ path, checks: own.lint || own.test, installs: installed })
   }
   const note = (text: string, capability: string, files: string[], step: Step): Note => ({
@@ -342,7 +355,7 @@ function ciNotes(snapshot: Snapshot): Note[] {
   const run = manager(snapshot, '.')
   const add = (name: 'lint' | 'test'): string => {
     const owners = [...snapshot.files]
-      .filter(([path]) => /(^|\/)package\.json$/u.test(path) && !path.includes('node_modules/'))
+      .filter(([path]) => /(^|\/)package\.json$/u.test(path) && !aside.test(path))
       .filter(([, manifest]) => typeof data(manifest['scripts'])[name] === 'string')
       .map(([path]) => (path === 'package.json' ? '.' : path.slice(0, -'/package.json'.length)))
       .sort()
@@ -471,7 +484,9 @@ export function notes(snapshot: Snapshot, workspace: Workspace): Note[] {
     return []
   const dirs = workspace.projects.map((p) => p.relativePath as string)
   if (!dirs.includes('.')) dirs.unshift('.')
-  const javascript = dirs.filter((dir) => snapshot.files.has(within(dir, 'package.json')))
+  const javascript = dirs.filter(
+    (dir) => snapshot.files.has(within(dir, 'package.json')) && !aside.test(dir + '/')
+  )
   if (!javascript.length) return []
   const npm = !otherManager(snapshot)
   return [

@@ -227,8 +227,9 @@ function nextSteps(
     for (const note of notes) add(`${where} ${note.step.title}`, note.step, where)
     for (const entry of report.result.catalog) {
       const item = items.get(entry.id)
-      // A note about the same capability already says what to do, and more precisely.
-      if (item?.state !== 'Gap' || notes.some((n) => n.capability === entry.id)) continue
+      // The missing threshold is the step for coverage. Any other note asks for something else.
+      const covered = entry.id === 'quality.test-coverage' && notes.some((n) => n.capability === entry.id)
+      if (item?.state !== 'Gap' || covered) continue
       const step = remedies[entry.id]?.(cite(item.files)) ?? remedy(entry.name, entry.number)
       add(`${where} ${entry.id}`, step, where)
     }

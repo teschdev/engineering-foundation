@@ -421,11 +421,7 @@ describe.skipIf(process.platform !== 'linux')('next steps', () => {
   test('match the public example and its page', async () => {
     const text = await report(join(process.cwd(), 'examples/maturity-report'))
     expect(readFileSync('docs/MATURITY-REPORT.md', 'utf8')).toContain('```text\n' + text + '\n```')
-    expect(steps(text)).toEqual([
-      '1. Install eslint',
-      '2. Run lint in CI',
-      '3. Turn on strict type checks'
-    ])
+    expect(steps(text)).toEqual(['1. Install eslint', '2. Run lint in CI', '3. Turn on strict type checks'])
     expect(text).toContain('(+1 more after these)')
     expect(text.split('\n').length).toBeLessThanOrEqual(60)
   })
@@ -507,6 +503,34 @@ describe.skipIf(process.platform !== 'linux')('next steps do not mislead', () =>
     const scripts = { lint: 'eslint .', 'lint:ci': 'eslint .', 'lint:fix': 'eslint --fix .' }
     const text = await page({ 'package.json': manifest(scripts), 'package-lock.json': lock })
     expect(text.match(/Install eslint/gu)).toHaveLength(1)
+  })
+  test('keeps a policy gap beside a broken script about the same thing', async () => {
+    const text = await page({
+      'package.json': manifest({ typecheck: 'tsc --noEmit' }),
+      'package-lock.json': lock,
+      'tsconfig.json': '{"compilerOptions":{"strict":false}}'
+    })
+    expect(text).toContain('Turn on strict type checks')
+  })
+  test('passes over a workflow that only some files start', async () => {
+    const docs = flow("{pull_request: {paths: ['docs/**']}}", 'npm ci', 'npx eslint docs')
+    const text = await page({
+      ...base,
+      '.github/workflows/a-docs.yml': docs,
+      '.github/workflows/ci.yml': flow('[pull_request]', 'npm ci', 'npm run lint')
+    })
+    expect(text).not.toContain('a-docs.yml')
+  })
+  test('does not take the scripts or locks of examples for the project', async () => {
+    const text = await page({
+      'package.json': manifest({ lint: 'eslint .' }),
+      'package-lock.json': lock,
+      'examples/demo/package.json': manifest({ test: 'jest' }),
+      'examples/demo/bun.lockb': 'x',
+      '.github/workflows/ci.yml': flow('[pull_request]', 'npm ci', 'npm run lint')
+    })
+    expect(text).toContain('add a "test" script to package.json')
+    expect(text).not.toContain('bun')
   })
   test.each([
     [{ test: 'vitest run' }, 'to the Vitest configuration'],
