@@ -19,6 +19,7 @@ const shownFiles = 2
 // A page: what does not fit is counted instead of listed.
 const pageLines = 60
 const shownNames = 4
+const shownNotes = 3
 // Examples and fixtures are written to show or to test something; they are not the project.
 const aside = /(^|\/)(__fixtures__|fixtures?|examples?|demos?)\//u
 // What the Community policy requires: a gap is shown by these, not by any other disabled flag.
@@ -105,15 +106,19 @@ function collect(report: Audit, scope: string): Map<string, Item> {
     const found = kept.risks
     // A cycle is a gap wherever it was seen, also where no policy was evaluated, as at a monorepo root.
     const cycle = found.some((f) => f.code === 'dependency-cycle')
-    // What the policy decided holds only if something outside the examples shows it.
-    const decidedByAside = observed.length > 0 && kept.evidence.length === 0
+    // What the policy decided holds only if something outside the examples shows it. Evidence that is
+    // a member's is not an example's: the workspace keeps what the policy decided about it.
+    const decidedByAside = scoped.evidence.length > 0 && kept.evidence.length === 0
     const offOnlyAside =
       observed.some((e) => isOff(e) && required.test(e.location ?? '') && aside.test(e.source)) &&
       !kept.evidence.some((e) => isOff(e) && required.test(e.location ?? ''))
+    const metOutside =
+      offOnlyAside &&
+      kept.evidence.some((e) => e.payload?.['value'] === true && required.test(e.location ?? ''))
     const state: State =
       (compliance === 'noncompliant' && !decidedByAside && !offOnlyAside) || cycle
         ? 'Gap'
-        : compliance === 'compliant' && !decidedByAside
+        : (compliance === 'compliant' && !decidedByAside) || metOutside
           ? 'Has'
           : present || found.length
             ? 'Found'
@@ -193,7 +198,9 @@ function section(
     if (!entries.length) continue
     if (!brief) lines.push(`${index + 1}. ${name}`)
     const here = notes.filter((n) => n.layer === index + 1)
-    lines.push(...here.filter((n) => n.state === 'Broken').map(noted))
+    const broken = here.filter((n) => n.state === 'Broken')
+    lines.push(...broken.slice(0, shownNotes).map(noted))
+    if (broken.length > shownNotes) lines.push(line('Broken', `${broken.length - shownNotes} more script(s)`))
     for (const entry of entries) {
       const { state, files, off, risks } = items.get(entry.id)!
       if (state === 'Unknown') continue
@@ -355,8 +362,9 @@ export function summary(report: Audit, notes: readonly Note[] = []): string {
       const title = `${p.name} (${p.relativePath})`
       const lone = ordered.length === 1
       const block = section(report, title, own.get(p.id)!, at(p.relativePath), !lone)
-      // Two lines are kept for the count of what did not fit.
-      if (lines.length + block.length + footer.length + 2 <= pageLines) lines.push(...block)
+      // Two lines are kept for the count of what did not fit. After the first miss nothing else is
+      // added, so a clean project is never shown in place of one with gaps.
+      if (!hidden && lines.length + block.length + footer.length + 2 <= pageLines) lines.push(...block)
       else {
         hidden++
         if (gaps(p.id)) hiddenWithGaps++
