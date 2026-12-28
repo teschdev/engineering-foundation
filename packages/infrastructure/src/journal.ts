@@ -10,6 +10,7 @@ import {
   readdirSync,
   readFileSync,
   realpathSync,
+  renameSync,
   rmSync,
   statSync,
   unlinkSync,
@@ -399,6 +400,9 @@ export function openJournal(
       })
       // No waiting from here on.
       stillOutside()
+      // Putting back needs room more than the applied attempt needs its earlier reading.
+      const restored = /^restore:([0-9a-f-]{36})$/u.exec(planId)?.[1]
+      if (restored) rmSync(join(journal, restored, 'note.json'), { force: true })
       mkdirSync(attempt, { mode: 0o700 })
       try {
         flush(journal)
@@ -426,7 +430,11 @@ export function openJournal(
           // Only what allows a fuller check later. It is written last, so that it takes no room
           // the record of the change needs, and failing to keep it changes nothing else.
           try {
-            if (kept) store(join(attempt, 'note.json'), kept)
+            if (!kept) return
+            // Under its name only when it is whole.
+            store(join(attempt, 'note.partial'), kept)
+            renameSync(join(attempt, 'note.partial'), join(attempt, 'note.json'))
+            flush(attempt)
           } catch {
             // Verification then says that there is no earlier reading.
           }

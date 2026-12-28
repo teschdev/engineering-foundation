@@ -16,6 +16,7 @@ import { afterEach, describe, expect, test } from 'vitest'
 import { applyPlan, disposableMarker, verify, type ApplyServices } from '../packages/apply/src/index.js'
 import { createBaselines, createChangePlanner } from '../packages/assessment/src/index.js'
 import { createConsentDesk } from '../packages/core/src/index.js'
+import { openJournal } from '../packages/infrastructure/src/journal.js'
 import { checkFilesystem } from '../packages/infrastructure/src/writer.js'
 
 const created: string[] = []
@@ -137,6 +138,16 @@ describe.skipIf(!supported)('verify', () => {
     const result = await verify(request(run), services)
     expect(result).toMatchObject({ incomparable: 'no-earlier-reading', changed: null, partial: true })
     expect(result.operations[0]).toMatchObject({ file: 'yes', setting: 'unknown' })
+  })
+  test('gives the room of the earlier reading back before putting a file back', async () => {
+    const run = await applied()
+    const journal = openJournal(run.journal, run.root)
+    const stored = journal.open(run.attempt)
+    const [operation] = stored.operations
+    await journal.begin('restore:' + run.attempt, [
+      { id: operation!.id, path: operation!.path, afterDigest: operation!.beforeDigest! }
+    ])
+    expect(existsSync(join(run.journal, run.attempt, 'note.json'))).toBe(false)
   })
   test('makes no record folder, and does not look past a damaged record', async () => {
     const run = await applied()
