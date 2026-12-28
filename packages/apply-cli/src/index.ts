@@ -15,6 +15,7 @@ import {
 } from '@eft/apply'
 import { createBaselines, createChangePlanner, type ChangePlanner } from '@eft/assessment'
 import { createConsentDesk, createRestoreDesk, type ChangePlan } from '@eft/core'
+import { planDocument, verifyDocument } from './json.js'
 
 export interface Terminal {
   readonly cwd: string
@@ -25,6 +26,8 @@ export interface Terminal {
   readonly interactive: boolean
   domain(): object
   out(text: string): void
+  /** Where a refusal goes when the output has to stay readable by a program. */
+  error(text: string): void
   ask(question: string): Promise<string>
 }
 /** 0 done, 1 refused with nothing changed, 2 wrong usage, 3 something incomplete or uncertain. */
@@ -38,7 +41,8 @@ const usage = (command: string): string =>
     `  ${command} verify  [directory] --record <folder>  Say whether the last apply took effect.`,
     `  ${command} restore [directory] --record <folder>  Ask, then put one file back.`,
     `A disposable copy is a Linux ext4 directory holding a file named ${disposableMarker}.`,
-    'The record folder is outside the copy and keeps the original files.'
+    'The record folder is outside the copy and keeps the original files.',
+    'plan and verify accept --format json (urn:eft:setup:v1).'
   ].join('\n')
 
 const reasons: Record<string, string> = {
@@ -140,6 +144,7 @@ function findings(result: Verification): string[] {
 
 /** Zero only when every file is recorded as completed, holds its change and meets its policy. */
 async function check(command: Command, io: Terminal, attempt?: string): Promise<ExitCode> {
+  const { json } = command
   const result = await verify(
     {
       root: command.root,
@@ -149,10 +154,11 @@ async function check(command: Command, io: Terminal, attempt?: string): Promise<
     },
     { baselines: createBaselines(io.domain()) }
   )
-  for (const line of findings(result)) io.out(line)
   const done = result.operations.every(
     (o) => o.recorded === 'completed' && o.file === 'yes' && o.setting === 'yes'
   )
+  if (json) io.out(verifyDocument(result, done, io.version))
+  else for (const line of findings(result)) io.out(line)
   return done ? 0 : 3
 }
 
@@ -216,6 +222,8 @@ interface Command {
   readonly name: 'plan' | 'apply' | 'restore' | 'verify'
   readonly root: string
   readonly record: string | undefined
+  /** Only plan and verify: the commands that ask nothing. */
+  readonly json: boolean
 }
 function parse(args: readonly string[], cwd: string): Command | null {
   const absolute = (path: string): string =>
@@ -225,13 +233,21 @@ function parse(args: readonly string[], cwd: string): Command | null {
       args: [...args],
       strict: true,
       allowPositionals: true,
-      options: { record: { type: 'string' } }
+      options: { record: { type: 'string' }, format: { type: 'string' } }
     })
     const [name, directory = '.', ...rest] = positionals
     if (name !== 'plan' && name !== 'apply' && name !== 'restore' && name !== 'verify') return null
     if (rest.length || !directory) return null
     if ((name !== 'plan') !== Boolean(values.record)) return null
-    return { name, root: absolute(directory), record: values.record && absolute(values.record) }
+    const { format } = values
+    if (format !== undefined && format !== 'human' && format !== 'json') return null
+    if (format !== undefined && name !== 'plan' && name !== 'verify') return null
+    return {
+      name,
+      root: absolute(directory),
+      record: values.record && absolute(values.record),
+      json: format === 'json'
+    }
   } catch {
     return null
   }
@@ -304,12 +320,15 @@ export async function run(args: readonly string[], io: Terminal): Promise<ExitCo
     const planner = createChangePlanner(io.domain())
     if (command.name === 'apply') return await apply(command, planner, io)
     const { plan } = await planner.plan({ root: command.root, eftVersion: io.version })
-    for (const line of describe(plan)) io.out(line)
+    if (command.json) io.out(planDocument(plan, io.version))
+    else for (const line of describe(plan)) io.out(line)
     return 0
   } catch (error) {
     // Before the report nothing has been changed: the executor only throws while that holds.
     const code = error instanceof Error ? error.message : 'unknown'
-    io.out('Refused, nothing was changed: ' + (reasons[code] ?? printable(code)))
+    const refusal = 'Refused, nothing was changed: ' + (reasons[code] ?? printable(code))
+    if (command.json) io.error(refusal)
+    else io.out(refusal)
     return 1
   }
 }

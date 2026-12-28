@@ -13,6 +13,7 @@ import {
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
+import { Ajv2020, type ValidateFunction } from 'ajv/dist/2020.js'
 import { afterEach, describe, expect, test } from 'vitest'
 import { run, type Terminal } from '../packages/apply-cli/src/index.js'
 import { applyPlan } from '../packages/apply/src/index.js'
@@ -55,12 +56,15 @@ interface Session {
   io: Terminal
   text: () => string
   questions: string[]
+  errors: string[]
 }
 function session(answer = 'apply 1', interactive = true): Session {
   const lines: string[] = []
   const questions: string[] = []
+  const errors: string[] = []
   return {
     questions,
+    errors,
     text: () => lines.join('\n'),
     io: {
       cwd: tmpdir(),
@@ -68,6 +72,7 @@ function session(answer = 'apply 1', interactive = true): Session {
       interactive,
       domain: (): object => JSON.parse(readFileSync('schemas/v1/domain.schema.json', 'utf8')) as object,
       out: (line): void => void lines.push(line),
+      error: (line): void => void errors.push(line),
       ask: (question): Promise<string> => {
         questions.push(question)
         return Promise.resolve(answer)
@@ -386,5 +391,61 @@ describe.skipIf(!supported)('safe-apply verify', () => {
     expect(await run(['verify', copy(), '--record', join(temporary(), 'none')], s.io)).toBe(1)
     expect(s.text()).toContain('No applied change of this project is recorded there.')
     expect(await run(['verify', '.'], session().io)).toBe(2)
+  })
+})
+
+const published = (): ValidateFunction => {
+  const schema = JSON.parse(readFileSync('schemas/v1/setup.schema.json', 'utf8')) as object
+  return new Ajv2020({ strict: true, allowUnionTypes: true }).compile(schema)
+}
+describe('safe-apply --format json', () => {
+  test('gives the plan in the published shape, and leaves the copy alone', async () => {
+    const root = copy(false)
+    const state = snapshot(root)
+    const s = session()
+    expect(await run(['plan', root, '--format', 'json'], s.io)).toBe(0)
+    const document = JSON.parse(s.text()) as { changes: object[] }
+    const valid = published()
+    expect([valid(document), valid.errors]).toEqual([true, null])
+    expect(document.changes).toMatchObject([
+      { path: 'tsconfig.json', line: 3, addedLine: '"strict": true,', capabilityId: 'quality.type-safety' }
+    ])
+    expect(snapshot(root)).toEqual(state)
+  })
+  test('keeps a refusal out of the output, and is not offered where it asks', async () => {
+    const s = session()
+    expect(await run(['plan', join(temporary(), 'none'), '--format=json'], s.io)).toBe(1)
+    expect([s.text(), s.errors.length]).toEqual(['', 1])
+    for (const args of [
+      ['apply', '.', '--record', 'x', '--format', 'json'],
+      ['restore', '.', '--record', 'x', '--format', 'json'],
+      ['plan', '.', '--format', 'yaml']
+    ])
+      expect(await run(args, session().io)).toBe(2)
+  })
+})
+
+describe.skipIf(!supported)('safe-apply verify --format json', () => {
+  test('says what was verified, with the same exit code', async () => {
+    const root = copy()
+    const record = join(temporary(), 'record')
+    expect(await run(['apply', root, '--record', record], session().io)).toBe(0)
+    const read = async (code: number): Promise<object> => {
+      const s = session()
+      expect(await run(['verify', root, '--record', record, '--format', 'json'], s.io)).toBe(code)
+      const document = JSON.parse(s.text()) as object
+      const valid = published()
+      expect([valid(document), valid.errors]).toEqual([true, null])
+      return document
+    }
+    expect(await read(0)).toMatchObject({
+      verified: true,
+      operations: [{ file: 'yes', setting: 'yes' }],
+      changed: [{ before: 'unknown', after: 'compliant' }]
+    })
+    writeFileSync(join(root, 'tsconfig.json'), before)
+    expect(await read(3)).toMatchObject({ verified: false, operations: [{ file: 'no' }] })
+    rmSync(join(record, readdirSync(record)[0]!, 'note.json'))
+    expect(await read(3)).toMatchObject({ changed: null, incomparable: 'no-earlier-reading' })
   })
 })

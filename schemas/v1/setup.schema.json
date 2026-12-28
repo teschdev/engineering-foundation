@@ -1,0 +1,142 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:eft:setup:v1",
+  "$comment": "SPDX-License-Identifier: MPL-2.0",
+  "title": "SetupDocument",
+  "oneOf": [{ "$ref": "#/$defs/Plan" }, { "$ref": "#/$defs/Verify" }],
+  "$defs": {
+    "Scope": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "workspaceId"],
+          "properties": { "kind": { "const": "workspace" }, "workspaceId": { "type": "string" } }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "workspaceId", "projectId"],
+          "properties": {
+            "kind": { "const": "project" },
+            "workspaceId": { "type": "string" },
+            "projectId": { "type": "string" }
+          }
+        }
+      ]
+    },
+    "Target": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["capabilityId", "scope"],
+      "properties": { "capabilityId": { "type": "string" }, "scope": { "$ref": "#/$defs/Scope" } }
+    },
+    "Answer": { "enum": ["yes", "no", "unknown"] },
+    "Compliance": { "enum": ["compliant", "noncompliant", "unknown", "not-applicable", null] },
+    "Plan": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schemaVersion", "toolVersion", "command", "changes", "waiting", "left"],
+      "properties": {
+        "schemaVersion": { "const": "1.0.0" },
+        "toolVersion": { "type": "string" },
+        "command": { "const": "plan" },
+        "changes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["path", "line", "addedLine", "risk", "capabilityId", "scope"],
+            "properties": {
+              "path": { "type": "string" },
+              "line": { "type": "integer", "minimum": 1 },
+              "addedLine": { "type": "string" },
+              "risk": { "type": "string" },
+              "capabilityId": { "type": ["string", "null"] },
+              "scope": { "oneOf": [{ "$ref": "#/$defs/Scope" }, { "type": "null" }] }
+            }
+          }
+        },
+        "waiting": { "type": "array", "items": { "$ref": "#/$defs/Target" } },
+        "left": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["classification", "capabilityId", "scope"],
+            "properties": {
+              "classification": { "type": "string" },
+              "capabilityId": { "type": "string" },
+              "scope": { "$ref": "#/$defs/Scope" }
+            }
+          }
+        }
+      }
+    },
+    "Verify": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schemaVersion",
+        "toolVersion",
+        "command",
+        "verified",
+        "attempt",
+        "operations",
+        "changed",
+        "incomparable",
+        "partial"
+      ],
+      "properties": {
+        "schemaVersion": { "const": "1.0.0" },
+        "toolVersion": { "type": "string" },
+        "command": { "const": "verify" },
+        "verified": { "type": "boolean" },
+        "attempt": { "type": "string" },
+        "operations": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["path", "recorded", "file", "setting", "capabilityId", "scope"],
+            "properties": {
+              "path": { "type": "string" },
+              "recorded": {
+                "enum": [
+                  "pending",
+                  "prepared",
+                  "completed",
+                  "failed",
+                  "not-started",
+                  "indeterminate",
+                  "restored",
+                  "left-as-is"
+                ]
+              },
+              "file": { "$ref": "#/$defs/Answer" },
+              "setting": { "$ref": "#/$defs/Answer" },
+              "capabilityId": { "type": ["string", "null"] },
+              "scope": { "oneOf": [{ "$ref": "#/$defs/Scope" }, { "type": "null" }] }
+            }
+          }
+        },
+        "changed": {
+          "type": ["array", "null"],
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["capabilityId", "scope", "before", "after"],
+            "properties": {
+              "capabilityId": { "type": "string" },
+              "scope": { "$ref": "#/$defs/Scope" },
+              "before": { "$ref": "#/$defs/Compliance" },
+              "after": { "$ref": "#/$defs/Compliance" }
+            }
+          }
+        },
+        "incomparable": { "type": ["string", "null"], "pattern": "^[a-z-]+$" },
+        "partial": { "type": "boolean" }
+      }
+    }
+  }
+}

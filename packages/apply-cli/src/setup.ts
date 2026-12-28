@@ -34,6 +34,7 @@ export async function main(args: readonly string[], invocation: Invocation): Pro
     interactive: Boolean(process.stdin.isTTY && process.stdout.isTTY),
     domain: (): object => JSON.parse(readFileSync(schema, 'utf8')) as object,
     out: (text): void => void process.stdout.write(text + '\n'),
+    error: (text): void => void process.stderr.write(text + '\n'),
     async ask(question): Promise<string> {
       await discardPending(process.stdin)
       const line = createInterface({ input: process.stdin, output: process.stdout })

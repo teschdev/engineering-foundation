@@ -118,7 +118,8 @@ function stage(root: string): void {
     'README.md',
     'LICENSE',
     'schemas/v1/domain.schema.json',
-    'schemas/v1/report.schema.json'
+    'schemas/v1/report.schema.json',
+    'schemas/v1/setup.schema.json'
   ])
     cpSync(resource, join(root, resource))
   writeFileSync(
@@ -193,7 +194,7 @@ function inspect(): void {
   assert.deepEqual(Object.keys(direct).sort(), ['ajv', 'jsonc-parser', 'semver', 'typescript', 'yaml'])
   for (const p of paths) {
     assert(
-      /^package\/(?:package\.json$|LICENSE$|README\.md$|schemas\/v1\/(?:domain|report)\.schema\.json$|lib\/[\w/-]+\.(?:js|json)$|node_modules\/[\w-]+\/)/.test(
+      /^package\/(?:package\.json$|LICENSE$|README\.md$|schemas\/v1\/(?:domain|report|setup)\.schema\.json$|lib\/[\w/-]+\.(?:js|json)$|node_modules\/[\w-]+\/)/.test(
         p
       ),
       p
@@ -209,7 +210,8 @@ function inspect(): void {
     'LICENSE',
     'README.md',
     'schemas/v1/domain.schema.json',
-    'schemas/v1/report.schema.json'
+    'schemas/v1/report.schema.json',
+    'schemas/v1/setup.schema.json'
   ])
     assert(paths.includes('package/' + p), p)
   const modules = new Set(
@@ -294,6 +296,9 @@ async function journey(root: string, bin: string, dir: string): Promise<void> {
     })
   const before = fingerprint(copy)
   assert.equal(piped('plan', copy).status, 0)
+  const planned = piped('plan', copy, '--format', 'json')
+  assert.equal(planned.status, 0)
+  assert.equal(JSON.parse(planned.stdout).changes[0].path, 'tsconfig.json')
   assert.equal(piped('apply', copy, '--record', record).status, 1)
   assert.equal(piped('verify', copy, '--record', record).status, 1)
   assert.equal(fingerprint(copy), before)
@@ -307,7 +312,9 @@ async function journey(root: string, bin: string, dir: string): Promise<void> {
   const applied = await terminal(call('apply'), 'apply 1', copy)
   assert.equal(applied.status, 0, applied.out)
   assert.match(applied.out, /File holds the change: yes[\s\S]*Policy is met: yes/)
-  assert.equal(piped('verify', copy, '--record', record).status, 0)
+  const verified = piped('verify', copy, '--record', record, '--format', 'json')
+  assert.equal(verified.status, 0)
+  assert.equal(JSON.parse(verified.stdout).verified, true)
   const restored = await terminal(call('restore'), 'restore 1', copy)
   assert.equal(restored.status, 0, restored.out)
   assert.equal(readFileSync(join(copy, 'tsconfig.json'), 'utf8'), original)
