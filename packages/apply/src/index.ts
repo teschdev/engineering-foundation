@@ -122,10 +122,14 @@ export async function applyPlan(request: ApplyRequest, services: ApplyServices):
       let original: string | null = null
       if (!stopped && !mark(id, 'prepared')) reason = 'record-failed'
       else if (!stopped) {
+        let renamed = false
         try {
           checkFilesystem(root)
           if (!target.inPlace()) throw Error('moved')
-          const outcome = target.replace(before, after, names, (step) => at?.(step, path))
+          const outcome = target.replace(before, after, names, (step) => {
+            renamed ||= step !== 'staged'
+            at?.(step, path)
+          })
           if (outcome !== 'changed') original = beside
           if (outcome !== 'replaced') {
             state = outcome === 'changed' ? 'failed' : 'indeterminate'
@@ -137,9 +141,10 @@ export async function applyPlan(request: ApplyRequest, services: ApplyServices):
           }
         } catch (error) {
           // Whether the original moved is asked of the folder, not guessed from the step.
+          // Once renamed it stays moved, even if something removed the copy since.
           let moved = true
           try {
-            moved = target.has(names.aside)
+            moved = renamed || target.has(names.aside)
           } catch {
             moved = true
           }

@@ -297,4 +297,17 @@ describe.skipIf(!supported)('apply', () => {
     expect(report.operations.map((o) => o.state)).toEqual(['indeterminate', 'not-started'])
     expect(readdirSync(run.root)).toEqual([])
   })
+  test('never calls a moved file failed, even if the copy set aside disappears', async () => {
+    const run = await ready()
+    const report = await run.apply((step, path) => {
+      if (step !== 'aside' || path !== first) return
+      const app = join(run.root, 'apps/a')
+      for (const name of readdirSync(app)) if (name.endsWith('.aside')) rmSync(join(app, name))
+    })
+    expect(report.operations.map((o) => [o.state, o.locked])).toEqual([
+      ['indeterminate', true],
+      ['not-started', false]
+    ])
+    expect(existsSync(join(run.root, first))).toBe(false)
+  })
 })
