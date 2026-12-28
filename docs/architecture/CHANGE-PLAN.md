@@ -2,7 +2,7 @@
 # Change plan (M11)
 
 A change plan lists what could change in a project, derived from a baseline. It is a
-proposal: it is not consent, and nothing in EFT applies it.
+proposal: it is not consent. Applying one is described in [safe apply](SAFE-APPLY.md).
 
 - **Operations:** insert one absent boolean (`compilerOptions.strict` or
   `angularCompilerOptions.strictTemplates`) in a strict JSON file, or create one guidance
@@ -32,4 +32,4 @@ configuration, and overrides in configurations that inherit the file. It writes 
 - A `tsconfig.json` with comments is not edited, and its current settings are reported as
   still to investigate. New projects from some tools ship with such comments.
 - "Absent" means off only up to TypeScript 5 and Angular 21. The planner proposes only for those majors, proven by a lockfile or installed package.
-- There is no command line, import, consent or application.
+- The plan itself has no import, consent or application. See [safe apply](SAFE-APPLY.md).

@@ -35,7 +35,10 @@ const reasons: Record<string, string> = {
   'unsafe-target': 'A file is not a plain, writable file of yours with a single name.',
   'stale-or-altered-plan': 'The project changed after the plan was shown. Run the command again.',
   'journal-inside-project': 'The record folder has to be outside the project.',
-  'journal-not-private': 'The record folder has to be yours alone (chmod 700).'
+  'journal-not-private': 'The record folder has to be yours alone (chmod 700).',
+  'journal-parent-missing': 'The folder that is to hold the record folder does not exist.',
+  'invalid-root': 'The directory does not exist, or its path goes through a link.',
+  'unrecognized-workspace': 'No supported project was found in this directory.'
 }
 // Paths come from the project being read, so nothing they hold may drive the terminal.
 const printable = (text: string): string => text.replace(/[\p{Cc}\p{Cf}]/gu, '?')
@@ -54,13 +57,14 @@ function describe(plan: ChangePlan): string[] {
       )
   const planned = new Set(operations.map((o) => o.id))
   const others = intents.filter((i) => i.operationId === null || !planned.has(i.operationId))
-  if (others.length) {
-    lines.push('Left for you:')
-    for (const { target, classification } of others)
-      lines.push(
-        `  ${classification}: ${target.capabilityId} (${printable(target.scope.kind === 'project' ? target.scope.projectId : 'workspace')})`
-      )
-  }
+  const named = ({ target }: (typeof others)[number]): string =>
+    `${target.capabilityId} (${printable(target.scope.kind === 'project' ? target.scope.projectId : 'workspace')})`
+  const waiting = others.filter((i) => i.deferred)
+  if (waiting.length) lines.push('Waiting for another run, one change per file at a time:')
+  for (const intent of waiting) lines.push('  ' + named(intent))
+  const left = others.filter((i) => !i.deferred)
+  if (left.length) lines.push('Left for you:')
+  for (const intent of left) lines.push(`  ${intent.classification}: ${named(intent)}`)
   return lines
 }
 
@@ -109,7 +113,7 @@ async function apply(command: Command, planner: ChangePlanner, io: Terminal): Pr
     io.out('Refused: applying needs a person at an interactive terminal.')
     return 1
   }
-  preflight(root)
+  preflight(root, record!)
   const request = { root, eftVersion: io.version }
   const { plan } = await planner.plan(request)
   const { operations } = plan.content
@@ -140,6 +144,8 @@ async function apply(command: Command, planner: ChangePlanner, io: Terminal): Pr
   )
   const { lines, code } = outcome(report)
   for (const line of lines) io.out(line)
+  if (code === 0 && plan.content.intents.some((i) => i.deferred))
+    io.out('More changes are waiting. Run apply again to see them.')
   return code
 }
 

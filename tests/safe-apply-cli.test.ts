@@ -119,6 +119,47 @@ describe.skipIf(!supported)('safe-apply apply', () => {
       expect([s.questions, snapshot(root)]).toEqual([[], state])
     }
   })
+  test('refuses a bad record folder before asking', async () => {
+    const root = copy()
+    for (const record of [join(temporary(), 'missing', 'record'), join(root, 'record')]) {
+      const s = session()
+      expect(await run(['apply', root, '--record', record], s.io)).toBe(1)
+      expect(s.questions).toEqual([])
+      expect(s.text()).toMatch(/record folder/u)
+    }
+  })
+  test('says that a second change in one file waits for another run', async () => {
+    const root = copy()
+    writeFileSync(
+      join(root, 'package.json'),
+      JSON.stringify({
+        name: 'sample',
+        dependencies: { '@angular/core': '19.2.0' },
+        devDependencies: { typescript: '5.9.3' }
+      })
+    )
+    writeFileSync(
+      join(root, 'package-lock.json'),
+      JSON.stringify({
+        lockfileVersion: 3,
+        packages: {
+          'node_modules/typescript': { version: '5.9.3' },
+          'node_modules/@angular/core': { version: '19.2.0' }
+        }
+      })
+    )
+    writeFileSync(
+      join(root, 'tsconfig.json'),
+      '{\n  "compilerOptions": {\n    "target": "es2022"\n  },\n  "angularCompilerOptions": {\n    "strictInjectionParameters": true\n  }\n}\n'
+    )
+    const s = session()
+    expect(await run(start(root), s.io)).toBe(0)
+    expect(s.text()).toContain('Waiting for another run')
+    expect(s.text()).toContain('Run apply again')
+    const next = session()
+    expect(await run(['plan', root], next.io)).toBe(0)
+    expect(next.text()).toContain('strictTemplates')
+  })
   test('refuses in words when the file changes while the person reads', async () => {
     const root = copy()
     const s = session()

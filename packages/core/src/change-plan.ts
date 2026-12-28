@@ -18,7 +18,7 @@ export interface ChangePlanContent {
   readonly conflicts: ChangeSet['conflicts']
   readonly operations: readonly PlannedOperation[]
 }
-/** A proposal. It is not consent, and nothing in EFT applies it. */
+/** A proposal. It is not consent: applying it needs that, separately. */
 export interface ChangePlan {
   readonly format: 'urn:eft:change-plan'
   readonly version: '1.0.0'

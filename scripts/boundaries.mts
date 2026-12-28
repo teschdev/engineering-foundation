@@ -18,7 +18,7 @@ const rules: Record<string, string[]> = {
   discovery, 'adapter-repository': [contracts],
   'adapter-javascript': [repository], 'adapter-typescript': [repository, 'typescript'],
   'adapter-angular': [repository, 'semver'],
-  // Nothing lists '@eft/apply' or the writing modules but apply itself.
+  // Only apply imports the writing modules, and only the separate command imports apply.
   apply: ['@eft/core', '@eft/assessment', '@eft/infrastructure/journal', '@eft/infrastructure/writer'],
   'apply-cli': ['@eft/apply', '@eft/assessment', '@eft/core', 'node:fs', 'node:util', 'node:path', 'node:readline/promises'],
   assessment: [...discovery, repository, '@eft/core', '@eft/discovery', 'ajv/dist/2020.js']
