@@ -8,6 +8,8 @@ export interface Edge {
   to?: string
   /** A package, a Node module or an asset: nothing that could import back. */
   external?: boolean
+  /** Written as `require`, which import restrictions do not cover. */
+  required?: boolean
   specifier: string
   kind: 'value' | 'type' | 'dynamic'
   line: number
@@ -45,25 +47,48 @@ const packageOf = (spec: string): string =>
     .slice(0, spec.startsWith('@') ? 2 : 1)
     .join('/')
 
-/** The packages the manifests declare, and those that are code of this scope. */
+/** A dependency given by a place on disk or in the workspace is code of the project, not a package. */
+const linked = /^(file|link|workspace|portal):|^\.|^\//
+const installed = /(^|\/)node_modules\//
+
+/** The packages the manifests declare, and the names that are code of the project. */
 function packages(view: View): { declared: Set<string>; own: Set<string> } {
   const declared = new Set<string>()
   const own = new Set<string>()
+  const aliased: [string, string][] = []
   for (const [path, doc] of view.files) {
-    if (!/(^|\/)package\.json$/.test(path)) continue
-    if (view.owns(path) && typeof doc.name === 'string') own.add(doc.name)
+    if (!/(^|\/)package\.json$/.test(path) || installed.test(path)) continue
+    // Also a sibling package: a cycle through it cannot be followed, so it is not an outside one.
+    if (typeof doc.name === 'string') own.add(doc.name)
     for (const section of sections)
-      for (const name of Object.keys(record(doc[section]))) {
+      for (const [name, version] of Object.entries(record(doc[section]))) {
         declared.add(name)
+        if (typeof version === 'string' && linked.test(version)) own.add(name)
+        if (typeof version === 'string' && version.startsWith('npm:'))
+          aliased.push([name, version.slice(4, version.lastIndexOf('@'))])
         // Types declared for a package tell that the package is used, also when it comes with another.
         if (name.startsWith('@types/')) declared.add(name.slice(7).replace(/^(.+)__/, '@$1/'))
       }
   }
+  for (const [name, target] of aliased) if (own.has(target)) own.add(name)
   return { declared, own }
+}
+
+/** Every name a source file could be imported by when an alias or a base folder shortens its path. */
+function shortened(view: View): Set<string> {
+  const names = new Set<string>()
+  for (const path of view.texts.keys()) {
+    if (!/\.[cm]?[jt]sx?$/.test(path) || installed.test(path)) continue
+    const parts = path.replace(/(\.d)?\.[cm]?[jt]sx?$/, '').split('/')
+    if (parts.at(-1) === 'index') parts.pop()
+    for (let i = 0; i < parts.length; i++) names.add(parts.slice(i).join('/'))
+  }
+  return names
 }
 
 export function graph(view: View): Graph {
   const { declared, own } = packages(view)
+  const localNames = shortened(view)
   const nodes: string[] = []
   const edges: Edge[] = []
   const issues = new Set<string>()
@@ -78,19 +103,17 @@ export function graph(view: View): Graph {
     if (/^\.\.?(\/|$)/.test(spec)) {
       if (!asset.test(spec)) return false
       const target = relative(from, spec)
-      return target !== undefined && !view.blocked.has(target)
+      // Something on disk under that name that was not followed may be code.
+      return target !== undefined && !view.blocked.has(target) && !localNames.has(target)
     }
-    if (spec.startsWith('node:') || builtins.has(packageOf(spec))) return true
-    // An alias or a folder under baseUrl may hide local code behind the name of a package.
+    if (spec.startsWith('node:')) return true
+    // An alias or a base folder, in a configuration read or not, may put local code behind a bare name.
     const aliased = paths.some(([pattern]) => {
       const [prefix = '', suffix] = pattern.split('*')
       return suffix === undefined ? spec === pattern : spec.startsWith(prefix) && spec.endsWith(suffix)
     })
-    const under = typeof base?.value === 'string' ? relative(base.source, base.value + '/' + spec) : undefined
-    const local =
-      under !== undefined &&
-      [...view.texts.keys()].some((p) => p.startsWith(under + '.') || p.startsWith(under + '/'))
-    return !aliased && !local && declared.has(packageOf(spec)) && !own.has(packageOf(spec))
+    if (aliased || localNames.has(spec) || own.has(packageOf(spec))) return false
+    return builtins.has(packageOf(spec)) || declared.has(packageOf(spec))
   }
   function resolve(from: string, spec: string): string | undefined {
     let path = /^\.\.?\//.test(spec) ? relative(from, spec) : undefined
@@ -134,15 +157,18 @@ export function graph(view: View): Graph {
       path + '.ts',
       path + '.tsx',
       path + '.js',
-      path + '.cjs',
-      path + '.mjs',
-      path + '.jsx',
       path + '/index.ts',
       path + '/index.js'
     ]
     if (path.endsWith('.js')) candidates.push(path.slice(0, -3) + '.ts')
     if (candidates.some((p) => view.blocked.has(p))) return
-    const found = candidates.filter((p) => view.texts.has(p) && /\.[cm]?[jt]sx?$/.test(p))
+    const among = (list: string[]): string[] =>
+      list.filter((p) => view.texts.has(p) && /\.[cm]?[jt]sx?$/.test(p))
+    let found = among(candidates)
+    // A folder whose manifest names another entry is not followed through its index.
+    if (found[0]?.startsWith(path + '/index.') && record(view.files.get(path + '/package.json')).main) return
+    // Tried only when the usual names give nothing, so that they never make a resolution ambiguous.
+    if (!found.length) found = among([path + '.cjs', path + '.mjs', path + '.jsx'])
     return found.length === 1 ? found[0] : undefined
   }
   for (const [from, text] of view.texts) {
@@ -159,7 +185,7 @@ export function graph(view: View): Graph {
     nodes.push(from)
     if (file.referencedFiles.length || file.typeReferenceDirectives.length)
       issues.add('unsupported-reference')
-    function add(node: ts.Node | undefined, kind: Edge['kind']): void {
+    function add(node: ts.Node | undefined, kind: Edge['kind'], required = false): void {
       if (!node || !ts.isStringLiteralLike(node) || node.text.length > 512 || !file) {
         issues.add('computed-import')
         return
@@ -173,6 +199,7 @@ export function graph(view: View): Graph {
         specifier: node.text,
         ...(to ? { to } : {}),
         ...(outside ? { external: true } : {}),
+        ...(required ? { required: true } : {}),
         line: file.getLineAndCharacterOfPosition(node.pos).line + 1
       })
     }
@@ -206,7 +233,8 @@ export function graph(view: View): Graph {
         )
       } else if (ts.isCallExpression(n)) {
         if (n.expression.kind === ts.SyntaxKind.ImportKeyword) add(n.arguments[0], 'dynamic')
-        if (ts.isIdentifier(n.expression) && n.expression.text === 'require') add(n.arguments[0], 'value')
+        if (ts.isIdentifier(n.expression) && n.expression.text === 'require')
+          add(n.arguments[0], 'value', true)
       } else if (ts.isImportEqualsDeclaration(n) || ts.isImportTypeNode(n)) issues.add('unsupported-import')
       ts.forEachChild(n, (child) => {
         stack.push(child)
@@ -310,16 +338,19 @@ export function circular(view: View, out: Observer): void {
   }
   // What decides is above; the listing takes only the room that is left, unresolved imports first.
   let room = listed - found.size
-  for (const path of nodes.slice(0, Math.max(0, room))) out.fact(path, 'source')
-  room -= nodes.length
-  for (const edge of followed.toSorted((a, b) => Number(!!a.to) - Number(!!b.to)).slice(0, Math.max(0, room)))
-    out.fact(
-      edge.from,
-      'import',
-      { kind: edge.kind, target: edge.to ?? null },
-      'static-analysis',
-      'line ' + edge.line
-    )
+  const list = (edge: Edge): void => {
+    if (room-- > 0)
+      out.fact(
+        edge.from,
+        'import',
+        { kind: edge.kind, target: edge.to ?? null },
+        'static-analysis',
+        'line ' + edge.line
+      )
+  }
+  followed.filter((e) => !e.to).forEach(list)
+  for (const path of nodes) if (room-- > 0) out.fact(path, 'source')
+  followed.filter((e) => e.to).forEach(list)
   out.control('unknown', 'verified')
 }
 
@@ -359,7 +390,7 @@ export function boundaries(view: View, out: Observer): void {
   )
   const { edges, issues } = graph(view)
   for (const issue of issues) out.limit(issue)
-  for (const edge of edges) {
+  for (const edge of edges.filter((e) => !e.required)) {
     if (edge.kind !== 'dynamic' && paths.includes(edge.specifier)) {
       out.fact(edge.from, 'restricted-import', { ruleSource: file }, 'static-analysis', 'line ' + edge.line)
       out.finding('declared-restriction-match', 'risk')
@@ -367,6 +398,8 @@ export function boundaries(view: View, out: Observer): void {
   }
   out.control(
     'present',
-    edges.some((e) => paths.includes(e.specifier) && e.kind !== 'dynamic') ? 'verified' : 'configured'
+    edges.some((e) => !e.required && paths.includes(e.specifier) && e.kind !== 'dynamic')
+      ? 'verified'
+      : 'configured'
   )
 }
