@@ -491,7 +491,7 @@ describe('safe-apply in CI and on hostile projects', () => {
     await run(['apply', root, '--record', join(temporary(), 'record')], s.io)
     expect([s.questions, snapshot(root)]).toEqual([[], state])
   })
-  test('keeps the terminal from obeying the name of the directory', async () => {
+  test.skipIf(!supported)('keeps the terminal from obeying the name of the directory', async () => {
     const escape = String.fromCharCode(27)
     const root = join(temporary(), 'copy' + escape + '[2J')
     cpSync(copy(), root, { recursive: true })
