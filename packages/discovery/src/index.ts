@@ -25,7 +25,7 @@ const unreadLocks = { matches: (name: string): boolean => /^(yarn\.lock|bun\.loc
 // Documents in formats that are not read, so that the report does not say they are missing.
 const unreadDocuments = {
   matches: (name: string): boolean =>
-    /^readme([_-][\w-]+)?(\.(mdx?|markdown|rdoc|rst|adoc|asciidoc|txt|org|html))?$/i.test(name) ||
+    /^readme(?!.*\.([cm]?[jt]sx?|json)$)([._-][\w-]+)*$/i.test(name) ||
     /(architecture|arquitetura)[^/]*\.(mdx|markdown|rst|adoc|asciidoc|txt|org|pdf|png|jpe?g|svg|drawio|html)$/i.test(name) ||
     /^(architecture|arquitetura)$/i.test(name),
   skip: []

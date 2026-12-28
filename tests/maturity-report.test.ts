@@ -255,13 +255,17 @@ describe.skipIf(process.platform !== 'linux')('maturity report', () => {
       expect(await report(root)).not.toMatch(/Not found +architecture/u)
     }
   )
-  test.each(['README.markdown', 'README.mdx', 'README.rdoc', 'README_PT.md'])(
-    'takes %s for a README',
-    async (file) => {
-      const root = project({ ...sample, [file]: 'x\n' })
-      expect(await report(root)).not.toMatch(/Not found +README/u)
-    }
-  )
+  test.each([
+    'README.markdown',
+    'README.mdx',
+    'README.rdoc',
+    'README_PT.md',
+    'README.pt-BR.md',
+    'README.pt-BR.rst'
+  ])('takes %s for a README', async (file) => {
+    const root = project({ ...sample, [file]: 'x\n' })
+    expect(await report(root)).not.toMatch(/Not found +README/u)
+  })
   test('shows a lint configuration written in code', async () => {
     const root = project({
       ...sample,
