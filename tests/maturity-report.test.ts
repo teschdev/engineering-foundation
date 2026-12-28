@@ -237,6 +237,38 @@ describe.skipIf(process.platform !== 'linux')('maturity report', () => {
     const text = await report(root)
     expect(text).not.toMatch(/Not found +(README|architecture|instructions)/u)
   })
+  test.each([
+    'docs/adr/0001-db.rst',
+    'docs/architecture/c4.drawio',
+    'docs/architecture.mdx',
+    'docs/architecture.png',
+    'docs/system-architecture.md',
+    'ARCHITECTURE_OVERVIEW.md'
+  ])('takes %s for an architecture document', async (file) => {
+    const root = project({ ...sample, [file]: 'x\n' })
+    expect(await report(root)).not.toMatch(/Not found +architecture/u)
+  })
+  test.each(['## System Architecture', '## 2. Architecture', 'Architecture\n===='])(
+    'sees the heading %j',
+    async (heading) => {
+      const root = project({ ...sample, 'README.md': `# X\n\n${heading}\n\nParts.\n` })
+      expect(await report(root)).not.toMatch(/Not found +architecture/u)
+    }
+  )
+  test.each(['README.markdown', 'README.mdx', 'README.rdoc', 'README_PT.md'])(
+    'takes %s for a README',
+    async (file) => {
+      const root = project({ ...sample, [file]: 'x\n' })
+      expect(await report(root)).not.toMatch(/Not found +README/u)
+    }
+  )
+  test('shows a lint configuration written in code', async () => {
+    const root = project({
+      ...sample,
+      'eslint.config.mjs': "import js from '@eslint/js'\nexport default [js.configs.recommended]\n"
+    })
+    expect(await report(root)).toMatch(/Found +ESLint Configuration \([^)]*eslint\.config\.mjs/u)
+  })
   test('sees an architecture section inside the README', async () => {
     const root = project({ ...sample, 'README.md': '# X\n\n## Architecture\n\nOne part.\n' })
     expect(await report(root)).not.toMatch(/Not found +(README|architecture)/u)

@@ -106,7 +106,11 @@ function collect(report: Audit, scope: string): Map<string, Item> {
     const scoped = scope ? { evidence: observed, risks: all } : ownOfWorkspace(report, id, observed, all)
     const kept = withoutAside(observed, scoped)
     // A lint configuration is there to be seen, also when its rules cannot be judged.
-    const configured = kept.evidence.some((e) => e.description === 'lint-rules')
+    const configured = kept.evidence.some(
+      (e) =>
+        e.description === 'lint-rules' ||
+        (id === 'quality.lint' && e.description === 'executable-configuration')
+    )
     const present =
       configured ||
       (own.some((e) => e.assessment.availability === 'present') &&
@@ -303,7 +307,6 @@ function nextSteps(
   return lines
 }
 
-/** One page over an audit already validated. It adds no observation of its own. */
 /** Whether the audit saw a document, or could not finish looking for it. */
 function seen(report: Audit, capability: string): boolean {
   return report.result.executions.some(
@@ -314,6 +317,7 @@ function seen(report: Audit, capability: string): boolean {
   )
 }
 
+/** One page over an audit already validated. It adds no observation of its own. */
 export function summary(report: Audit, found: readonly Note[] = []): string {
   const notes = found.filter((n) => n.layer !== 4 || !seen(report, n.capability))
   const all = report.result.workspace.projects

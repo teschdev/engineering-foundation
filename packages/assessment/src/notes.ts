@@ -485,12 +485,12 @@ function documentNotes(snapshot: Snapshot): Note[] {
   const paths = [...snapshot.texts.keys(), ...snapshot.markers].filter((path) => !aside.test(path))
   const missing = (
     capability: string,
-    name: RegExp,
+    exists: boolean,
     text: string,
     where: string,
     step: Omit<Step, 'rank'>
   ): Note[] =>
-    paths.some((path) => name.test(path))
+    exists
       ? []
       : [
           {
@@ -503,10 +503,25 @@ function documentNotes(snapshot: Snapshot): Note[] {
             step: { rank: 5, ...step }
           }
         ]
+  const named = (name: RegExp): boolean => paths.some((path) => name.test(path))
+  // In doubt the document exists: a folder, a file or a heading that speaks of architecture will do.
+  const architecture =
+    named(
+      /(architecture|arquitetura)[^/]*\.(mdx?|markdown|rst|adoc|asciidoc|txt|org|pdf|png|jpe?g|svg|drawio|html)$/i
+    ) ||
+    named(/(^|\/)(architecture|arquitetura)$|\.(puml|mmd)$/i) ||
+    [...snapshot.directories].some(
+      (dir) =>
+        !aside.test(dir + '/') &&
+        /(^|\/)([^/]*(architecture|arquitetura)[^/]*|adrs?|decisions)(\/|$)/i.test(dir)
+    ) ||
+    [...snapshot.texts].some(
+      ([path, content]) => !aside.test(path) && /\.md$/i.test(path) && headsArchitecture(content)
+    )
   return [
     ...missing(
       'documentation.readme',
-      /^(docs\/|\.github\/)?readme(\.|$)/i,
+      named(/^(docs\/|\.github\/)?readme([_-][\w-]+)?(\.[a-z]+)?$/i),
       'README',
       'the root, docs, .github',
       {
@@ -517,7 +532,7 @@ function documentNotes(snapshot: Snapshot): Note[] {
     ),
     ...missing(
       'documentation.architecture',
-      /(^|\/)(architecture|arquitetura|adr|decisions?)(\/|[-.]|$)|\.(puml|mmd)$/i,
+      architecture,
       'architecture document',
       'file and folder names, Markdown headings',
       {
@@ -528,7 +543,9 @@ function documentNotes(snapshot: Snapshot): Note[] {
     ),
     ...missing(
       'documentation.agent-instructions',
-      /(^|\/)(AGENTS\.md|CLAUDE\.md|\.cursorrules|copilot-instructions\.md|[^/]+\.instructions\.md|[^/]+\.mdc)$/i,
+      named(
+        /(^|\/)(AGENTS?\.md|CLAUDE\.md|GEMINI\.md|\.cursorrules|\.windsurfrules|copilot-instructions\.md|[^/]+\.instructions\.md|[^/]+\.mdc)$/i
+      ),
       'instructions for agents',
       'AGENTS.md, CLAUDE.md, Copilot and Cursor files',
       {
@@ -538,6 +555,16 @@ function documentNotes(snapshot: Snapshot): Note[] {
       }
     )
   ]
+}
+
+/** A Markdown heading, of either style, that speaks of architecture. */
+function headsArchitecture(text: string): boolean {
+  const lines = text.split('\n')
+  const about = /architecture|arquitetura/i
+  return lines.some(
+    (line, i) =>
+      about.test(line) && (/^ {0,3}#{1,6}\s/.test(line) || /^ {0,3}(=+|-+)\s*$/.test(lines[i + 1] ?? ''))
+  )
 }
 
 export function notes(snapshot: Snapshot, workspace: Workspace): Note[] {
