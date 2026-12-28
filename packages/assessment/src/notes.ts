@@ -14,6 +14,15 @@ export interface Note {
   readonly capability: string
   readonly text: string
   readonly files: readonly string[]
+  /** What to do about it, for the next steps of the report. */
+  readonly step: Step
+}
+export interface Step {
+  /** Lower comes first: what cannot work, then what gates a change, then what measures it. */
+  readonly rank: number
+  readonly title: string
+  readonly why: string
+  readonly how: string
 }
 
 type Data = Record<string, unknown>
@@ -142,6 +151,10 @@ function declared(snapshot: Snapshot, dir: string, packages: readonly string[]):
   })
 }
 
+function manager(snapshot: Snapshot, dir: string): 'npm' | 'pnpm' | 'yarn' {
+  if (otherManager(snapshot)) return 'yarn'
+  return upwards(dir).some((at) => snapshot.files.has(within(at, 'pnpm-lock.yaml'))) ? 'pnpm' : 'npm'
+}
 function broken(snapshot: Snapshot, dir: string): Note[] {
   const file = within(dir, 'package.json')
   const scripts = data(snapshot.files.get(file)?.['scripts'])
@@ -154,13 +167,20 @@ function broken(snapshot: Snapshot, dir: string): Note[] {
       const packages = Object.hasOwn(providers, word) ? providers[word]! : undefined
       return !!packages && !declared(snapshot, dir, packages) && absentFromLock(snapshot, dir, packages)
     })
+    const install = binary && (manager(snapshot, dir) === 'pnpm' ? 'pnpm add -D' : 'npm install --save-dev')
     if (binary)
       notes.push({
         state: 'Broken',
         project: dir,
         ...concerns[kind]!,
         text: `"${name}" script calls ${binary}, which is not in package.json or the lock file`,
-        files: [file]
+        files: [file],
+        step: {
+          rank: 0,
+          title: `Make the "${name}" script work`,
+          why: `it calls ${binary}, which a clean install does not provide`,
+          how: `${install} ${providers[binary]![0]}, configure it, then run ${manager(snapshot, dir)} run ${name}`
+        }
       })
   }
   return notes
@@ -243,6 +263,7 @@ function ciNotes(snapshot: Snapshot): Note[] {
       for (const [name, text] of Object.entries(data(manifest['scripts'])))
         if (typeof text === 'string') scripts.set(name, [...(scripts.get(name) ?? []), text])
   const gates: string[] = []
+  const onPullRequest: string[] = []
   const seen: Seen = { lint: false, test: false, hidden: false }
   const visited = new Set<string>()
   for (const [path, document] of snapshot.files) {
@@ -260,6 +281,7 @@ function ciNotes(snapshot: Snapshot): Note[] {
     )
     if (!gating) continue
     gates.push(path)
+    if (triggers.some((t) => t !== 'push' && String(t).startsWith('pull_request'))) onPullRequest.push(path)
     for (const job of Object.values(data(document['jobs'])).map(data)) {
       if (job['uses'] !== undefined) seen.hidden = true
       for (const step of (Array.isArray(job['steps']) ? job['steps'] : []).map(data)) {
@@ -273,27 +295,67 @@ function ciNotes(snapshot: Snapshot): Note[] {
       }
     }
   }
-  const note = (text: string, capability: string, files: string[]): Note => ({
+  const note = (text: string, capability: string, files: string[], step: Step): Note => ({
     state: 'Not found',
     project: '',
     layer: 3,
     capability,
     text,
-    files
+    files,
+    step
   })
   if (!gates.length)
-    return [note('workflow on push or pull request', 'verification.ci', ['.github/workflows'])]
+    return [
+      note('workflow on push or pull request', 'verification.ci', ['.github/workflows'], {
+        rank: 1,
+        title: 'Check every change automatically',
+        why: 'no GitHub workflow was found that runs on a push or a pull request',
+        how: 'add .github/workflows/ci.yml that runs on pull_request: install, lint, test and build'
+      })
+    ]
   if (seen.hidden) return []
   gates.sort()
+  const workflow = [...onPullRequest].sort()[0] ?? gates[0]!
+  const run = manager(snapshot, '.')
+  const scripted = (name: string): boolean => typeof data(rootScripts)[name] === 'string'
+  const rootScripts = snapshot.files.get('package.json')?.['scripts']
+  const add = (name: 'lint' | 'test'): string =>
+    scripted(name)
+      ? `once "${run} run ${name}" passes on your machine, add it as a step in ${workflow}`
+      : `add a "${name}" script to package.json, then a step that runs it in ${workflow}`
   return [
-    ...(seen.lint ? [] : [note('lint step in CI', 'verification.ci', gates)]),
-    ...(seen.test ? [] : [note('test step in CI', 'verification.ci', gates)])
+    ...(seen.test
+      ? []
+      : [
+          note('test step in CI', 'verification.ci', gates, {
+            rank: 1,
+            title: 'Run the tests in CI',
+            why: 'a change that breaks them can be merged unnoticed',
+            how: add('test')
+          })
+        ]),
+    ...(seen.lint
+      ? []
+      : [
+          note('lint step in CI', 'verification.ci', gates, {
+            rank: 1.5,
+            title: 'Run lint in CI',
+            why: 'no workflow that runs on a push or a pull request does',
+            how: add('lint')
+          })
+        ])
   ]
 }
 
 // Modules a runner configuration may load that cannot set a threshold.
 const known =
   /^(path|node:[\w/]+|vite|vitest(\/config)?|karma-[\w-]+|@angular-devkit\/build-angular(\/plugins\/karma)?|@vitejs\/[\w-]+|@analogjs\/[\w/-]+)$/u
+
+const thresholds: Record<string, string> = {
+  jest: 'add coverageThreshold to the jest configuration, starting from what "jest --coverage" reports',
+  vitest: 'add test.coverage.thresholds to the Vitest configuration, starting from the current numbers',
+  karma: 'add coverageReporter.check.global to the Karma configuration, starting from the current numbers'
+}
 
 function coverageNotes(snapshot: Snapshot, dir: string): Note[] {
   const file = within(dir, 'package.json')
@@ -348,7 +410,13 @@ function coverageNotes(snapshot: Snapshot, dir: string): Note[] {
       layer: 2,
       capability: 'quality.test-coverage',
       text: 'coverage threshold',
-      files: files.sort()
+      files: files.sort(),
+      step: {
+        rank: 3,
+        title: 'Set a minimum test coverage',
+        why: 'without one, coverage can fall and nothing fails',
+        how: thresholds[runners.find((r) => sections.some((s) => Object.hasOwn(data(manifest[s]), r)))!]!
+      }
     }
   ]
 }

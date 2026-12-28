@@ -413,3 +413,39 @@ describe.skipIf(process.platform !== 'linux')('maturity report claims nothing in
     expect(text.slice(text.indexOf('3. Verification'))).toContain('"build" script calls nest')
   })
 })
+
+describe.skipIf(process.platform !== 'linux')('next steps', () => {
+  const steps = (text: string): string[] =>
+    (text.split('\nNext steps\n')[1] ?? '').split('\n').filter((l) => /^[1-9]\. /u.test(l))
+
+  test('match the public example and its page', async () => {
+    const text = await report(join(process.cwd(), 'examples/maturity-report'))
+    expect(readFileSync('docs/MATURITY-REPORT.md', 'utf8')).toContain('```text\n' + text + '\n```')
+    expect(steps(text)).toEqual([
+      '1. Make the "lint" script work',
+      '2. Run lint in CI',
+      '3. Turn on strict type checks'
+    ])
+    expect(text).toContain('(+1 more after these)')
+    expect(text.split('\n').length).toBeLessThanOrEqual(60)
+  })
+  test('name the project they belong to, and do not repeat it for the workspace', async () => {
+    const root = project({
+      'package.json': JSON.stringify({ name: 'root', private: true, workspaces: ['packages/*'] }),
+      'packages/a/package.json': JSON.stringify({ name: 'a', devDependencies: { typescript: '5.9.3' } }),
+      'packages/a/tsconfig.json': '{"compilerOptions":{"strict":false}}'
+    })
+    const found = steps(await report(root)).filter((l) => l.includes('strict type'))
+    expect(found).toEqual([expect.stringMatching(/in packages\/a$/u)])
+  })
+  test('say there is none rather than make one up from what is unknown', async () => {
+    const root = project({
+      'package.json': JSON.stringify({ name: 'x', scripts: { check: './check.sh' } }),
+      '.github/workflows/ci.yml':
+        'on: [push]\njobs:\n  a:\n    runs-on: x\n    steps:\n      - run: ./check.sh\n'
+    })
+    const text = await report(root)
+    expect(steps(text)).toEqual([])
+    expect(text).toContain('Next steps\nNone: nothing was found broken, missing or below the policy.')
+  })
+})

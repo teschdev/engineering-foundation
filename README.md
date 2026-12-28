@@ -34,7 +34,7 @@ eft="$consumer/node_modules/.bin/engineering-foundation"
 "$eft" plan "$target"
 ```
 
-For a one page view of where a project stands, run `"$eft" report "$target"`.
+For a one page view of where a project stands and what to do next, run `"$eft" report "$target"` (see the [maturity report](docs/MATURITY-REPORT.md)).
 
 1. **Detect** lists the workspace, projects and technology observations. Compare declared ranges, resolved versions and installed versions separately.
 2. **Audit** compares evidence against Community policy `eft.community@0.1.0`. Layer 1 focuses on code and architecture. Filters narrow what you see after full execution.

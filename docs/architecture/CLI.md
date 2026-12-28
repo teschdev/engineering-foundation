@@ -185,3 +185,6 @@ lock file. `Not found`: no lint or test step in the GitHub workflows that run on
 request (a push of tags alone does not count), or no coverage threshold in the places the line names. Nothing is noted in doubt: a step
 that may hide a check (shell script, `make`, unknown action, reusable workflow), a configuration
 that builds on another, or anything left unread. These notes are not part of `audit` or its JSON.
+
+It ends with at most three next steps, each with why and how, taken only from broken scripts,
+missing checks and policy gaps. See the [maturity report](../MATURITY-REPORT.md) for an example.

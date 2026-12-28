@@ -177,6 +177,68 @@ function section(report: Audit, title: string, items: Map<string, Item>, notes: 
   return lines
 }
 
+type Step = Note['step']
+const shownSteps = 3
+// What to do about a gap of the policy. The files are the ones that show it.
+const remedies: Record<string, (files: string) => Step> = {
+  'quality.type-safety': (files) => ({
+    rank: 2,
+    title: 'Turn on strict type checks',
+    why: 'the compiler lets null and untyped values through',
+    how: `set strictNullChecks and noImplicitAny to true in ${files || 'tsconfig.json'}, then fix what it reports`
+  }),
+  'angular.template-type-safety': (files) => ({
+    rank: 2,
+    title: 'Turn on strict template checks',
+    why: 'a type error in a template only shows at run time',
+    how: `set angularCompilerOptions.strictTemplates to true in ${files || 'tsconfig.json'}`
+  }),
+  'architecture.circular-dependencies': () => ({
+    rank: 2,
+    title: 'Break the import cycle',
+    why: 'modules that need each other cannot be changed or tested apart',
+    how: 'find the files with "engineering-foundation audit" and move what they share to a third module'
+  })
+}
+const remedy = (name: string, layer: number): Step => ({
+  rank: layer === 4 ? 5 : 4,
+  title: `Close the gap in ${name}`,
+  why: 'it does not meet the policy',
+  how: 'read the evidence with "engineering-foundation audit"'
+})
+
+/** At most three steps, taken only from what was found broken, absent or below the policy. */
+function nextSteps(
+  report: Audit,
+  scopes: readonly { where: string; items: Map<string, Item>; notes: readonly Note[] }[]
+): string[] {
+  const steps = new Map<string, Step & { where: string }>()
+  const gapped = new Set<string>()
+  // Projects come before the workspace, so that a gap is named where it lives.
+  for (const { where, items, notes } of scopes) {
+    for (const note of notes) steps.set(`${where} ${note.step.title}`, { ...note.step, where })
+    for (const entry of report.result.catalog) {
+      const item = items.get(entry.id)
+      if (item?.state !== 'Gap' || (!where && gapped.has(entry.id))) continue
+      gapped.add(entry.id)
+      const step = remedies[entry.id]?.(cite(item.files)) ?? remedy(entry.name, entry.number)
+      steps.set(`${where} ${entry.id}`, { ...step, where })
+    }
+  }
+  const ordered = [...steps.values()].sort((a, b) => a.rank - b.rank)
+  const lines = ['', 'Next steps']
+  if (!ordered.length) return [...lines, 'None: nothing was found broken, missing or below the policy.']
+  for (const [index, step] of ordered.slice(0, shownSteps).entries())
+    lines.push(
+      `${index + 1}. ${safeText(step.title)}${step.where ? ` in ${safeText(step.where)}` : ''}`,
+      `   Why: ${safeText(step.why)}.`,
+      `   How: ${safeText(step.how)}.`
+    )
+  const left = ordered.length - shownSteps
+  if (left > 0) lines.push(`   (+${left} more after these)`)
+  return lines
+}
+
 /** One page over an audit already validated. It adds no observation of its own. */
 export function summary(report: Audit, notes: readonly Note[] = []): string {
   const { projects } = report.result.workspace
@@ -233,6 +295,20 @@ export function summary(report: Audit, notes: readonly Note[] = []): string {
         .map((p) => p.relativePath)
         .join(', ')}${others.length > shownProjects ? `, +${others.length - shownProjects}` : ''}`
     )
+  const inProject = assessed.map((p) => ({
+    where: p.relativePath === '.' || only ? '' : p.relativePath,
+    items: own.get(p.id)!,
+    notes: at(p.relativePath)
+  }))
+  lines.push(
+    ...nextSteps(
+      report,
+      // With one project the workspace is already merged into it.
+      only
+        ? [{ where: '', items: own.get(only.id)!, notes: [...shared, ...at('.')] }]
+        : [...inProject, { where: '', items: workspace, notes: shared }]
+    )
+  )
   lines.push('', 'Details and evidence: engineering-foundation audit')
   return lines.join('\n')
 }
