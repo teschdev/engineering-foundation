@@ -11,7 +11,7 @@ import {
   type Outcome
 } from '@eft/application'
 
-type Format = 'human' | 'json'
+type Format = 'human' | 'json' | 'summary'
 type Action = { text: string } | { request: Request; format: Format }
 const help = {
   detect: 'Identify projects, technologies and version sources without assessment.',
@@ -24,6 +24,7 @@ function usage(command?: Request['command']): string {
     'Engineering Foundation — passive inspection',
     ...commands.map((c): string => 'engineering-foundation ' + c + ' [options] [directory]'),
     ...(command ? [help[command]] : Object.values(help)),
+    ...(!command ? ['engineering-foundation report [directory]   One page summary of an audit.'] : []),
     'Directory defaults to . (no parent search). Use -- before a path starting with a dash.',
     '--help   --format human|json (default human)   --no-color   --non-interactive',
     'No prompts or colors. Physical inspection requires Linux, procfs and a stable tree.',
@@ -38,11 +39,30 @@ function usage(command?: Request['command']): string {
 function invalid(): never {
   throw new UsageError('invalid-arguments')
 }
+const reportHelp = [
+  'Engineering Foundation — passive inspection',
+  'engineering-foundation report [directory]',
+  'One page: what each engineering layer has and what reading could not tell.',
+  'Directory defaults to . (no parent search). Use -- before a path starting with a dash.'
+].join('\n')
+// Preserve every path component for the physical reader, including those before '..'.
+function absolute(dir: string, cwd: string): string {
+  return isAbsolute(dir) ? dir : dir === '.' ? cwd : cwd + (cwd.endsWith(sep) ? '' : sep) + dir
+}
+/** The one page view of an audit. It takes no option. */
+function report(rest: string[], cwd: string): Action {
+  if (rest.length === 1 && rest[0] === '--help') return { text: reportHelp }
+  const paths = rest[0] === '--' ? rest.slice(1) : rest
+  const [dir = '.'] = paths
+  if (paths.length > 1 || !dir || dir.includes('\0') || (rest[0] !== '--' && dir.startsWith('-'))) invalid()
+  return { format: 'summary', request: { command: 'audit', root: absolute(dir, cwd), filters: {} } }
+}
 export function parse(args: string[], cwd: string, version: string): Action {
   if (args.length > 64 || Buffer.byteLength(args.join('\0')) > 16384) invalid()
   if (!args.length || (args.length === 1 && args[0] === '--help')) return { text: usage() }
   if (args.length === 1 && args[0] === '--version') return { text: version }
   const [command, ...rest] = args
+  if (command === 'report') return report(rest, cwd)
   if (command !== 'audit' && command !== 'plan' && command !== 'detect') invalid()
   if (rest.length === 1 && rest[0] === '--help') return { text: usage(command) }
   const string = { type: 'string' } as const
@@ -93,9 +113,7 @@ export function parse(args: string[], cwd: string, version: string): Action {
     ...(capability ? { capability } : {})
   }
   validateSelection(command, filters)
-  // Preserve every path component for the physical reader, including those before '..'.
-  const root = isAbsolute(dir) ? dir : dir === '.' ? cwd : cwd + (cwd.endsWith(sep) ? '' : sep) + dir
-  return { format, request: { command, root, filters } }
+  return { format, request: { command, root: absolute(dir, cwd), filters } }
 }
 export interface Terminal {
   readonly cwd: string

@@ -170,3 +170,10 @@ No recommendation authorizes the CLI to make changes.
 | Invalid report or output budget exceeded | Discard output. Check diagnostics and report size. A filter limits presentation only. The 256 MiB cap includes the final LF |
 | Broken pipe or interrupt | Check the consumer, available space and process status. Discard bytes and rerun to a private file. Synchronous work may delay cancellation |
 | Missing binary, startup error, absent domain/report schema or runtime module | Compare archive digest, then reinstall the entire trusted tarball into a fresh directory. Do not copy schemas or modules from the target |
+
+## Maturity report
+
+`engineering-foundation report [directory]` runs the same passive audit and prints one page: each
+layer with what was found, the files that show it, and what reading could not tell. A nested
+folder with nothing found gets one line. There is no score, no option and no JSON form; `audit`
+keeps the full evidence.

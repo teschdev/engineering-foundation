@@ -11,6 +11,7 @@ import {
   complianceCounts,
   hasGlobalLimitations
 } from './presentation.js'
+import { summary } from './summary.js'
 export type { ReportDocument }
 export { project, human, safeText }
 
@@ -239,7 +240,7 @@ export function validator(domain: object, schema: object): (value: unknown) => R
 }
 export function render(
   o: Outcome,
-  format: 'json' | 'human',
+  format: 'json' | 'human' | 'summary',
   version: string,
   validate: (value: unknown) => ReportDocument
 ): string {
@@ -247,5 +248,8 @@ export function render(
   validate(report)
   const json = bounded(JSON.stringify(report))
   validate(JSON.parse(json))
-  return format === 'json' ? json : bounded(human(report))
+  if (format === 'json') return json
+  if (format === 'human') return bounded(human(report))
+  requireValid(report.command === 'audit')
+  return bounded(summary(report as Extract<ReportDocument, { command: 'audit' }>))
 }

@@ -34,6 +34,8 @@ eft="$consumer/node_modules/.bin/engineering-foundation"
 "$eft" plan "$target"
 ```
 
+For a one page view of where a project stands, run `"$eft" report "$target"`.
+
 1. **Detect** lists the workspace, projects and technology observations. Compare declared ranges, resolved versions and installed versions separately.
 2. **Audit** compares evidence against Community policy `eft.community@0.1.0`. Layer 1 focuses on code and architecture. Filters narrow what you see after full execution.
 3. **Plan** links gaps to recommendations. Use the scope and evidence to decide what to investigate or verify. EFT never applies the plan.
