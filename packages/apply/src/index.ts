@@ -13,6 +13,12 @@ import {
 import { disposableMarker } from './marker.js'
 
 export { disposableMarker }
+
+/** Says why a tree cannot be written to, before anyone is asked to consent. */
+export function preflight(root: string): void {
+  checkFilesystem(root)
+  if (!hasMarker(root, disposableMarker)) throw Error('not-a-disposable-copy')
+}
 export {
   inspectRestore,
   restore,

@@ -24,7 +24,7 @@ beforeEach((): void => {
   const modules = join(cwd, 'packages/core/node_modules/@eft')
   mkdirSync(modules, { recursive: true })
   symlinkSync(join(cwd, 'packages/contracts'), join(modules, 'contracts'), 'junction')
-  for (const pkg of ['discovery', 'infrastructure', 'adapter-angular', 'adapter-typescript', 'adapter-repository', 'adapter-javascript', 'assessment', 'application', 'cli', 'reporting', 'apply']) {
+  for (const pkg of ['discovery', 'infrastructure', 'adapter-angular', 'adapter-typescript', 'adapter-repository', 'adapter-javascript', 'assessment', 'application', 'cli', 'reporting', 'apply', 'apply-cli']) {
     cpSync(resolve('packages', pkg, 'node_modules'), join(cwd, 'packages', pkg, 'node_modules'), { recursive: true, verbatimSymlinks: true })
   }
   symlinkSync(resolve('node_modules'), join(cwd, 'node_modules'), 'junction')

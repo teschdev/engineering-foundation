@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: CC-BY-4.0 -->
 # Safe apply (M12)
 
-No command applies anything yet, and no passive path can import the writer. See the
+Only the experimental command below applies anything, and no passive path can import the writer. See the
 [qualification](APPLY-QUALIFICATION.md) for what the executor can and cannot guarantee.
 
 ## The plan is derived again
@@ -74,3 +74,18 @@ of the copy set aside, or readable by its owner alone when that copy is gone.
 - Case-insensitive filesystems are not covered.
 - A digest detects damage, not deliberate tampering by someone with access to the record.
 - Durability is requested with `fsync`; power loss was not exercised.
+
+## Trying it (experimental)
+
+From a checkout, on Linux with an ext4 disk:
+
+```sh
+corepack pnpm safe-apply plan path/to/copy
+touch path/to/copy/.eft-disposable-copy
+corepack pnpm safe-apply apply path/to/copy --record path/to/record
+```
+
+`plan` writes nothing. `apply` needs an interactive terminal and the exact confirmation it asks
+for; there is no flag to skip it. Exit codes: 0 done, 1 refused with nothing changed, 2 wrong
+usage, 3 something incomplete or uncertain. The command is separate from the passive one and is
+not part of the installable package. Restoring from the terminal is not available yet.

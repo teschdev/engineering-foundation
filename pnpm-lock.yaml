@@ -91,6 +91,18 @@ importers:
         specifier: workspace:*
         version: link:../infrastructure
 
+  packages/apply-cli:
+    dependencies:
+      '@eft/apply':
+        specifier: workspace:*
+        version: link:../apply
+      '@eft/assessment':
+        specifier: workspace:*
+        version: link:../assessment
+      '@eft/core':
+        specifier: workspace:*
+        version: link:../core
+
   packages/assessment:
     dependencies:
       '@eft/adapter-angular':

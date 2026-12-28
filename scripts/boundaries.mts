@@ -20,6 +20,7 @@ const rules: Record<string, string[]> = {
   'adapter-angular': [repository, 'semver'],
   // Nothing lists '@eft/apply' or the writing modules but apply itself.
   apply: ['@eft/core', '@eft/assessment', '@eft/infrastructure/journal', '@eft/infrastructure/writer'],
+  'apply-cli': ['@eft/apply', '@eft/assessment', '@eft/core', 'node:fs', 'node:util', 'node:path', 'node:readline/promises'],
   assessment: [...discovery, repository, '@eft/core', '@eft/discovery', 'ajv/dist/2020.js']
 }
 const violations: string[] = []

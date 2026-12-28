@@ -14,6 +14,7 @@
     "contracts:check": "node scripts/contracts.mts",
     "verify": "corepack pnpm lint && corepack pnpm typecheck && corepack pnpm boundaries && corepack pnpm contracts:check && corepack pnpm test && corepack pnpm build && node scripts/package.mts build && corepack pnpm test:package",
     "cli": "node scripts/package.mts cli",
+    "safe-apply": "node scripts/safe-apply.mts",
     "package:build": "corepack pnpm build && node scripts/package.mts build",
     "package:check": "node scripts/package.mts check",
     "test:cli": "vitest run tests/m6",
