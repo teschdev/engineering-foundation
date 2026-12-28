@@ -10,9 +10,16 @@ import {
   type Step,
   type Target
 } from '@eft/infrastructure/writer'
+import { disposableMarker } from './marker.js'
 
-/** Until M16 the executor only runs where a person has declared the tree disposable. */
-export const disposableMarker = '.eft-disposable-copy'
+export { disposableMarker }
+export {
+  inspectRestore,
+  restore,
+  type Restored,
+  type RestoreServices,
+  type RestoreSubject
+} from './restore.js'
 
 export interface ApplyRequest {
   readonly root: string

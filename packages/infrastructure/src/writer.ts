@@ -33,6 +33,11 @@ export interface Target {
   read(): Uint8Array
   /** `at` is called between steps. What it throws stands for the process stopping there. */
   replace(expected: Uint8Array, next: Uint8Array, names: Names, at?: (step: Step) => void): Outcome
+  /**
+   * Puts content where there is no file, without overwriting. The permissions are those of
+   * `like` when it is still there, and otherwise the narrowest.
+   */
+  create(content: Uint8Array, like: string, staged: string): 'created' | 'occupied'
   /** Whether a name beside the target exists, asked of the folder that was opened. */
   has(name: string): boolean
   /** Whether the path of the target still leads to the folder that was opened. */
@@ -85,7 +90,8 @@ export function checkFilesystem(root: string): void {
   if (process.platform !== 'linux') throw Error('unsupported-platform')
   const project = realpathSync.native(root)
   const table = readFileSync('/proc/self/mountinfo', 'utf8')
-  if (mounts(table).some((mount) => mount.point.startsWith(project + sep))) throw Error('mount-inside-project')
+  if (mounts(table).some((mount) => mount.point.startsWith(project + sep)))
+    throw Error('mount-inside-project')
   // ext2 and ext3 share the number that statfs reports, so the mount list names the type.
   const device = statSync(project, { bigint: true }).dev
   const major = ((device >> 8n) & 0xfffn) | ((device >> 32n) & ~0xfffn)
@@ -148,28 +154,32 @@ export function openTarget(root: string, path: string, anchor: string): Target {
       if (code(error) !== 'ENOENT') throw error
     }
   }
+  /** A new private file holding all of the content, with these permissions and this group. */
+  function stage(file: string, content: Uint8Array, mode: number, gid: number): void {
+    // A name left by anything else is never written through or over.
+    const handle = openSync(within(file), 'wx', 0o600)
+    try {
+      try {
+        // A setgid folder hands new files its own group, which would move who may read them.
+        if (fstatSync(handle).gid !== gid) throw Error('group-would-change')
+        // Writes everything or throws. A single write call may stop short on a full disk.
+        writeFileSync(handle, content)
+        fchmodSync(handle, mode)
+        fsyncSync(handle)
+      } finally {
+        closeSync(handle)
+      }
+    } catch (error) {
+      remove(file)
+      throw error
+    }
+  }
   return {
     read: () => inspect().bytes,
     replace(expected, next, names, at = (): void => {}): Outcome {
       const found = inspect()
       if (!Buffer.from(expected).equals(found.bytes)) return 'changed'
-      // A name left by anything else is never written through or over.
-      const handle = openSync(within(names.staged), 'wx', 0o600)
-      try {
-        try {
-          // A setgid folder hands new files its own group, which would move who may read them.
-          if (fstatSync(handle).gid !== found.gid) throw Error('group-would-change')
-          // Writes everything or throws. A single write call may stop short on a full disk.
-          writeFileSync(handle, next)
-          fchmodSync(handle, found.mode)
-          fsyncSync(handle)
-        } finally {
-          closeSync(handle)
-        }
-      } catch (error) {
-        remove(names.staged)
-        throw error
-      }
+      stage(names.staged, next, found.mode, found.gid)
       at('staged')
       try {
         if (has(names.aside)) throw Error('aside-name-taken')
@@ -197,6 +207,24 @@ export function openTarget(root: string, path: string, anchor: string): Target {
       at('published')
       fsyncSync(parent)
       return same(names.aside, expected) ? 'replaced' : 'late-write'
+    },
+    create(content, like, staged): 'created' | 'occupied' {
+      let mode = 0o600
+      if (has(like)) {
+        const kept = lstatSync(within(like))
+        if (kept.isFile() && kept.uid === process.getuid?.()) mode = kept.mode & 0o777
+      }
+      stage(staged, content, mode, process.getgid!())
+      try {
+        linkSync(within(staged), within(name))
+      } catch (error) {
+        if (code(error) !== 'EEXIST') throw error
+        return 'occupied'
+      } finally {
+        remove(staged)
+      }
+      fsyncSync(parent)
+      return 'created'
     },
     has,
     inPlace(): boolean {

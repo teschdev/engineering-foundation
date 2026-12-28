@@ -45,6 +45,18 @@ report says what was completed, failed, not started or is uncertain.
 - A process that changes mounts or moves folders between a check and the write it precedes is
   outside what this guards against.
 
+## Restoring one file
+
+A person can put one file of an attempt back as it was, with a new single-use consent for that
+file alone. The kept bytes are verified against the record. A file that holds anything other than
+those bytes or what EFT wrote is left as it is. The restoration is recorded as an attempt of its
+own, and keeps what it replaced beside the file.
+
+Nothing is resumed or rolled back as a group. After an interruption the lock stays: a person checks
+that nothing is still running, removes `<file>.eft-lock`, and then asks to restore. A file that
+was never changed is only marked as settled. A missing file is created again with the permissions
+of the copy set aside, or readable by its owner alone when that copy is gone.
+
 ## Limits
 
 - The record holds original file contents. It is not encrypted or removed automatically.
