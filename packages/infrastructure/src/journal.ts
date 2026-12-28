@@ -74,6 +74,8 @@ export interface Stored {
   mark(operationId: string, state: OperationState): void
 }
 export interface Journal {
+  /** Every attempt kept here, whatever project it is about. */
+  attempts(): string[]
   /** Only an attempt on this very project can be read back. */
   open(attempt: string): Stored
   begin(planId: string, operations: readonly JournalOperation[]): Promise<Attempt>
@@ -234,6 +236,13 @@ function load(directory: string): { intent: Intent; last: Map<string, OperationS
   }
   return { intent, last, next }
 }
+function stillThere({ project, directory }: Identity): boolean {
+  try {
+    return identity(project).directory === directory
+  } catch {
+    return false
+  }
+}
 /** Null means settled, or about an unrelated project. */
 function inspect(directory: string, current: Identity): Unresolved['reason'] | null {
   try {
@@ -241,8 +250,9 @@ function inspect(directory: string, current: Identity): Unresolved['reason'] | n
     // A root above or below this one reaches the same files.
     const related =
       intent.directory === current.directory ||
-      within(intent.project, current.project) ||
-      within(current.project, intent.project)
+      ((within(intent.project, current.project) || within(current.project, intent.project)) &&
+        // A recorded project that is no longer there is not reached through this one.
+        stillThere(intent))
     if (!related) return null
     return [...last.values()].every((state) => settled.includes(state)) ? null : 'unfinished'
   } catch {
@@ -286,6 +296,9 @@ export function openJournal(directory: string, projectRoot: string): Journal {
     }
   }
   return {
+    attempts(): string[] {
+      return readdirSync(journal).sort()
+    },
     open(id): Stored {
       if (!/^[0-9a-f-]{36}$/u.test(id)) throw Error('journal-unknown-attempt')
       const attempt = join(journal, id)

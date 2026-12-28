@@ -228,6 +228,32 @@ describe.skipIf(!supported)('restoration', () => {
     expect((await putBack(subject)).state).toBe('restored')
     expect([readFileSync(s.config, 'utf8'), statSync(s.config).nlink]).toEqual([before, 1])
   })
+  test('finishes after a restoration stopped with the file under two names', async () => {
+    const s = applied()
+    const subject = s.subject()
+    const desk = createRestoreDesk()
+    await restore(subject, desk.grant(await inspectRestore(subject)), {
+      desk,
+      at: (step) => {
+        if (step === 'published') throw Error('stop')
+      }
+    })
+    unlock(s.root)
+    const journal = openJournal(s.journal, s.root)
+    const restoration = journal.attempts().find((id) => id !== subject.attempt)!
+    linkSync(s.config, join(s.root, journal.open(restoration).operations[0]!.staged))
+    // Settling the restoration first must not strand the file.
+    expect((await putBack({ ...subject, attempt: restoration })).state).toBe('left-as-is')
+    expect((await putBack(subject)).state).toBe('restored')
+    expect([readFileSync(s.config, 'utf8'), statSync(s.config).nlink, unresolved(s)]).toEqual([before, 1, 0])
+  })
+  test('is not blocked by a record of a copy that was removed and made again', () => {
+    const s = sample()
+    expect(s.run('published').signal).toBe('SIGKILL')
+    rmSync(s.root, { recursive: true, force: true })
+    mkdirSync(s.root)
+    expect(unresolved(s)).toBe(0)
+  })
   test('calls a file it created again uncertain, not failed, if it stops afterwards', async () => {
     const s = sample()
     expect(s.run('aside').signal).toBe('SIGKILL')

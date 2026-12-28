@@ -59,10 +59,25 @@ function look({ root, journal: directory, attempt, operationId }: RestoreSubject
   return { journal, stored, operation }
 }
 const nameOf = (path: string): string => path.slice(path.lastIndexOf('/') + 1)
-const twinsOf = (operation: Operation): string[] => [operation.staged, operation.aside]
+/**
+ * Every name any attempt may have left beside this file: the one being put back, and the
+ * restorations of it. Only a name that is the file itself is ever acted on.
+ */
+function twinsOf(journal: Journal, path: string): string[] {
+  return journal.attempts().flatMap((id) => {
+    try {
+      return journal
+        .open(id)
+        .operations.filter((o) => o.path === path)
+        .flatMap((o) => [o.staged, o.aside])
+    } catch {
+      return []
+    }
+  })
+}
 
 async function state(looked: Looked, target: Target): Promise<Restoration['found']> {
-  const { operation, stored } = looked
+  const { journal, operation, stored } = looked
   // A restoration is never put back, which would apply the change again. It is only settled.
   if (stored.restorationOf !== null || operation.state === 'pending') {
     if (!open.includes(operation.state)) throw Error('nothing-to-restore')
@@ -70,7 +85,7 @@ async function state(looked: Looked, target: Target): Promise<Restoration['found
   }
   if (!published.includes(operation.state) || !operation.beforeDigest) throw Error('nothing-to-restore')
   if (!target.has(nameOf(operation.path))) return 'missing'
-  const current = await digest(target.read(twinsOf(operation)))
+  const current = await digest(target.read(twinsOf(journal, operation.path)))
   if (current === operation.beforeDigest) return 'original'
   if (current === operation.afterDigest) return 'applied'
   // Someone else's work. A finished attempt needs nothing; an open one can only be let go.
@@ -96,8 +111,14 @@ function settleRestorations(journal: Journal, of: string, path: string): boolean
   let recorded = true
   for (const { attempt, reason } of journal.unresolved()) {
     if (reason !== 'unfinished') continue
+    let stored: Stored
     try {
-      const stored = journal.open(attempt)
+      stored = journal.open(attempt)
+    } catch {
+      // It is about another root, above or below this one.
+      continue
+    }
+    try {
       if (stored.restorationOf !== of) continue
       for (const o of stored.operations)
         if (o.path === path && open.includes(o.state)) stored.mark(o.id, 'left-as-is')
@@ -149,9 +170,10 @@ export async function restore(
       }
       return { path, state: result, reason, replaced, recorded, locked: close() }
     }
+    // A stop between linking and unlinking leaves the file with two names, both ours. Removing
+    // the spare one changes no content, so it is done even when the file is left as it is.
+    target.release(twinsOf(journal, path))
     if (found === 'altered' || found === 'untouched') return finish('left-as-is', null, null)
-    // A stop between linking and unlinking leaves the file with two names, both ours.
-    target.release(twinsOf(operation))
     if (found === 'original') return finish('restored', null, null)
     const original = await stored.original(operation.id)
     const current = found === 'applied' ? target.read() : undefined

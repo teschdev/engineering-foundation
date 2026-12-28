@@ -40,6 +40,7 @@ report says what was completed, failed, not started or is uncertain.
 - **Extended attributes and ACLs are lost**, which can widen access to the file.
 - **The original stays beside the file** until a person removes it. Nothing is restored or cleaned
   up automatically, and an uncertain file keeps its lock. A staged file can remain beside it.
+- A record of a project that was deleted stays in the directory and no longer blocks anything.
 - **The record can fail on a full disk.** The report says so, nothing further is started, and the
   attempt stays unresolved.
 - A process that changes mounts or moves folders between a check and the write it precedes is
