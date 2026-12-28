@@ -108,6 +108,22 @@ interface Effective {
   readonly heir: boolean
   readonly packaged: boolean
 }
+/**
+ * A solution file compiles nothing itself, and a reference does not pass options on. A setting
+ * written there counts only when each configuration it points to also extends it.
+ */
+function covers(data: Inventory, path: string, inherits: (file: string) => boolean): boolean {
+  const references = data.files.get(path)?.['references']
+  if (!Array.isArray(references) || !references.length) return false
+  return references.every((reference) => {
+    const to = record(reference)['path']
+    if (typeof to !== 'string' || /^[/\\]|^[a-z]:|\\/iu.test(to)) return false
+    const target = relative(path, /^\.\.?(\/|$)/u.test(to) ? to : './' + to)
+    // A directory reference is another project's configuration, and stays with a person.
+    return !!target?.endsWith('.json') && target !== path && data.originals.has(target) && inherits(target)
+  })
+}
+
 /** One evaluation per file, so repeated and shared bases cost nothing more. */
 function evaluator(
   data: Inventory,
@@ -184,7 +200,8 @@ async function propose(
     return { state: 'contrary', editable: false }
   if (heirs.some((h) => h.packaged)) return unknown
   try {
-    const proposal = await proposeBooleanInsert({ path, key: setting.key, bytes, shared })
+    const covered = covers(data, path, (file) => heirs.some((h) => h.other === file))
+    const proposal = await proposeBooleanInsert({ path, key: setting.key, bytes, shared, covered })
     return { state: proposal.state, editable: proposal.editable, proposal }
   } catch (error) {
     // A directory name the plan vocabulary refuses leaves the change to a person.
