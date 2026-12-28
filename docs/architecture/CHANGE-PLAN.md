@@ -5,7 +5,7 @@ A change plan lists what could change in a project, derived from a baseline. It 
 proposal: it is not consent. Applying one is described in [safe apply](SAFE-APPLY.md).
 
 - **Operations:** insert one absent boolean (`compilerOptions.strict` or
-  `angularCompilerOptions.strictTemplates`) in a strict JSON file, or create one guidance
+  `angularCompilerOptions.strictTemplates`) as one new line in a JSON file, comments kept, or create one guidance
   document from a fixed template. Anything else is manual work.
 - **Envelope:** `urn:eft:change-plan` 1.0.0, bound to the baseline, policy, EFT version and
   projects. `semanticId` covers the content and `digest` the whole document. Neither is a signature.
@@ -29,7 +29,7 @@ configuration, and overrides in configurations that inherit the file. It writes 
   proposal for these settings, and one used by another directory is left to a person.
 - Configurations in skipped directories such as `build` or `dist`, and ones passed to a tool
   only on its command line under an unrelated name, are not seen.
-- A `tsconfig.json` with comments is not edited, and its current settings are reported as
-  still to investigate. New projects from some tools ship with such comments.
+- A `tsconfig.json` with comments is edited, one line added and no other byte changed. One with
+  trailing commas, or whose first member does not start its own line, is not.
 - "Absent" means off only up to TypeScript 5 and Angular 21. The planner proposes only for those majors, proven by a lockfile or installed package.
 - The plan itself has no import, consent or application. See [safe apply](SAFE-APPLY.md).

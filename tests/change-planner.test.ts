@@ -1,5 +1,14 @@
 // SPDX-License-Identifier: MPL-2.0
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
+import {
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+  writeFileSync
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, describe, expect, test } from 'vitest'
@@ -185,6 +194,10 @@ describe('planning from a real project', () => {
     const lock = { lockfileVersion: 3, packages: { '': {}, 'node_modules/typescript': { version: '6.0.3' } } }
     expect(paths(await plan(project({ 'package-lock.json': lock })))).toEqual([])
   })
+  test('proposes on a configuration that has comments', async () => {
+    const config = '/* x */\n{\n  "compilerOptions": {\n    // y\n    "a": 1\n  }\n}'
+    expect(paths(await plan(project({ 'tsconfig.json': config })))).toEqual(['tsconfig.json'])
+  })
   test.each<[string, Files, string, string]>([
     [
       'inherits from a package',
@@ -193,12 +206,6 @@ describe('planning from a real project', () => {
       'investigation-required'
     ],
     ['uses a newer major', {}, '6.0.3', 'investigation-required'],
-    [
-      'has comments',
-      { 'tsconfig.json': '{\n  // x\n  "compilerOptions": {\n    "a": 1\n  }\n}' },
-      '5.9.3',
-      'investigation-required'
-    ],
     [
       'is used by another directory',
       {

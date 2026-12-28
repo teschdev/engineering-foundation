@@ -5,7 +5,7 @@ export type InsertBlocker =
   | 'too-large'
   | 'not-utf8'
   | 'byte-order-mark'
-  | 'not-strict-json'
+  | 'not-json'
   | 'too-deep'
   | 'duplicate-key'
   | 'contrary-value'
@@ -71,7 +71,48 @@ interface Found {
   readonly duplicate: boolean
   readonly deep: boolean
 }
-/** Positions only. The text has already been accepted by JSON.parse. */
+// An unfinished string or comment is taken to the end, so that the scan stays linear.
+const tokens = /"(?:[^"\\\r\n]|\\.)*"?|\/\/[^\r\n]*|\/\*[\s\S]*?(?:\*\/|$)/gu
+/**
+ * The text with its comments turned into spaces, line breaks and positions kept. TypeScript also
+ * ends a line at U+2028 and U+2029, so a comment holding one is left to fail as JSON.
+ */
+function uncomment(text: string): { json: string; comments: [number, number][] } {
+  const comments: [number, number][] = []
+  const json = text.replace(tokens, (token: string, at: number) => {
+    const closed = token.startsWith('//') || (token.startsWith('/*') && token.endsWith('*/'))
+    if (!closed || /[\u2028\u2029]/u.test(token)) return token
+    comments.push([at, at + token.length])
+    return token.replace(/[^\r\n]/gu, ' ')
+  })
+  return { json, comments }
+}
+
+interface Style {
+  /** The end of the line that opens the object: the new line goes there. */
+  readonly at: number
+  readonly newline: string
+  readonly indent: string
+  readonly colon: string
+}
+/** Copies the first member. Null unless it starts its own line, below the opening brace. */
+function styleOf(text: string, json: string, comments: [number, number][], open: number): Style | null {
+  const gap = json.slice(open + 1).search(/[^ \t\r\n]/u)
+  const member = open + 1 + gap
+  if (gap < 0 || json[member] !== '"') return null
+  const indent = text.slice(text.lastIndexOf('\n', member) + 1, member)
+  const colon = /^"(?:[^"\\]|\\.)*"(: ?)(?![ \t\r\n])/u.exec(text.slice(member))?.[1]
+  if (!colon || !/^[ \t]+$/u.test(indent) || indent.length > maxIndent) return null
+  // A line break inside a comment does not end the line of the brace.
+  for (let at = open + 1; at < member; at++) {
+    const newline = text.startsWith('\r\n', at) ? '\r\n' : text[at] === '\n' ? '\n' : null
+    if (newline && !comments.some(([from, to]) => at >= from && at < to))
+      return { at, newline, indent, colon }
+  }
+  return null
+}
+
+/** Positions only. The text has no comments and has already been accepted by JSON.parse. */
 function locate(text: string): Found {
   const objects = new Map<string, number>()
   let at = 0
@@ -164,7 +205,7 @@ export async function insertedBytes(
 }
 
 /**
- * Proposes one absent boolean in a strict JSON file. It reads nothing and writes nothing.
+ * Proposes one absent boolean in a JSON file that may hold comments. It reads and writes nothing.
  * "Absent" means off only up to TypeScript 5 and Angular 21. Newer majors turn these on by
  * default, so the caller must check the version before using this.
  */
@@ -184,14 +225,15 @@ async function analyse(input: Insert): Promise<{ proposal: InsertProposal; resul
     return { proposal: stop('unreadable', 'not-utf8') }
   }
   if (text.startsWith('\uFEFF')) return { proposal: stop('unreadable', 'byte-order-mark') }
+  const { json, comments } = uncomment(text)
   let document: unknown
   try {
-    document = JSON.parse(text)
+    document = JSON.parse(json)
   } catch {
-    return { proposal: stop('unreadable', 'not-strict-json') }
+    return { proposal: stop('unreadable', 'not-json') }
   }
   if (!record(document)) return { proposal: stop('unknown', 'missing-parent-object') }
-  const found = locate(text)
+  const found = locate(json)
   if (found.deep) return { proposal: stop('unreadable', 'too-deep') }
   if (found.duplicate) return { proposal: stop('unknown', 'duplicate-key') }
 
@@ -223,14 +265,14 @@ async function analyse(input: Insert): Promise<{ proposal: InsertProposal; resul
   if (open === undefined) return { proposal: stop('absent', 'missing-parent-object') }
   if (shared) return { proposal: stop('absent', 'shared-file') }
 
-  // Copy the style of the first member. The insertion adds bytes and changes none.
-  const style = /^(\r?\n)([ \t]+)"(?:[^"\\]|\\.)*"(: ?)(?![ \t\r\n])/u.exec(text.slice(open + 1))
-  if (!style || style[2]!.length > maxIndent || (text.includes('\r\n') && /(?<!\r)\n/u.test(text)))
+  // The insertion adds one line and changes no other byte, comments included.
+  const style = styleOf(text, json, comments, open)
+  if (!style || (text.includes('\r\n') && /(?<!\r)\n/u.test(text)))
     return { proposal: stop('absent', 'unsupported-layout') }
-  const [, newline, indent, colon] = style as unknown as [string, string, string, string]
+  const { at, newline, indent, colon } = style
   const addedLine = `${indent}"${name}"${colon}true,`
-  const result = text.slice(0, open + 1) + newline + addedLine + text.slice(open + 1)
-  const after = (JSON.parse(result) as Record<string, Record<string, unknown>>)[parentName]
+  const result = text.slice(0, at) + newline + addedLine + text.slice(at)
+  const after = (JSON.parse(uncomment(result).json) as Record<string, Record<string, unknown>>)[parentName]
   if (after?.[name] !== true) return { proposal: stop('absent', 'unsupported-layout') }
 
   const effect: InsertProposal['effect'] = {
@@ -245,7 +287,7 @@ async function analyse(input: Insert): Promise<{ proposal: InsertProposal; resul
   const preview: InsertPreview = {
     path,
     key,
-    line: text.slice(0, open + 1).split('\n').length + 1,
+    line: text.slice(0, at).split('\n').length + 1,
     before: 'absent',
     after: true,
     addedLine,
