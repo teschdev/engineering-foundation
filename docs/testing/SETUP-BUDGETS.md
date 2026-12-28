@@ -43,6 +43,8 @@ These are results of one machine. They do not show a hard memory bound.
 
 ## Known gap near the entry limit
 
-The originals that `apply` keeps beside each file are entries too. A project within 16 entries of
-10,000 is changed, but the reading afterwards stops at the limit: `apply` and `verify` answer
-"unknown" and exit 3, and a new `plan` is refused until the originals are removed. `restore` still works.
+Each changed file leaves its original beside it, which is one more entry until a person removes it, and
+they add up over all the runs. Once a project reaches more than 10,000 entries this way, the reading
+stops at the limit: `apply` and `verify` answer "unknown" and exit 3, and a new `plan` is refused, even
+with changes still waiting, until originals are removed. `restore` still works. A project needs one free
+entry for every file that is to be changed.
