@@ -220,3 +220,41 @@ test('a require is not an import a restriction covers', async () => {
   })
   expect(entry.findings).toHaveLength(0)
 })
+
+test.each([
+  ['a wrapper named like its package', { 'src/lib/redis.ts': "import 'redis'" }],
+  ['types declared for a package', { 'src/types/express/index.d.ts': '', 'src/a.ts': "import 'express'" }],
+  ['a Jest mock', { '__mocks__/axios.ts': '', 'src/a.ts': "import 'axios'" }],
+  ['a file named like a Node module', { 'src/shared/util.ts': '', 'src/a.ts': "import 'util'" }],
+  [
+    'a catch-all alias',
+    { 'tsconfig.json': { compilerOptions: { paths: { '*': ['node_modules/*'] } } }, 'a.ts': "import 'redis'" }
+  ]
+])('%s does not hide a package', async (_, files) => {
+  const entry = await evaluate(circular, {
+    'package.json': { dependencies: { redis: '1', express: '1', axios: '1' } },
+    ...files
+  })
+  expect(entry.result.assessment.limitations).not.toContain('unresolved-import')
+})
+test.each([
+  ['its index', 'other/index', 'utils/index'],
+  ['its index with an extension', 'other/index.js', 'utils/index.js']
+])('a folder under baseUrl named through %s stays local', async (_, one, two) => {
+  const entry = await evaluate(circular, {
+    'package.json': { dependencies: { utils: '1', other: '1' } },
+    'tsconfig.json': { compilerOptions: { baseUrl: 'src' } },
+    'src/utils/index.ts': `import '${one}'`,
+    'src/other/index.ts': `import '${two}'`
+  })
+  expect(entry.result.assessment.assurance === 'verified' && !entry.findings.length).toBe(false)
+})
+test('an alias of a configuration that is not the resolved one stays local', async () => {
+  const entry = await evaluate(circular, {
+    'package.json': { dependencies: { utils: '1' } },
+    'tsconfig.base.json': { compilerOptions: { paths: { 'utils/*': ['./u/*'] } } },
+    'u/a.ts': "import 'utils/b'",
+    'u/b.ts': "import 'utils/a'"
+  })
+  expect(entry.result.assessment.assurance === 'verified' && !entry.findings.length).toBe(false)
+})

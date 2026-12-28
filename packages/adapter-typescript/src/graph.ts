@@ -74,21 +74,73 @@ function packages(view: View): { declared: Set<string>; own: Set<string> } {
   return { declared, own }
 }
 
-/** Every name a source file could be imported by when an alias or a base folder shortens its path. */
-function shortened(view: View): Set<string> {
+const configFile = /(^|\/)(tsconfig[\w.-]*|jsconfig[\w.-]*)\.json$/
+
+/**
+ * What any configuration of the project, read for resolution or not, lets a bare name stand for:
+ * the folders such a name may start from, and the alias patterns. Without one, a bare name is a package.
+ */
+function shortcuts(view: View): { bases: Set<string>; patterns: string[] } {
+  const bases = new Set<string>()
+  const patterns: string[] = []
+  const join = (dir: string, ref: string): string | undefined => relative(dir + '_', ref)
+  for (const path of new Set([...view.files.keys(), ...view.texts.keys()])) {
+    if (!configFile.test(path) || installed.test(path)) continue
+    const dir = path.slice(0, path.lastIndexOf('/') + 1)
+    const text = view.texts.get(path)
+    const doc = view.files.get(path) ?? (text === undefined ? undefined : parsed(path, text))
+    const options = record(doc?.compilerOptions)
+    const aliases = Object.entries(record(options.paths))
+    const base = typeof options.baseUrl === 'string' ? join(dir, options.baseUrl) : undefined
+    if (base !== undefined) bases.add(base)
+    // A configuration that was not parsed, or one with aliases, may start names beside it.
+    if (aliases.length || !doc) {
+      const beside = dir.slice(0, -1)
+      bases.add(beside)
+      bases.add(beside ? beside + '/src' : 'src')
+    }
+    for (const [pattern, targets] of aliases) {
+      // A pattern that matches everything says where to look, not which names are local.
+      if (pattern !== '*') patterns.push(pattern)
+      else if (Array.isArray(targets))
+        for (const target of targets) {
+          const folder =
+            typeof target === 'string' ? join(base ? base + '/' : dir, target.replace('*', '.')) : undefined
+          if (folder !== undefined && !installed.test(folder + '/')) bases.add(folder)
+        }
+    }
+  }
+  return { bases, patterns }
+}
+
+/** A configuration kept as text, comments and all. */
+function parsed(path: string, text: string): Record<string, unknown> | undefined {
+  const { config } = ts.parseConfigFileTextToJson(path, text)
+  return config ? record(config) : undefined
+}
+
+/** The bare names that would reach a source file from one of those folders. */
+function localNames(view: View, bases: ReadonlySet<string>): Set<string> {
   const names = new Set<string>()
+  if (!bases.size) return names
   for (const path of view.texts.keys()) {
-    if (!/\.[cm]?[jt]sx?$/.test(path) || installed.test(path)) continue
-    const parts = path.replace(/(\.d)?\.[cm]?[jt]sx?$/, '').split('/')
-    if (parts.at(-1) === 'index') parts.pop()
-    for (let i = 0; i < parts.length; i++) names.add(parts.slice(i).join('/'))
+    if (!/\.[cm]?[jt]sx?$/.test(path) || /\.d\.[cm]?ts$/.test(path)) continue
+    if (installed.test(path) || /(^|\/)__mocks__\//.test(path)) continue
+    const stem = path.replace(/\.[cm]?[jt]sx?$/, '')
+    for (const base of bases) {
+      if (base && !stem.startsWith(base + '/')) continue
+      const name = base ? stem.slice(base.length + 1) : stem
+      names.add(name)
+      if (name.endsWith('/index')) names.add(name.slice(0, -6))
+    }
   }
   return names
 }
 
 export function graph(view: View): Graph {
   const { declared, own } = packages(view)
-  const localNames = shortened(view)
+  const { bases, patterns } = shortcuts(view)
+  const reachable = localNames(view, bases)
   const nodes: string[] = []
   const edges: Edge[] = []
   const issues = new Set<string>()
@@ -99,20 +151,23 @@ export function graph(view: View): Graph {
   const base = config.options.get('baseUrl')
   const multipleConfigs =
     [...view.files.keys()].filter((p) => view.owns(p) && /(^|\/)tsconfig[\w.-]*\.json$/.test(p)).length > 1
+  const fileNamed = (target: string): boolean =>
+    [...view.texts.keys()].some((p) => p.startsWith(target + '.') && /\.[cm]?[jt]sx?$/.test(p))
   function external(from: string, spec: string): boolean {
     if (/^\.\.?(\/|$)/.test(spec)) {
       if (!asset.test(spec)) return false
       const target = relative(from, spec)
       // Something on disk under that name that was not followed may be code.
-      return target !== undefined && !view.blocked.has(target) && !localNames.has(target)
+      return target !== undefined && !view.blocked.has(target) && !fileNamed(target)
     }
     if (spec.startsWith('node:')) return true
     // An alias or a base folder, in a configuration read or not, may put local code behind a bare name.
-    const aliased = paths.some(([pattern]) => {
+    const aliased = patterns.some((pattern) => {
       const [prefix = '', suffix] = pattern.split('*')
       return suffix === undefined ? spec === pattern : spec.startsWith(prefix) && spec.endsWith(suffix)
     })
-    if (aliased || localNames.has(spec) || own.has(packageOf(spec))) return false
+    const name = spec.replace(/\.[cm]?jsx?$/, '')
+    if (aliased || reachable.has(spec) || reachable.has(name) || own.has(packageOf(spec))) return false
     return builtins.has(packageOf(spec)) || declared.has(packageOf(spec))
   }
   function resolve(from: string, spec: string): string | undefined {

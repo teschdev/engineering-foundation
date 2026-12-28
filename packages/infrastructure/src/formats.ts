@@ -118,7 +118,7 @@ export function inputKind(path: string): 'text' | 'document' | undefined {
     return 'document'
   if (
     /\.(?:[cm]?[jt]sx?|md|mdc|puml|mmd)$/i.test(path) ||
-    /(^|\/)(CODEOWNERS|\.nvmrc|\.node-version|\.cursorrules)$/.test(path)
+    /(^|\/)(CODEOWNERS|\.nvmrc|\.node-version|\.cursorrules|jsconfig[\w.-]*\.json)$/.test(path)
   )
     return 'text'
 }
