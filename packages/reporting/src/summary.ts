@@ -21,15 +21,44 @@ const satisfied: Record<string, string> = { 'architecture.circular-dependencies'
 
 type Scope = Audit['result']['resolutions'][number]['scope']
 const idOf = (scope: Scope): string => (scope.kind === 'project' ? scope.projectId : '')
+type Execution = Audit['result']['executions'][number]
+type Finding = Execution['findings'][number]
+type Evidence = Execution['evidence'][number]
+
+/**
+ * The workspace is observed over the whole tree. What lies only in member projects is reported there,
+ * so this keeps the files and risks that the members do not already account for.
+ */
+function ownOfWorkspace(
+  report: Audit,
+  id: string,
+  evidence: readonly Evidence[],
+  risks: readonly Finding[]
+): { evidence: readonly Evidence[]; risks: readonly Finding[] } {
+  const members = report.result.workspace.projects
+    .filter((p) => p.relativePath !== '.')
+    .map((p) => p.relativePath + '/')
+  if (!members.length) return { evidence, risks }
+  const inMember = (e: Evidence): boolean => members.some((prefix) => e.source.startsWith(prefix))
+  const elsewhere = report.result.executions
+    .filter((e) => idOf(e.scope) !== '' && e.capabilityId === id)
+    .flatMap((e) => e.findings)
+  const count = (list: readonly Finding[], code: string): number => list.filter((f) => f.code === code).length
+  return {
+    evidence: evidence.filter((e) => e.source !== '.' && !inMember(e)),
+    risks: risks.filter((risk) => {
+      const files = evidence.filter((e) => e.source !== '.' && risk.evidenceIds.includes(e.id))
+      if (files.length) return !files.every(inMember)
+      // A cycle cites no file: it is the workspace's own only if members do not add up to it.
+      return count(risks, risk.code) > count(elsewhere, risk.code)
+    })
+  }
+}
 
 /** What is known about each capability in one scope. Capabilities that do not apply are left out. */
 function collect(report: Audit, scope: string): Map<string, Item> {
   const { evaluations, executions } = report.result
   const here = executions.filter((e) => idOf(e.scope) === scope)
-  // The workspace is observed over the whole tree: a member's files are reported under the member.
-  const members = scope
-    ? []
-    : report.result.workspace.projects.filter((p) => p.relativePath !== '.').map((p) => p.relativePath + '/')
   const decided = new Map(
     evaluations
       .filter((e) => idOf(e.requirement.scope as Scope) === scope)
@@ -42,8 +71,13 @@ function collect(report: Audit, scope: string): Map<string, Item> {
     const own = here.filter((e) => e.capabilityId === id)
     if (compliance === 'not-applicable') continue
     if (!compliance && own.every((e) => e.assessment.applicability === 'not-applicable')) continue
-    const present = own.some((e) => e.assessment.availability === 'present')
-    const found = own.flatMap((e) => e.findings.filter((f) => f.category === 'risk'))
+    const all = own.flatMap((e) => e.findings.filter((f) => f.category === 'risk'))
+    const observed = own.flatMap((e) => e.evidence)
+    const kept = scope ? { evidence: observed, risks: all } : ownOfWorkspace(report, id, observed, all)
+    const present =
+      own.some((e) => e.assessment.availability === 'present') &&
+      (!observed.length || kept.evidence.length > 0)
+    const found = kept.risks
     // A cycle is a gap wherever it was seen, also where no policy was evaluated, as at a monorepo root.
     const cycle = found.some((f) => f.code === 'dependency-cycle')
     const state: State =
@@ -54,9 +88,7 @@ function collect(report: Audit, scope: string): Map<string, Item> {
           : present || found.length
             ? 'Found'
             : 'Unknown'
-    const evidence = own
-      .flatMap((e) => e.evidence)
-      .filter((e) => !members.some((prefix) => e.source.startsWith(prefix)))
+    const evidence = kept.evidence
     const off = evidence.filter(
       (e) => e.payload?.['value'] === false && /compilerOptions\./iu.test(e.location ?? '')
     )

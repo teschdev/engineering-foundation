@@ -111,6 +111,24 @@ describe.skipIf(process.platform !== 'linux')('maturity report', () => {
     expect(workspace).not.toContain('packages/a/tsconfig.json')
     expect(member).toContain('Gap      TypeScript Strictness (packages/a/tsconfig.json)')
   })
+  test('does not repeat in the workspace what belongs to a member', async () => {
+    const root = project({
+      'package.json': JSON.stringify({ name: 'root', private: true, workspaces: ['packages/*'] }),
+      'packages/a/package.json': JSON.stringify({
+        name: 'a',
+        scripts: { test: 'vitest run' },
+        devDependencies: { typescript: '5.9.3', vitest: '4.0.0' }
+      }),
+      'packages/a/tsconfig.json': '{"compilerOptions":{"strict":true}}',
+      'packages/a/x.ts': "import { y } from './y'\nexport const x = y\n",
+      'packages/a/y.ts': "import { x } from './x'\nexport const y = x\n",
+      'packages/a/x.test.ts': "import { test } from 'vitest'\ntest.skip('x', () => {})\n"
+    })
+    const [workspace, member] = (await report(root)).split('a (packages/a)')
+    expect(workspace).not.toMatch(/^ {3}(Gap|Found)|risk:/mu)
+    expect(member).toContain('Gap      Circular Dependencies')
+    expect(member).toContain('risk: skipped-test-syntax')
+  })
   test('names only the offending file of a gap in a single project', async () => {
     const root = project({
       ...sample,
