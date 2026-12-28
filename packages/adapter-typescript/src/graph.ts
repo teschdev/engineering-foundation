@@ -105,7 +105,7 @@ function shortcuts(view: View): { bases: Set<string>; patterns: string[] } {
       else if (Array.isArray(targets))
         for (const target of targets) {
           const folder =
-            typeof target === 'string' ? join(base ? base + '/' : dir, target.replace('*', '.')) : undefined
+            typeof target === 'string' ? join(base ? base + '/' : dir, target.replaceAll('*', '.')) : undefined
           if (folder !== undefined && !installed.test(folder + '/')) bases.add(folder)
         }
     }
