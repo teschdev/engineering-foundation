@@ -8,10 +8,12 @@ import {
   listRestorable,
   preflight,
   restore,
+  verify,
   type ApplyReport,
-  type Restorable
+  type Restorable,
+  type Verification
 } from '@eft/apply'
-import { createChangePlanner, type ChangePlanner } from '@eft/assessment'
+import { createBaselines, createChangePlanner, type ChangePlanner } from '@eft/assessment'
 import { createConsentDesk, createRestoreDesk, type ChangePlan } from '@eft/core'
 
 export interface Terminal {
@@ -31,6 +33,7 @@ const usage = [
   '  safe-apply plan  [directory]                    Show what would change. Writes nothing.',
   '  safe-apply apply [directory] --record <folder>  Ask, then apply to a disposable copy.',
   '  safe-apply restore [directory] --record <folder>  Ask, then put one file back.',
+  '  safe-apply verify [directory] --record <folder>   Say whether the last apply took effect.',
   `A disposable copy is a Linux ext4 directory holding a file named ${disposableMarker}.`,
   'The record folder is outside the copy and keeps the original files.'
 ].join('\n')
@@ -53,7 +56,11 @@ const reasons: Record<string, string> = {
   'journal-damaged': 'The record is damaged.',
   'journal-parent-missing': 'The folder that is to hold the record folder does not exist.',
   'invalid-root': 'The directory does not exist, or its path goes through a link.',
-  'unrecognized-workspace': 'No supported project was found in this directory.'
+  'unrecognized-workspace': 'No supported project was found in this directory.',
+  'nothing-to-verify': 'No applied change of this project is recorded there.',
+  'journal-other-project': 'That attempt is about another project.',
+  'journal-note-mismatch': 'The kept earlier reading is not the one recorded. Nothing is compared with it.',
+  'no-earlier-reading': 'no reading from before the change was kept'
 }
 // Paths come from the project being read, so nothing they hold may drive the terminal.
 const printable = (text: string): string => text.replace(/[\p{Cc}\p{Cf}]/gu, '?')
@@ -96,6 +103,45 @@ function outcome(report: ApplyReport): { lines: string[]; code: ExitCode } {
   if (clean && states.every((s) => s === 'completed')) return { lines, code: 0 }
   const untouched = states.every((s) => s === 'failed' || s === 'not-started')
   return { lines, code: clean && untouched ? 1 : 3 }
+}
+
+/** The three answers, kept apart so that a good one does not hide a bad one. */
+function findings(result: Verification): string[] {
+  const where = (scope: Verification['operations'][number]['scope']): string =>
+    scope === null ? '' : printable(scope.kind === 'project' ? scope.projectId : 'workspace')
+  const lines = ['', 'Verification (reading only: nothing was built or tested):']
+  for (const { path, recorded, file, setting, capabilityId, scope } of result.operations) {
+    lines.push(`  ${printable(path)}${recorded === 'completed' ? '' : ` (recorded as ${recorded})`}`)
+    lines.push(`    File holds the change: ${file}`)
+    lines.push(`    Policy is met: ${setting}${capabilityId ? ` (${capabilityId}, ${where(scope)})` : ''}`)
+  }
+  if (result.changed === null)
+    lines.push(
+      `Audit before and after cannot be compared: ${reasons[result.incomparable!] ?? printable(result.incomparable!)}.`
+    )
+  else if (!result.changed.length) lines.push('No policy decision differs from before the change.')
+  else {
+    lines.push('Policy decisions that differ from before the change:')
+    for (const { capabilityId, scope, before, after } of result.changed)
+      lines.push(`  ${capabilityId} (${where(scope)}): ${before ?? 'absent'} -> ${after ?? 'absent'}`)
+  }
+  if (result.partial) lines.push('Part of the project was not read, so a difference may go unseen.')
+  return lines
+}
+
+/** Zero only when every file holds its change and meets its policy. */
+async function check(command: Command, io: Terminal, attempt?: string): Promise<ExitCode> {
+  const result = await verify(
+    {
+      root: command.root,
+      journal: command.record!,
+      eftVersion: io.version,
+      ...(attempt ? { attempt } : {})
+    },
+    { baselines: createBaselines(io.domain()) }
+  )
+  for (const line of findings(result)) io.out(line)
+  return result.operations.every((o) => o.file === 'yes' && o.setting === 'yes') ? 0 : 3
 }
 
 const actions: Record<NonNullable<Restorable['found']>, string> = {
@@ -155,7 +201,7 @@ async function putBack(command: Command, io: Terminal): Promise<ExitCode> {
 }
 
 interface Command {
-  readonly name: 'plan' | 'apply' | 'restore'
+  readonly name: 'plan' | 'apply' | 'restore' | 'verify'
   readonly root: string
   readonly record: string | undefined
 }
@@ -170,7 +216,8 @@ function parse(args: readonly string[], cwd: string): Command | null {
       options: { record: { type: 'string' } }
     })
     const [name, directory = '.', ...rest] = positionals
-    if ((name !== 'plan' && name !== 'apply' && name !== 'restore') || rest.length || !directory) return null
+    if (name !== 'plan' && name !== 'apply' && name !== 'restore' && name !== 'verify') return null
+    if (rest.length || !directory) return null
     if ((name !== 'plan') !== Boolean(values.record)) return null
     return { name, root: absolute(directory), record: values.record && absolute(values.record) }
   } catch {
@@ -215,6 +262,13 @@ async function apply(command: Command, planner: ChangePlanner, io: Terminal): Pr
   )
   const { lines, code } = outcome(report)
   for (const line of lines) io.out(line)
+  try {
+    // What was done stands whatever this says, so it does not change the exit code.
+    await check(command, io, report.attempt)
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : 'unknown'
+    io.out('The change could not be verified: ' + (reasons[reason] ?? printable(reason)))
+  }
   if (code === 0 && plan.content.intents.some((i) => i.deferred))
     io.out('More changes are waiting. Run apply again to see them.')
   return code
@@ -231,6 +285,7 @@ export async function run(args: readonly string[], io: Terminal): Promise<ExitCo
     return 2
   }
   try {
+    if (command.name === 'verify') return await check(command, io)
     if (command.name === 'restore') return await putBack(command, io)
     const planner = createChangePlanner(io.domain())
     if (command.name === 'apply') return await apply(command, planner, io)

@@ -314,3 +314,34 @@ describe.skipIf(process.platform !== 'linux')('safe-apply from the sources', () 
     expect(readFileSync(join(root, 'tsconfig.json'), 'utf8')).toBe(before)
   })
 })
+
+describe.skipIf(!supported)('safe-apply verify', () => {
+  test('apply shows the three answers and verify repeats them without a terminal', async () => {
+    const root = copy()
+    const record = join(temporary(), 'record')
+    const applied = session()
+    expect(await run(['apply', root, '--record', record], applied.io)).toBe(0)
+    const answers =
+      /File holds the change: yes\n {4}Policy is met: yes \(quality\.type-safety[\s\S]*unknown -> compliant/u
+    expect(applied.text()).toMatch(answers)
+    const state = snapshot(root)
+    const again = session('', false)
+    expect(await run(['verify', root, '--record', record], again.io)).toBe(0)
+    expect(again.text()).toMatch(answers)
+    expect(again.questions).toEqual([])
+    expect(snapshot(root)).toEqual(state)
+    writeFileSync(
+      join(root, 'tsconfig.app.json'),
+      JSON.stringify({ extends: './tsconfig.json', compilerOptions: { strictNullChecks: false } })
+    )
+    const later = session()
+    expect(await run(['verify', root, '--record', record], later.io)).toBe(3)
+    expect(later.text()).toMatch(/File holds the change: yes\n {4}Policy is met: no/u)
+  })
+  test('refuses without a record, and asks for one', async () => {
+    const s = session()
+    expect(await run(['verify', copy(), '--record', join(temporary(), 'none')], s.io)).toBe(1)
+    expect(s.text()).toContain('No applied change of this project is recorded there.')
+    expect(await run(['verify', '.'], session().io)).toBe(2)
+  })
+})
