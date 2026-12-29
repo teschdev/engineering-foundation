@@ -12,16 +12,29 @@ unchanged afterwards. Having nothing to apply is an accepted result of this mile
 
 ## Public Angular projects
 
-Eleven were read, at their default branch in December 2026. **No automatic change was proposed for any.**
-Several already had `strict` and `strictTemplates` on, and one was refused for having more than 128
-projects.
+Eleven were cloned in December 2026 at their default branch. **No automatic change was proposed for any.**
+Every tree was still clean after both commands.
 
-| Project | Answer | Why |
-|---|---|---|
-| ng-matero (Angular 22, TypeScript 6) | `investigation-required` | Versions outside what `setup` supports, although both options are on |
-| jira-clone-angular (Angular 20) | `manual` | Another project inherits the root `tsconfig.json`, so a change would reach both |
+| Project | Commit | Angular, TypeScript | `setup plan` | What was observed |
+|---|---|---|---|---|
+| ng-matero | `bcbcf1e` | 22, 6.0 | 5 investigate | Both options on; versions outside what `setup` supports; yarn lockfile |
+| QuickApp | `90d5452` | 22, 6.0 | 2 investigate | Versions outside what `setup` supports |
+| jira-clone-angular | `20b50e9` | 20, 5.8 | 2 manual, 1 investigate | `e2e` inherits the root `tsconfig.json`, so a change would reach both |
+| web-app | `4365585` | 20, 5.9 | 3 investigate | `strict` on; `audit` reached its total size limit |
+| angular-movies | `75c4807` | 21, 5.9 | 10 investigate | `audit` reports `blocked-lock` and `file-limit` |
+| angular-ngrx-nx-realworld-example-app | `bc7158d` | 21, 5.9 | 19 investigate | `strict` on |
+| angular-realworld-example-app | `a7a19c5` | 21, 5.9 | 3 investigate | Both options on; bun lockfile |
+| Angular-Full-Stack | `40e63f4` | 21, 5.9 | 1 investigate | Both options on |
+| sakai-ng | `96d7149` | 21, 5.9 | 1 investigate | Both options on; what is left is documentation |
+| angular-spotify | `57585bb` | 17, 5.4 | 88 investigate | yarn lockfile |
+| angular-complete-guide-course-resources | `d16fb4b` | many | refused | More than 128 projects (`project-limit`), also for `audit` |
 
-What this suggests, not measured further: supporting newer versions and more lockfile formats matters more
+"Investigate" is `investigation-required`. Apart from the two cases explained above, why each item was left to
+investigation was not analyzed. "On" means set in the root `tsconfig*.json` files. Versions are the major and
+minor declared in `package.json`. With the yarn and bun lockfiles here, `audit` shows the resolved versions as
+unknown.
+
+What this suggests, from a small sample: supporting newer versions and more lockfile formats may matter more
 for adoption than new kinds of change. It is recorded for a later milestone.
 
 ## Risks that remain, for the owner to decide
@@ -39,3 +52,4 @@ Nothing here is accepted yet.
 | 7 | Code inside EFT itself, or a dependency, is trusted and not isolated | Lockfile and imports are checked | Accept, review at M17 |
 | 8 | The record keeps original files without encryption and never removes them | Private to the user | Accept |
 | 9 | A newer Angular or TypeScript gets no answer, even when the option is on | Says `investigation-required` | Plan it as its own milestone |
+| 10 | A review noted a `.staged` file may be left after a killed apply is restored | Not reproduced | Reproduce before deciding |
