@@ -136,6 +136,15 @@ describe.skipIf(process.platform !== 'linux')('cleaning the record', () => {
     expect(removeAttempts(s.directory, [])).toEqual({ removed: 0, left: 0 })
     expect(readdirSync(s.directory).sort()).toEqual([id, restoring].sort())
   })
+  test('puts back what is needed even when the person says no', async () => {
+    const s = sample()
+    const id = await s.add('completed')
+    await s.add('completed')
+    await s.add('indeterminate', 'restore:' + id)
+    renameSync(join(s.directory, id), join(s.directory, '.removed-' + id))
+    expect(await cleanIt(s, session('no'))).toBe(1)
+    expect(existsSync(join(s.directory, id))).toBe(true)
+  })
   test('leaves alone what is not its own, whatever it is called', async () => {
     const s = sample()
     mkdirSync(join(s.directory, '.removed-photos'))

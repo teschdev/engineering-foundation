@@ -389,13 +389,16 @@ export function removeAttempts(directory: string, ids: readonly string[]): { rem
     }
   }
   flush(record)
+  // Listed before the reading: what another run renames from here on is left for that run.
+  const names = readdirSync(record).filter(isRemoving)
   const { needed } = read(record)
   let removed = 0
-  for (const name of readdirSync(record).filter(isRemoving)) {
+  for (const name of names) {
     const id = name.slice(removing.length)
     const path = join(record, name)
     try {
-      if (!lstatSync(path).isDirectory()) continue
+      // Gone when another run dealt with it first.
+      if (!lstatSync(path, { throwIfNoEntry: false })?.isDirectory()) continue
       if (needed.has(id)) {
         renameSync(path, join(record, id))
         if (renamed.has(id)) left++

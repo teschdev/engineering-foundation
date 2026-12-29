@@ -243,15 +243,18 @@ async function clean(command: Command, io: Terminal): Promise<ExitCode> {
     io.out('Refused: cleaning needs a person at an interactive terminal.')
     return 1
   }
+  const incomplete = 'Some could not be deleted. They can no longer be restored. See the record folder.'
+  // What an interrupted run left is finished first: it was confirmed then, and what a restore
+  // needs is put back.
+  const swept = removeAttempts(record, [])
+  if (swept.left) io.out(incomplete)
   const { closed, kept, unreadable } = surveyRecord(record)
   for (const { createdAt, project, paths } of closed)
     io.out(`  ${createdAt.toISOString()}  ${printable(project)}: ${paths.map(printable).join(', ')}`)
   if (kept) io.out(`Kept, because something is unfinished: ${kept}. Run restore on the copy it is about.`)
   for (const path of unreadable) io.out(`Kept, because it cannot be read: ${printable(path)}`)
-  const incomplete = 'Some could not be deleted. They can no longer be restored. See the record folder.'
   if (!closed.length) {
-    const swept = removeAttempts(record, [])
-    io.out(swept.left ? incomplete : 'Nothing to delete.')
+    if (!swept.left) io.out('Nothing to delete.')
     return swept.left ? 3 : 0
   }
   io.out(
