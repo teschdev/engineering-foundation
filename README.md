@@ -124,6 +124,6 @@ Read [Privacy and reporting](PRIVACY.md) in the source tree before posting or co
 - **Contributing** · Follow [CONTRIBUTING](CONTRIBUTING.md), the [clean setup](docs/community/DEVELOPMENT-GUIDE.md) and the [PR walkthrough](docs/community/PULL-REQUEST-GUIDE.md).
 - **Maintaining** · Use the [review matrix](GOVERNANCE.md), [maintainer procedure](docs/community/MAINTAINER-GUIDE.md) and [opening checklist](docs/community/COMMUNITY-READINESS.md).
 
-The CLI composes application use cases and reporting. Discovery and technology adapters supply bounded observations to a deterministic, framework-independent Core through versioned contracts. [Trace an operation](docs/community/CONTRIBUTOR-ARCHITECTURE.md) or explore the [16-capability reference](docs/architecture/PASSIVE-ASSESSMENT.md).
+The CLI composes application use cases and reporting. Discovery and technology adapters supply bounded observations to a deterministic, framework-independent Core through versioned contracts. [Trace an operation](docs/community/CONTRIBUTOR-ARCHITECTURE.md) or explore the [16-capability reference](docs/architecture/PASSIVE-ASSESSMENT.md) and [what the package contains and trusts](docs/architecture/COMPONENTS.md).
 
 The [roadmap](docs/roadmap/IMPLEMENTATION-ROADMAP.md) records how the passive assessment and the experimental `setup` were built.

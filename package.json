@@ -17,6 +17,7 @@
     "safe-apply": "node scripts/safe-apply.mts",
     "package:build": "corepack pnpm build && node scripts/package.mts build",
     "package:check": "node scripts/package.mts check",
+    "package:upstream": "node scripts/package.mts upstream",
     "test:cli": "vitest run tests/m6",
     "test:package": "node scripts/package.mts test"
   },
