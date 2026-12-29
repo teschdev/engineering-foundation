@@ -6,9 +6,10 @@ scripts or installers ran. Package built from `1862ee6`, Linux ext4, Node 24.24.
 
 ## EFT on an isolated copy of itself
 
-`setup plan` proposes no change. One package is left to a person (`investigation-required`). `audit` exits
-0 with no findings; 173 of 180 assessments are partial, mostly imports it does not resolve. The copy was
-unchanged afterwards. Having nothing to apply is an accepted result of this milestone.
+`setup plan` proposes no change. One package is left to a person (`investigation-required`). `audit` exits 0
+with no findings. 173 of 180 assessments are partial: the most common limitations are `insufficient-evidence`
+(107) and `other-document-formats-unknown` (46), and one assessment can carry several. `git status` of the
+copy was clean afterwards. Having nothing to apply is an accepted result of this milestone.
 
 ## Public Angular projects
 
@@ -18,9 +19,9 @@ Every tree was still clean after both commands.
 | Project | Commit | Angular, TypeScript | `setup plan` | What was observed |
 |---|---|---|---|---|
 | ng-matero | `bcbcf1e` | 22, 6.0 | 5 investigate | Both options on; versions outside what `setup` supports; yarn lockfile |
-| QuickApp | `90d5452` | 22, 6.0 | 2 investigate | Versions outside what `setup` supports |
+| QuickApp | `90d5452` | 22, 6.0 | 2 investigate | Both options on; versions outside what `setup` supports |
 | jira-clone-angular | `20b50e9` | 20, 5.8 | 2 manual, 1 investigate | `e2e` inherits the root `tsconfig.json`, so a change would reach both |
-| web-app | `4365585` | 20, 5.9 | 3 investigate | `strict` on; `audit` reached its total size limit |
+| web-app | `4365585` | 20, 5.9 | 3 investigate | Both options off for the app; `audit` reached its total size limit |
 | angular-movies | `75c4807` | 21, 5.9 | 10 investigate | `audit` reports `blocked-lock` and `file-limit` |
 | angular-ngrx-nx-realworld-example-app | `bc7158d` | 21, 5.9 | 19 investigate | `strict` on |
 | angular-realworld-example-app | `a7a19c5` | 21, 5.9 | 3 investigate | Both options on; bun lockfile |
@@ -31,18 +32,24 @@ Every tree was still clean after both commands.
 | angular-complete-guide-course-resources | `d16fb4b` | many | refused | More than 128 projects (`project-limit`), also for `audit` |
 
 "Investigate" is `investigation-required`. Apart from the two cases explained above, why each item was left to
-investigation was not analyzed. "On" means set in the root `tsconfig*.json` files. Versions are the major and
+investigation was not analyzed. "On" and "off" refer to the configuration the application is built with. Versions are the major and
 minor declared in `package.json`. With the yarn and bun lockfiles here, `audit` shows the resolved versions as
 unknown.
 
-What this suggests, from a small sample: supporting newer versions and more lockfile formats may matter more
-for adoption than new kinds of change. It is recorded for a later milestone.
+What this does and does not show: the projects on newer versions or other lockfiles that were checked mostly
+have the options on already, so supporting them would add little there. Two projects on supported versions
+with npm lockfiles have options off and got no proposal: jira-clone-angular, explained above, and web-app,
+where the reason was not analyzed. Its size limit may be why; that was not confirmed. That is worth
+understanding before deciding what matters most for adoption.
 
 ### The same project with an option turned off
 
 In a throwaway copy of `angular20-e-commerce-app`, `strictTemplates` was removed by hand. `setup plan` then
 proposed exactly one change, inserting `"strictTemplates": true` in `tsconfig.json`, and wrote nothing. It was
 not applied, so whether the project compiles with it is unknown.
+
+If the removal leaves a trailing comma on the line above, which TypeScript accepts, `setup plan` proposes
+nothing and leaves both settings to investigation.
 
 ## Risks that remain, for the owner to decide
 
@@ -59,4 +66,7 @@ Nothing here is accepted yet.
 | 7 | Code inside EFT itself, or a dependency, is trusted and not isolated | Lockfile and imports are checked | Accept, review at M17 |
 | 8 | The record keeps original files without encryption and never removes them | Private to the user | Accept |
 | 9 | A newer Angular or TypeScript gets no answer, even when the option is on | Says `investigation-required` | Plan it as its own milestone |
-| 10 | A review noted a `.staged` file may be left after a killed apply is restored | Not reproduced | Reproduce before deciding |
+| 10 | A killed apply can leave a `.staged` file after restore | Documented; seen again in review | Accept for now |
+| 11 | A stop between setting aside and publishing leaves the file missing, with the original beside it | Said before asking | Accept while experimental |
+| 12 | Nothing checks that the project still compiles after a change | The proposal says so | Accept, the person builds |
+| 13 | A trailing comma, or another cause not analyzed, makes `setup` propose nothing | It stays on the safe side | Look at it in a later milestone |
