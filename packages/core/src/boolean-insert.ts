@@ -73,8 +73,12 @@ interface Found {
 }
 // An unfinished string or comment is taken to the end, so that the scan stays linear.
 const tokens = /"(?:[^"\\\r\n]|\\.)*"?|\/\/[^\r\n]*|\/\*[\s\S]*?(?:\*\/|$)/gu
+// A comma with nothing but the closing bracket after it, which TypeScript accepts. One that
+// follows no value is left to fail as JSON.
+const trailing = /"(?:[^"\\\r\n]|\\.)*"?|(?<![{[,:][ \t\r\n]*),(?=[ \t\r\n]*[}\]])/gu
 /**
- * The text with its comments turned into spaces, line breaks and positions kept. TypeScript also
+ * The text as strict JSON: its comments and trailing commas become spaces, line breaks and
+ * positions kept. TypeScript also
  * ends a line at U+2028 and U+2029, so a comment holding one is left to fail as JSON.
  */
 function uncomment(text: string): { json: string; comments: [number, number][] } {
@@ -86,7 +90,7 @@ function uncomment(text: string): { json: string; comments: [number, number][] }
     comments.push([at, at + token.length])
     return token.replace(/[^\r\n]/gu, ' ')
   })
-  return { json, comments }
+  return { json: json.replace(trailing, (token: string) => (token === ',' ? ' ' : token)), comments }
 }
 
 interface Style {
@@ -116,7 +120,7 @@ function styleOf(text: string, json: string, comments: [number, number][], open:
   return null
 }
 
-/** Positions only. The text has no comments and has already been accepted by JSON.parse. */
+/** Positions only. The text has no comments or trailing commas and has already been accepted by JSON.parse. */
 function locate(text: string): Found {
   const objects = new Map<string, number>()
   let at = 0
@@ -213,7 +217,7 @@ export async function insertedBytes(
 }
 
 /**
- * Proposes one absent boolean in a JSON file that may hold comments. It reads and writes nothing.
+ * Proposes one absent boolean in a JSON file that may hold comments and trailing commas. It reads and writes nothing.
  * "Absent" means off only up to TypeScript 5 and Angular 21. Newer majors turn these on by
  * default, so the caller must check the version before using this.
  */
