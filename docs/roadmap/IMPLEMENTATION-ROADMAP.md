@@ -37,7 +37,7 @@ uncertainty and the cost of failure, without a schedule commitment.
 | M15 CLI and Setup Experience | M10–14 | Medium. Local journeys and structured output | Installed interactive and noninteractive tests, v1 compatibility, no CI writes |
 | M16 Hardening and Dogfooding | M15 | High. Adversarial tests, budgets, isolated self-use | Mutation evidence, measured limits and explicit residual risk decisions |
 | M17 Release Candidate | M16 | High. Private candidate only | Reproducible archive, isolated installation, component and license review |
-| M17A Compilation Check | M17 | High. Runs the project's Angular build with consent (ADR-030) | Failing, hanging and escaping builds tested, limits stated, trials on public projects |
+| M17A Compilation Check | M17 | High. Runs the project's Angular build with consent (ADR-030) | Failing and hanging builds tested, what a build can reach shown by test and stated, trials on public projects |
 
 Use representative Angular examples during design and synthetic inputs in M11–12
 so the writer can be evaluated independently of a framework. M12 must detect an

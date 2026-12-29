@@ -58,15 +58,27 @@ only command that executes anything from a project. `detect`, `audit`, `plan`, `
 
 Its limits:
 
-- Only in a disposable copy, at a terminal, after a question. Never in CI.
+- Only in a directory marked as a disposable copy, at a terminal, after a question. Refused in CI. The
+  marker is a file and CI is recognized by environment variables, so both stop accidents and neither is a
+  boundary: EFT does not check that the directory is a copy, and a project can ship the marker.
 - Only `ng build` as installed in the project. No script of `package.json` is run and nothing is installed.
 - A time limit ends a build that does not finish.
 - A build that fails after a change is reported. The person fixes the code or runs `setup restore`.
 
 What it cannot do: the Angular CLI, its builders, plugins and configuration are project code and run with
-the rights of the caller. They can read and write anything that person can, open connections and start
-processes. A disposable copy does not contain them, and neither does the time limit. Run it only on a
-project whose build you would run yourself.
+the rights of the caller. There is no isolation. They can:
+
+- read and change anything that person can, including SSH keys, tokens, environment variables, other
+  directories and the original project the copy was made from;
+- read, change or delete the EFT record folder, which holds the original files. After a check, the record
+  and `setup restore` are only as trustworthy as the project;
+- open connections and start processes, which can go on after the build and past the time limit.
+
+`setup restore` puts back only the files EFT wrote. Whatever the build created or changed stays. Run the
+check only on a project whose build you would run yourself.
+
+The product owner approved this residual risk on 2026-12-29. It is an exception, for this command alone, to
+the rule above that target execution blocks delivery.
 
 ## Physical read protocol
 
