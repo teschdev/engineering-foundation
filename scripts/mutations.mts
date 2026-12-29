@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 // A diagnostic a person runs, never a CI gate. Removes one protection at a time in a copy of the
 // checkout and expects a test to fail. Exits 1 when a removal goes unnoticed or no longer applies.
-// Usage: node scripts/mutations.mts [part of a name]
+// Usage: node scripts/mutations.mts [part of a name...]
 import { spawnSync } from 'node:child_process'
 import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -76,7 +76,7 @@ const mutations: readonly Mutation[] = [
   of(journal, 'record is private', 'found.uid !== process.getuid?.() || found.mode & 0o077', 'false'),
   of(journal, 'operations per attempt', '|| wanted.length > maxOperations', ''),
   of(journal, 'size of the originals', '> maxOriginals)\n        throw', '> Infinity)\n        throw'),
-  of(journal, 'kept bytes as planned', "if (original && (await sha256(original)) !== beforeDigest) throw", 'if (false) throw'),
+  of(journal, 'kept bytes as planned', 'if ((original && (await sha256(original))) !== beforeDigest) throw', 'if (false) throw'),
   of(journal, 'original read back', "if ((await sha256(bytes)) !== found.beforeDigest) throw", 'if (false) throw'),
   of(journal, 'names beside the target', "  !name.includes('/') &&\n", ''),
   of(journal, 'other project', "if (intent.directory !== current.directory) throw Error('journal-other-project')", ''),
@@ -123,7 +123,8 @@ function suite(): { passed: boolean; failed: string | null } {
   return { passed: child.status === 0, failed }
 }
 
-const wanted = mutations.filter((m) => m.name.includes(process.argv[2] ?? ''))
+const parts = process.argv.slice(2)
+const wanted = mutations.filter((m) => !parts.length || parts.some((part) => m.name.includes(part)))
 let bad = 0
 try {
   const clean = suite()

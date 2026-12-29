@@ -250,6 +250,14 @@ describe.skipIf(!supported)('safe-apply restore', () => {
     expect(await run(back(root, join(temporary(), 'none')), none.io)).toBe(1)
     expect(none.text()).toContain('record folder does not exist')
   })
+  test('asks and writes nothing without a terminal', async () => {
+    const { root, record } = await applied()
+    const before = snapshot(root)
+    const alone = session('restore 1', false)
+    expect(await run(back(root, record), alone.io)).toBe(1)
+    expect(alone.questions).toEqual([])
+    expect(snapshot(root)).toEqual(before)
+  })
   test('explains a record that blocks apply and cannot be settled', async () => {
     const root = copy()
     const record = join(temporary(), 'record')
