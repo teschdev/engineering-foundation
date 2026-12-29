@@ -34,10 +34,10 @@ just under 256 KiB to change and 3 MiB of documents beside them.
 
 | Scenario | Command | Median s | Slowest s | MiB |
 |---|---|---|---|---|
-| S1 | plan / apply / verify / restore | 0.74 / 1.06 / 0.71 / 0.45 | 0.77 / 1.10 / 0.72 / 0.48 | 177 |
-| S2 | plan / apply / verify / restore | 1.35 / 2.74 / 1.29 / 0.45 | 1.43 / 2.92 / 1.32 / 0.46 | 313 |
-| S3 | plan / apply / verify / restore | 6.15 / 16.48 / 5.78 / 0.48 | 6.18 / 17.29 / 6.03 / 0.50 | 569 |
-| S4 | plan / apply / verify / restore | 1.24 / 2.63 / 1.11 / 0.48 | 1.34 / 2.71 / 1.14 / 0.50 | 363 |
+| S1 | plan / apply / verify / restore | 0.71 / 1.10 / 0.71 / 0.44 | 0.75 / 1.19 / 0.76 / 0.46 | 175 |
+| S2 | plan / apply / verify / restore | 1.43 / 3.01 / 1.36 / 0.47 | 1.52 / 3.11 / 1.46 / 0.50 | 313 |
+| S3 | plan / apply / verify / restore | 6.36 / 17.79 / 6.15 / 0.49 | 6.75 / 18.36 / 6.27 / 0.52 | 558 |
+| S4 | plan / apply / verify / restore | 1.36 / 2.55 / 1.07 / 0.49 | 1.72 / 2.79 / 1.20 / 0.63 | 358 |
 
 These are results of one machine. They do not show a hard memory bound.
 
