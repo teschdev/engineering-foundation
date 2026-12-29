@@ -78,7 +78,7 @@ the rights of the caller. There is no isolation. They can:
 check only on a project whose build you would run yourself.
 
 The product owner approved this residual risk on 2026-12-29. It is an exception, for this command alone, to
-the rule above that target execution blocks delivery.
+the rules above that block delivery, for what the build of the project does.
 
 ## Physical read protocol
 
