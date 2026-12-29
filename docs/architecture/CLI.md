@@ -125,7 +125,7 @@ The private tarball stages reachable tsc JavaScript, rewrites internal static
 imports, bundles the pinned runtime graph with licenses and ships both schemas.
 The CLI package version supplies artifact metadata. Build before using the
 development wrapper. See the root README for installation and smoke tests.
-The private 0.1.0 candidate is identified by source revision, Git tree and
+The private 0.2.0 candidate is identified by source revision, Git tree and
 archive SHA-256. Product version, schema IDs (`urn:eft:domain:v1` and
 `urn:eft:report:v1`) and Community version are independent. Pin all three
 when comparing reports. Future incompatible changes require explicit review.

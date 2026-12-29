@@ -21,7 +21,7 @@ This is a check a person runs, never a CI time gate, and nothing enforces it whi
 
 ```sh
 corepack pnpm package:build
-mkdir /tmp/eft-package && tar xzf dist/engineering-foundation-0.1.0.tgz -C /tmp/eft-package
+mkdir /tmp/eft-package && tar xzf dist/engineering-foundation-0.2.0.tgz -C /tmp/eft-package
 node scripts/benchmark-setup.mts /tmp/eft-package/package
 ```
 
