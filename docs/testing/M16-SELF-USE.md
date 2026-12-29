@@ -22,7 +22,7 @@ Every tree was still clean after both commands.
 | QuickApp | `90d5452` | 22, 6.0 | 2 investigate | Both options on; versions outside what `setup` supports |
 | jira-clone-angular | `20b50e9` | 20, 5.8 | 2 manual, 1 investigate | `e2e` inherits the root `tsconfig.json`, so a change would reach both |
 | web-app | `4365585` | 20, 5.9 | 3 investigate | Both options off for the app; `audit` reached its total size limit |
-| angular-movies | `75c4807` | 21, 5.9 | 10 investigate | `audit` reports `blocked-lock` and `file-limit` |
+| angular-movies | `75c4807` | 21, 5.9 | 10 investigate | Lockfile over the 1 MiB read limit, so versions are unknown |
 | angular-ngrx-nx-realworld-example-app | `bc7158d` | 21, 5.9 | 19 investigate | `strict` on |
 | angular-realworld-example-app | `a7a19c5` | 21, 5.9 | 3 investigate | Both options on; bun lockfile |
 | Angular-Full-Stack | `40e63f4` | 21, 5.9 | 1 investigate | Both options on |
@@ -37,11 +37,11 @@ minor declared in `package.json`. With the yarn and bun lockfiles here, `audit` 
 unknown.
 
 What this does and does not show: the projects on newer versions or other lockfiles that were checked mostly
-have the options on already, so supporting them would add little there. At least three projects
-on supported versions with npm lockfiles have an option off and got no proposal: jira-clone-angular, explained
-above; web-app, where its size limit may be why, not confirmed; and angular-movies, where `strictTemplates`
-is set in only one of its projects and the reason was not analyzed. That is worth understanding before deciding
-what matters most for adoption.
+have the options on already, so supporting them would add little there. At least two projects
+on supported versions with npm lockfiles have options off and got no proposal: jira-clone-angular, explained
+above, and web-app, where its size limit may be why, not confirmed. In angular-movies `strictTemplates` is set
+in only one of its projects, and its lockfile is over the 1 MiB read limit, so its versions are not
+established. These are worth understanding before deciding what matters most for adoption.
 
 ### The same project with an option turned off
 
