@@ -64,7 +64,7 @@ const mutations: readonly Mutation[] = [
   of(writer, 'single name', 'found.nlink !== 1 + linked(twins).length ||', ''),
   of(writer, 'own file', 'found.uid !== process.getuid?.() ||\n      found.gid', 'found.gid'),
   of(writer, 'own group', 'found.gid !== process.getgid?.() ||', ''),
-  of(writer, 'writable file', '|| \n      !(found.mode & 0o200)', ''),
+  of(writer, 'writable file', '!(found.mode & 0o200)', 'false'),
   of(writer, 'bytes as planned', "if (!Buffer.from(expected).equals(found.bytes)) return 'changed'", ''),
   of(writer, 'staged name is new', "const handle = openSync(within(file), 'wx', 0o600)", "const handle = openSync(within(file), 'w', 0o600)"),
   of(writer, 'group would change', "throw Error('group-would-change')", 'void 0'),
