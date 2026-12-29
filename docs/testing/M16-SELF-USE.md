@@ -12,7 +12,7 @@ unchanged afterwards. Having nothing to apply is an accepted result of this mile
 
 ## Public Angular projects
 
-Eleven were cloned in December 2026 at their default branch. **No automatic change was proposed for any.**
+Twelve were cloned in December 2026 at their default branch. **No automatic change was proposed for any.**
 Every tree was still clean after both commands.
 
 | Project | Commit | Angular, TypeScript | `setup plan` | What was observed |
@@ -27,6 +27,7 @@ Every tree was still clean after both commands.
 | Angular-Full-Stack | `40e63f4` | 21, 5.9 | 1 investigate | Both options on |
 | sakai-ng | `96d7149` | 21, 5.9 | 1 investigate | Both options on; what is left is documentation |
 | angular-spotify | `57585bb` | 17, 5.4 | 88 investigate | yarn lockfile |
+| angular20-e-commerce-app | `5ee91ec` | 20, 5.9 | 1 investigate | Both options on; what is left is documentation |
 | angular-complete-guide-course-resources | `d16fb4b` | many | refused | More than 128 projects (`project-limit`), also for `audit` |
 
 "Investigate" is `investigation-required`. Apart from the two cases explained above, why each item was left to
@@ -36,6 +37,12 @@ unknown.
 
 What this suggests, from a small sample: supporting newer versions and more lockfile formats may matter more
 for adoption than new kinds of change. It is recorded for a later milestone.
+
+### The same project with an option turned off
+
+In a throwaway copy of `angular20-e-commerce-app`, `strictTemplates` was removed by hand. `setup plan` then
+proposed exactly one change, inserting `"strictTemplates": true` in `tsconfig.json`, and wrote nothing. It was
+not applied, so whether the project compiles with it is unknown.
 
 ## Risks that remain, for the owner to decide
 
