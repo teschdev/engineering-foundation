@@ -35,16 +35,20 @@ pnpm 10.28.2, npm 11.21.3 and git 2.43.0.
 ## The delivery bundle
 
 The README promises the source next to the archive. From a clone with the commit checked out and the
-archive built:
+archive built, this writes `SHA256SUMS` from the values recorded above and fails if a file differs:
 
 ```sh
 mkdir bundle
-git archive --format=zip -o bundle/source.zip a62f9beaf3bb514c4ef2491c11e71591c8ae69d8
+TZ=UTC git archive --format=zip -o bundle/source.zip a62f9beaf3bb514c4ef2491c11e71591c8ae69d8
 cp dist/engineering-foundation-0.2.0.tgz bundle/
-(cd bundle && sha256sum engineering-foundation-0.2.0.tgz source.zip > SHA256SUMS && sha256sum -c SHA256SUMS)
+printf '%s  %s\n' \
+  604bf891ea79648f73c2b406ad52a94b04882cc9ea00671e10b13fb85992e156 engineering-foundation-0.2.0.tgz \
+  417097d2479a6061bc3dd5a68562faa3bbc4c54eb0be4438853b211701a5eda0 source.zip > bundle/SHA256SUMS
+(cd bundle && sha256sum -c SHA256SUMS)
 ```
 
-Another version of git may compress `source.zip` differently, with the same content and another hash.
+The time zone is part of `source.zip`, hence `TZ=UTC`. Another version of git may compress it differently,
+with the same content and another hash.
 
 ## Not covered
 
