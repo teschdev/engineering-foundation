@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 import {
+  existsSync,
+  copyFileSync,
   chmodSync,
   cpSync,
   mkdirSync,
@@ -16,6 +18,7 @@ import {
 import { execFileSync, spawn, spawnSync } from 'node:child_process'
 import { basename, dirname, join, relative, resolve } from 'node:path'
 import { tmpdir } from 'node:os'
+import { pathToFileURL } from 'node:url'
 import assert from 'node:assert/strict'
 import ts from 'typescript'
 import { createHash } from 'node:crypto'
@@ -280,6 +283,51 @@ function terminal(
     })
   })
 }
+/** Kills the writing process between two steps, then puts the file back as a person would. */
+async function interrupted(root: string, bin: string, dir: string, original: string): Promise<void> {
+  const planned = original.replace('{\n    "target"', '{\n    "strict": true,\n    "target"')
+  const script = join(root, 'killed.mjs')
+  const from = (path: string): string => JSON.stringify(pathToFileURL(join(dir, 'lib', path)).href)
+  writeFileSync(
+    script,
+    `import { readFileSync } from 'node:fs'
+import { applyPlan } from ${from('apply/src/index.js')}
+import { createChangePlanner } from ${from('assessment/src/index.js')}
+import { createConsentDesk } from ${from('core/src/index.js')}
+const [copy, journal, step] = process.argv.slice(2)
+const planner = createChangePlanner(JSON.parse(readFileSync(${JSON.stringify(join(dir, 'schemas/v1/domain.schema.json'))}, 'utf8')))
+const request = { root: copy, eftVersion: '0.0.0' }
+const { plan } = await planner.plan(request)
+const desk = createConsentDesk()
+const consent = await desk.grant(plan, plan.content.operations.map((o) => o.id))
+const at = (reached) => reached === step && process.kill(process.pid, 'SIGKILL')
+await applyPlan({ ...request, journal, presented: plan, consent }, { planner, desk, at })
+`
+  )
+  for (const step of ['staged', 'aside', 'published']) {
+    const copy = join(root, 'killed-' + step)
+    const record = join(root, 'record-' + step)
+    mkdirSync(copy)
+    for (const name of ['package.json', 'package-lock.json', '.eft-disposable-copy'])
+      copyFileSync(join(root, 'journey', name), join(copy, name))
+    const config = join(copy, 'tsconfig.json')
+    writeFileSync(config, original)
+    const child = spawnSync(process.execPath, [script, copy, record, step])
+    assert.equal(child.signal, 'SIGKILL', String(child.stderr))
+    // Between the two renames there is no file. It is never anything but one of the two.
+    const found = existsSync(config) ? readFileSync(config, 'utf8') : null
+    assert.equal(found, step === 'staged' ? original : step === 'aside' ? null : planned)
+    const aside = readdirSync(copy).filter((name) => name.endsWith('.aside'))
+    if (step !== 'staged') assert.equal(readFileSync(join(copy, aside[0]!), 'utf8'), original)
+    const call = `'${bin}' setup restore . --record '${record}'`
+    assert.ok(existsSync(config + '.eft-lock'))
+    rmSync(config + '.eft-lock')
+    const restored = await terminal(call, 'restore 1\r', copy)
+    assert.equal(restored.status, 0, restored.out)
+    assert.equal(readFileSync(config, 'utf8'), original)
+  }
+  console.log('Installed setup restore after a killed apply OK')
+}
 /** The whole journey from the installed package: plan, apply, verify, restore. */
 async function journey(root: string, bin: string, dir: string): Promise<void> {
   const copy = join(root, 'journey')
@@ -336,6 +384,7 @@ async function journey(root: string, bin: string, dir: string): Promise<void> {
   assert.equal(readFileSync(join(copy, 'tsconfig.json'), 'utf8'), original)
   assert.equal(piped('verify', copy, '--record', record).status, 3)
   console.log('Installed setup apply, verify and restore OK')
+  await interrupted(root, bin, dir, original)
   // The passive commands do not load the writing side.
   const writing = join(dir, 'lib', 'apply-cli')
   renameSync(writing, writing + '.hidden')

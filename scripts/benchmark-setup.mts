@@ -20,6 +20,7 @@ writeFileSync(
   `import { writeFileSync } from 'node:fs'
 process.on('exit', () => writeFileSync(${JSON.stringify(peak)}, String(process.resourceUsage().maxRSS)))\n`
 )
+const { version } = JSON.parse(readFileSync(join(installed, 'package.json'), 'utf8')) as { version: string }
 // apply and restore ask a person, so here they are given a terminal that types what is asked for.
 const answered = join(scratch, 'answered.mjs')
 writeFileSync(
@@ -28,7 +29,7 @@ writeFileSync(
 import { run } from ${JSON.stringify(pathToFileURL(join(installed, 'lib/apply-cli/src/index.js')).href)}
 const schema = ${JSON.stringify(join(installed, 'schemas/v1/domain.schema.json'))}
 process.exitCode = await run(process.argv.slice(2), {
-  cwd: process.cwd(), version: '0.0.0', interactive: true, ci: false,
+  cwd: process.cwd(), version: ${JSON.stringify(version)}, interactive: true, ci: false,
   domain: () => JSON.parse(readFileSync(schema, 'utf8')),
   out: (text) => process.stdout.write(text + '\\n'),
   error: (text) => process.stderr.write(text + '\\n'),
@@ -50,7 +51,7 @@ const shapes: readonly Shape[] = [
   { id: 'S1 one project', projects: 1, sources: 50, config: 0, documents: 0 },
   { id: 'S2 sixteen projects', projects: 16, sources: 125, config: 0, documents: 0 },
   { id: 'S3 most projects and entries', projects: 128, sources: 74, config: 0, documents: 0 },
-  { id: 'S4 most bytes changed and read', projects: 16, sources: 1, config: 262144, documents: 3 }
+  { id: 'S4 most bytes changed and read', projects: 16, sources: 1, config: 262112, documents: 3 }
 ]
 
 function fixture(shape: Shape, root: string): void {

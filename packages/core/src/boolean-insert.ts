@@ -285,6 +285,9 @@ async function analyse(input: Insert): Promise<{ proposal: InsertProposal; resul
   const result = text.slice(0, at) + newline + addedLine + text.slice(at)
   const after = (JSON.parse(uncomment(result).json) as Record<string, Record<string, unknown>>)[parentName]
   if (after?.[name] !== true) return { proposal: stop('absent', 'unsupported-layout') }
+  // The changed file has to stay one that can be read again.
+  const changed = new TextEncoder().encode(result)
+  if (changed.byteLength > maxBytes) return { proposal: stop('absent', 'too-large') }
 
   const effect: InsertProposal['effect'] = {
     kind: 'insert-boolean',
@@ -292,7 +295,7 @@ async function analyse(input: Insert): Promise<{ proposal: InsertProposal; resul
     key,
     value: true,
     beforeDigest: await sha256(bytes),
-    afterDigest: await sha256(new TextEncoder().encode(result))
+    afterDigest: await sha256(changed)
   }
   await operationId(effect) // rejects an unsafe path
   const preview: InsertPreview = {

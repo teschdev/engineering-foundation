@@ -54,7 +54,7 @@ export interface Intent {
   readonly target: ChangeTarget
   readonly classification: Classification
   readonly operationId: string | null
-  /** Waits for a later plan: its file already has an operation here, or a prerequisite is waiting. */
+  /** Waits for a later plan: the plan is full, its file already has a change, or a prerequisite waits. */
   readonly deferred: boolean
 }
 export interface ChangeConflict {

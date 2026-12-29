@@ -98,8 +98,9 @@ describe('file size and nesting limits', () => {
     })
 
   test('a file of exactly 256 KiB is read and one byte more is not', async () => {
-    const sized = (bytes: number): string => config + ' '.repeat(bytes - config.length)
-    expect(await propose(sized(262144))).toMatchObject({ editable: true })
+    const on = '{\n  "compilerOptions": {\n    "strict": true\n  }\n}\n'
+    const sized = (bytes: number): string => on + ' '.repeat(bytes - on.length)
+    expect(await propose(sized(262144))).toMatchObject({ state: 'satisfied' })
     expect(await propose(sized(262145))).toMatchObject({ editable: false, blocker: 'too-large' })
   })
 
@@ -108,6 +109,6 @@ describe('file size and nesting limits', () => {
     const nested = (levels: number): string =>
       `{\n  "compilerOptions": {\n    "a": ${'['.repeat(levels - 2)}${']'.repeat(levels - 2)}\n  }\n}\n`
     expect(await propose(nested(64))).toMatchObject({ editable: true })
-    expect(await propose(nested(65))).toMatchObject({ editable: false })
+    expect(await propose(nested(65))).toMatchObject({ editable: false, blocker: 'too-deep' })
   })
 })
