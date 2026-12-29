@@ -2,7 +2,8 @@
 
 ## Usage
 
-`engineering-foundation <detect|audit|plan> [options] [directory]`.
+`engineering-foundation <detect|audit|plan> [options] [directory]`. For `report` see the
+[maturity report](../MATURITY-REPORT.md), and for `setup` see [safe apply](SAFE-APPLY.md).
 No arguments, `--help` or a command followed by `--help` print usage.
 Global `--version` reads the installed manifest. Neither operation inspects the target.
 Options are long names, may occur once and take separated or equals values.
@@ -90,7 +91,7 @@ diagnostics and limitations. Policy is required for audit and plan only.
 An example for a readable empty directory follows.
 
 ```json
-{"schemaVersion":"1.0.0","toolVersion":"0.1.0","command":"detect","operationStatus":"completed","target":{"root":"."},"selection":{"execution":"full","presentation":"full"},"result":{"recognition":"unrecognized"},"diagnostics":[],"limitations":["unrecognized-workspace"]}
+{"schemaVersion":"1.0.0","toolVersion":"0.2.0","command":"detect","operationStatus":"completed","target":{"root":"."},"selection":{"execution":"full","presentation":"full"},"result":{"recognition":"unrecognized"},"diagnostics":[],"limitations":["unrecognized-workspace"]}
 ```
 
 Detect includes a workspace only when recognized. Missing version knowledge

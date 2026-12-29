@@ -126,4 +126,4 @@ Read [Privacy and reporting](PRIVACY.md) in the source tree before posting or co
 
 The CLI composes application use cases and reporting. Discovery and technology adapters supply bounded observations to a deterministic, framework-independent Core through versioned contracts. [Trace an operation](docs/community/CONTRIBUTOR-ARCHITECTURE.md) or explore the [16-capability reference](docs/architecture/PASSIVE-ASSESSMENT.md).
 
-The [roadmap](docs/roadmap/IMPLEMENTATION-ROADMAP.md) separates the v0.1 assessment candidate from the approved v0.2 architecture. Setup remains future work.
+The [roadmap](docs/roadmap/IMPLEMENTATION-ROADMAP.md) records how the passive assessment and the experimental `setup` were built.
