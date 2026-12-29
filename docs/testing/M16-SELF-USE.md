@@ -53,22 +53,26 @@ If the removal leaves a trailing comma on the line above, which TypeScript accep
 nothing and leaves both settings to investigation.
 This was so when observed. Trailing commas have since been accepted, and the change is proposed there.
 
-## Risks that remain, for the owner to decide
+## Risks, and what the owner decided
 
-Nothing here is accepted yet.
+Decided in December 2026, after the table was first written. Rows 1, 2, 10, 11 and 13 and the second half
+of row 8 were changed in code afterwards.
 
-| # | Risk | Today | Suggested |
+| # | Risk, as first recorded | Decision | Today |
 |---|---|---|---|
-| 1 | A project near 10,000 entries is changed and then cannot be verified or planned | Documented | Accept for now |
-| 2 | Extended attributes and ACLs are lost, which can widen access to the file | Said before asking | Accept while experimental |
-| 3 | Another program writes over the original in place while it is set aside | No replacement can prevent it | Accept |
-| 4 | A process moves folders or changes mounts between a check and the write | Outside what is guarded | Accept, keep the disposable-copy rule |
-| 5 | Refusing in CI stops accidents, not someone who controls the environment | Documented | Accept |
-| 6 | Power loss, other kernels and filesystems were not exercised | Linux ext4 only | Accept, revisit before a release |
-| 7 | Code inside EFT itself, or a dependency, is trusted and not isolated | Lockfile and imports are checked | Accept, review at M17 |
-| 8 | The record keeps original files without encryption and never removes them | Private to the user | Accept |
-| 9 | A newer Angular or TypeScript gets no answer, even when the option is on | Says `investigation-required` | Plan it as its own milestone |
-| 10 | A killed apply can leave a `.staged` file after restore | Documented; seen again in review | Accept for now |
-| 11 | A stop between setting aside and publishing leaves the file missing, with the original beside it | Said before asking | Accept while experimental |
-| 12 | Nothing checks that the project still compiles after a change | The proposal says so | Accept, the person builds |
-| 13 | A trailing comma, or another cause not analyzed, makes `setup` propose nothing | It stays on the safe side | Look at it in a later milestone |
+| 1 | A project near 10,000 entries is changed and then cannot be verified or planned | Corrected | Nothing is created beside the file but the lock |
+| 2 | Extended attributes and ACLs are lost, which can widen access to the file | Corrected | The file is written in place and keeps them |
+| 3 | Another program writes over the original in place while it is set aside | Accepted as a cost of writing in place | An edit saved into the file during the write is lost |
+| 4 | A process moves folders or changes mounts between a check and the write | Accepted | The disposable-copy rule stays |
+| 5 | Refusing in CI stops accidents, not someone who controls the environment | Accepted | Unchanged |
+| 6 | Power loss, other kernels and filesystems were not exercised | Accepted for now | To be required again before a release |
+| 7 | Code inside EFT itself, or a dependency, is trusted and not isolated | Accepted | Review at M17 |
+| 8 | The record keeps original files without encryption and never removes them | Removal corrected, no encryption accepted | `setup clean` deletes the closed records |
+| 9 | A newer Angular or TypeScript gets no answer, even when the option is on | Already planned | M18 |
+| 10 | A killed apply can leave a `.staged` file after restore | Corrected | No such file is made |
+| 11 | A stop between setting aside and publishing leaves the file missing, with the original beside it | Corrected | The file is never absent |
+| 12 | Nothing checks that the project still compiles after a change | A milestone of its own, before M18 | Not planned in detail, not authorized |
+| 13 | A trailing comma, or another cause not analyzed, makes `setup` propose nothing | Trailing commas corrected | Other causes stay on the safe side |
+
+Writing in place also brought costs that the owner accepted: a stop leaves the file half written until
+`restore`, and another program can read it that way.
