@@ -31,7 +31,7 @@ configuration, and overrides in configurations that inherit the file. It writes 
   only on its command line under an unrelated name, are not seen.
 - A solution file (`"files": []`) is edited only when every configuration it references also
   extends it, and so does each one a build tool names, as the Angular CLI generates them.
-- A `tsconfig.json` with comments is edited, one line added and no other byte changed. One with
-  trailing commas, or whose first member does not start its own line, is not.
+- A `tsconfig.json` with comments or trailing commas is edited, one line added and no other byte
+  changed. One whose first member does not start its own line is not.
 - "Absent" means off only up to TypeScript 5 and Angular 21. The planner proposes only for those majors, proven by a lockfile or installed package.
 - The plan itself has no import, consent or application. See [safe apply](SAFE-APPLY.md).

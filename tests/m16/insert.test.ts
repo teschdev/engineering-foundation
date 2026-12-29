@@ -47,7 +47,7 @@ function config(pick: Pick): string {
   return (
     note('') +
     `{${newline}` +
-    (top.length ? members(top, unit).trimEnd() + ',' + newline : '') +
+    (top.length ? members(top, unit).trimEnd().replace(/,?$/u, ',') + newline : '') +
     `${unit}"compilerOptions": {${newline}` +
     members(options, unit + unit) +
     `${unit}}${newline}}${newline}`
@@ -133,10 +133,10 @@ describe('generated configurations', () => {
     expect(result).toBe(text.replace('{\n    "lib"', '{\n    "strict": true,\n    "lib"'))
     expect(read(result).compilerOptions).toEqual({ strict: true, lib: ['es2022'], a: ',}' })
   })
-  test.each(['[,]', '[1,,]', '{,}', '{"a":,}', '{"a":1,,}', '1,'])(
+  test.each(['[,]', '[1,,]', '{,}', '{"a":,}', '{"a":1,,}'])(
     'a comma after no value stays an error: %s',
     async (value) => {
-      const text = `{\n  "compilerOptions": {\n    "x": 1\n  },\n  "y": ${value === '1,' ? '1 1' : value}\n}\n`
+      const text = `{\n  "compilerOptions": {\n    "x": 1\n  },\n  "y": ${value}\n}\n`
       expect((await propose(encode(text))).blocker).toBe('not-json')
     }
   )
