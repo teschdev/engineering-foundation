@@ -37,10 +37,11 @@ minor declared in `package.json`. With the yarn and bun lockfiles here, `audit` 
 unknown.
 
 What this does and does not show: the projects on newer versions or other lockfiles that were checked mostly
-have the options on already, so supporting them would add little there. Two projects on supported versions
-with npm lockfiles have options off and got no proposal: jira-clone-angular, explained above, and web-app,
-where the reason was not analyzed. Its size limit may be why; that was not confirmed. That is worth
-understanding before deciding what matters most for adoption.
+have the options on already, so supporting them would add little there. At least three projects
+on supported versions with npm lockfiles have an option off and got no proposal: jira-clone-angular, explained
+above; web-app, where its size limit may be why, not confirmed; and angular-movies, where `strictTemplates`
+is set in only one of its projects and the reason was not analyzed. That is worth understanding before deciding
+what matters most for adoption.
 
 ### The same project with an option turned off
 
