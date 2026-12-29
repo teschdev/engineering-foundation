@@ -49,6 +49,25 @@ contribution intake, follow the separate decisions in [Governance](../../GOVERNA
 Official executable distribution still requires legal clearance and an explicit
 release decision. Registry publication also requires approval of that channel.
 
+## Compilation check
+
+Decided in [ADR-030](../adr/DECISION-REGISTER.md), not implemented yet. A new `setup check` command will
+run the Angular build of the project, so that a person can compare it before and after a change. It is the
+only command that executes anything from a project. `detect`, `audit`, `plan`, `report` and the other
+`setup` commands keep executing nothing.
+
+Its limits:
+
+- Only in a disposable copy, at a terminal, after a question. Never in CI.
+- Only `ng build` as installed in the project. No script of `package.json` is run and nothing is installed.
+- A time limit ends a build that does not finish.
+- A build that fails after a change is reported. The person fixes the code or runs `setup restore`.
+
+What it cannot do: the Angular CLI, its builders, plugins and configuration are project code and run with
+the rights of the caller. They can read and write anything that person can, open connections and start
+processes. A disposable copy does not contain them, and neither does the time limit. Run it only on a
+project whose build you would run yourself.
+
 ## Physical read protocol
 
 Reject symbolic root components including those before parent traversal.
