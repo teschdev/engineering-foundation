@@ -79,6 +79,7 @@ const mutations: readonly Mutation[] = [
   of(journal, 'size of the originals', '> maxOriginals)\n        throw', '> Infinity)\n        throw'),
   of(journal, 'kept bytes as planned', 'if ((original && (await sha256(original))) !== beforeDigest) throw', 'if (false) throw'),
   of(journal, 'original read back', "if ((await sha256(bytes)) !== found.beforeDigest) throw", 'if (false) throw'),
+  of(journal, 'a state is whole or absent', 'publish(join(attempt, name)', 'store(join(attempt, name)'),
   of(journal, 'intended bytes as planned', "if (intended && (await sha256(intended)) !== afterDigest) throw", 'if (false) throw'),
   of(journal, 'intended read back', "if ((await sha256(bytes)) !== found.afterDigest) throw", 'if (false) throw'),
   of(journal, 'other project', "if (intent.directory !== current.directory) throw Error('journal-other-project')", ''),

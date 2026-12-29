@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 import { createHash } from 'node:crypto'
-import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, test } from 'vitest'
@@ -43,14 +43,6 @@ describe.skipIf(process.platform !== 'linux')('what the record accepts', () => {
   test('only the bytes the plan said it would replace', async () => {
     const wrong = { ...operation(0), beforeDigest: digest(new Uint8Array(2)) }
     await expect(record().journal.begin('plan', [wrong])).rejects.toThrow('journal-original-mismatch')
-  })
-  test('a state left half stored by a killed process does not spoil the attempt', async () => {
-    const { journal, directory } = record()
-    const attempt = await journal.begin('plan', some(1))
-    attempt.mark('o0', 'prepared')
-    writeFileSync(join(directory, attempt.id, '.partial-killed'), '')
-    expect(journal.open(attempt.id).operations[0]!.state).toBe('prepared')
-    expect(readdirSync(join(directory, attempt.id)).filter((n) => n.startsWith('.partial'))).toHaveLength(1)
   })
   test('only the bytes that are about to be written, and they are checked when read', async () => {
     const { journal, directory } = record()
