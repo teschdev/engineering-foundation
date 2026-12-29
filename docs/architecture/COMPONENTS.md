@@ -23,15 +23,19 @@ Each license file travels with its package.
 EFT and these packages run in one Node process with the rights of the person who calls it. There is no
 sandbox: a fault or a hostile change in any of them has those rights. What limits this today:
 
-- The versions are fixed by the lockfile, and `package:upstream` compares every shipped file with the
-  archive of the registry, whose integrity has to match the lockfile. It needs the network and is run by a
+- The versions are fixed by the lockfile, and `package:upstream` compares every shipped file of these
+  packages with the archive of the registry, whose integrity has to match the lockfile. It needs the network and is run by a
   person before a candidate.
-- `package:check` fails if a shipped package declares an installation script, or if one of them imports a
-  module of Node that starts processes or opens connections. A computed import would not be seen.
+- `package:check` fails if a listed package declares an installation script, if a package is nested in
+  another, or if a shipped file imports a module of Node that starts processes, opens connections or loads
+  code. Two are allowed by name: `inspector` in TypeScript, for its profiler, and `module` in
+  require-from-string, which is what it does. Only literal imports are read: a computed name, or a global
+  such as `fetch` or `process.getBuiltinModule`, is not seen.
 - ajv generates code at run time with `new Function`. EFT gives it only schemas it ships or defines, never
   a schema read from an inspected project.
-- TypeScript and `yaml` parse content of inspected projects. TypeScript is used to build syntax trees, not
-  to compile or run it. YAML aliases are refused.
+- `jsonc-parser`, TypeScript and `yaml` parse content of inspected projects, and `semver` receives version
+  strings from them. TypeScript is used to build syntax trees, not to compile or run it. YAML aliases are
+  refused.
 - EFT's own imports are restricted package by package in `scripts/boundaries.mts`.
 
 A parser fault reached by a hostile file is the risk that remains. Run EFT on projects you would open in
