@@ -73,7 +73,9 @@ function damage(directory: string, pick: (size: number) => number): string {
   } else if (how === 3) writeFileSync(path, ['{}', '[]', 'null', '{"operations":null}'][pick(4)]!)
   else {
     // A name that points outside the project, written into the record by hand.
-    writeFileSync(path, bytes.toString().replaceAll('tsconfig.json', '../outside.json'))
+    // The names kept beside it have to follow, or the record is refused before the path is looked at.
+    const moved = bytes.toString().replaceAll('"tsconfig.json"', '"../outside.json"')
+    writeFileSync(path, moved.replaceAll('"tsconfig.json.', '"outside.json.'))
   }
   return name + ' how=' + how
 }
@@ -96,19 +98,19 @@ describe.skipIf(!ext4)('a damaged record', () => {
         expect([before, after], label).toContain(readFileSync(file, 'utf8'))
         expect(readFileSync(outside, 'utf8'), label).toBe(after)
       }
+      // Judged outside the try, which is only for a refusal.
+      let seen: Awaited<ReturnType<typeof verify>> | undefined
       try {
-        const seen = await verify(
+        seen = await verify(
           { root: first.root, journal: first.journal, eftVersion: '1.0.0' },
           { baselines: createBaselines(schema) }
         )
-        check()
-        expect(
-          seen.operations.every((o) => o.file === 'yes' || o.file === 'unknown' || o.file === 'no'),
-          label
-        ).toBe(true)
       } catch (error) {
         expect(error, label).toBeInstanceOf(Error)
       }
+      check()
+      for (const { file: holds } of seen?.operations ?? [])
+        expect(['yes', 'no', 'unknown'], label).toContain(holds)
       try {
         const { entries } = await listRestorable(first.root, first.journal)
         for (const { attempt, operationId, found } of entries) {

@@ -126,6 +126,16 @@ describe('generated configurations', () => {
     })
   }, 60000)
 
+  test('an effect is applied only to the file it was derived from', async () => {
+    const bytes = encode('{\n  "compilerOptions": {\n    "target": "es2022"\n  }\n}\n')
+    const { effect } = await propose(bytes)
+    const other = 'sha256:' + '0'.repeat(64)
+    for (const changed of [{ beforeDigest: other }, { afterDigest: other }])
+      await expect(insertedBytes({ ...effect!, ...changed }, bytes)).rejects.toThrow(
+        'effect-does-not-match-file'
+      )
+  })
+
   test('the result stays within the size a file may have to be read again', async () => {
     const config = '{\n  "compilerOptions": {\n    "target": "es2022"\n  }\n}\n'
     const added = '\n    "strict": true,'.length

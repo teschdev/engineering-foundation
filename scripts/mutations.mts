@@ -1,0 +1,149 @@
+// SPDX-License-Identifier: MPL-2.0
+// A diagnostic a person runs, never a CI gate. Removes one protection at a time in a copy of the
+// checkout and expects a test to fail. Exits 1 when a removal goes unnoticed or no longer applies.
+// Usage: node scripts/mutations.mts [part of a name...]
+import { spawnSync } from 'node:child_process'
+import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, relative, resolve, sep } from 'node:path'
+
+interface Mutation {
+  readonly name: string
+  readonly file: string
+  /** Text that occurs exactly once. */
+  readonly find: string
+  readonly put: string
+}
+const of = (file: string, name: string, find: string, put: string): Mutation => ({ name, file, find, put })
+
+const insert = 'packages/core/src/boolean-insert.ts'
+const writer = 'packages/infrastructure/src/writer.ts'
+const journal = 'packages/infrastructure/src/journal.ts'
+const consent = 'packages/core/src/consent.ts'
+const apply = 'packages/apply/src/index.ts'
+const restore = 'packages/apply/src/restore.ts'
+const rederive = 'packages/assessment/src/rederive.ts'
+const change = 'packages/core/src/change.ts'
+const cli = 'packages/apply-cli/src/index.ts'
+
+const mutations: readonly Mutation[] = [
+  of(insert, 'size limit before', 'if (input.bytes.byteLength > maxBytes)', 'if (false)'),
+  of(insert, 'size limit after', 'if (changed.byteLength > maxBytes)', 'if (false)'),
+  of(insert, 'byte order mark', "if (text.startsWith('\\uFEFF'))", 'if (false)'),
+  of(insert, 'invalid UTF-8', '{ fatal: true, ignoreBOM: true }', '{ fatal: false, ignoreBOM: true }'),
+  of(insert, 'nesting limit', 'if (found.deep)', 'if (false)'),
+  of(insert, 'duplicate key', 'if (found.duplicate)', 'if (false)'),
+  of(
+    insert,
+    'a member turned off',
+    'current === false || settingMembers[key].some((member) => own(options, member) === false)',
+    'current === false'
+  ),
+  of(insert, 'full template check off', "own(options, 'fullTemplateTypeCheck') === false", 'false'),
+  of(insert, 'inherited absence', "  if (inherits) return { proposal: stop('unknown'", "  if (false) return { proposal: stop('unknown'"),
+  of(insert, 'solution file', "  if (uncovered) return { proposal: stop('unknown', 'solution-configuration') }\n  const open", '  const open'),
+  of(insert, 'shared file', 'if (shared) return', 'if (false) return'),
+  of(insert, 'mixed line endings', "(text.includes('\\r\\n') && /(?<!\\r)\\n/u.test(text))", 'false'),
+  of(insert, 'effect matches the file', 'derived?.beforeDigest !== effect.beforeDigest || ', ''),
+  of(change, 'changes per run', 'placed.length >= maxOperations', 'false'),
+  of(change, 'one change per file', 'full || taken.has(file) ||', 'full ||'),
+  of(consent, 'consent is spent', '      granted.delete(consent)\n', ''),
+  of(consent, 'consent belongs to a plan', 'if (plan.semanticId !== consent.planId)', 'if (false)'),
+  of(consent, 'selection is exact', '!chosen.length || wanted.size !== chosen.length || operations.length !== chosen.length', '!chosen.length'),
+  of(consent, 'prerequisites', "throw Error('missing-prerequisite')", 'void 0'),
+  of(consent, 'restore consent is spent', '!granted.delete(consent)', '!granted.has(consent)'),
+  of(rederive, 'plan derived again', 'if (derived.plan.semanticId !== presented.semanticId)', 'if (false)'),
+  of(rederive, 'presented plan is checked', '  await checkPlan(presented)\n', ''),
+  of(writer, 'mount inside the project', 'if (mounts(table).some((mount) => mount.point.startsWith(project + sep)))', 'if (false)'),
+  of(writer, 'ext4 only', "!== 'ext4') throw", "!== 'ext4' && false) throw"),
+  of(writer, 'path without dots', "if (!name || [...parts, name].some((part) => part === '' || part === '.' || part === '..'))", 'if (!name)'),
+  of(writer, 'project replaced', 'if (opened.root !== anchor)', 'if (false)'),
+  of(writer, 'no link on the way', 'constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW)\nconst code', 'constants.O_RDONLY | constants.O_DIRECTORY)\nconst code'),
+  of(writer, 'lock is exclusive', "closeSync(openSync(within(lock), 'wx', 0o600))", "closeSync(openSync(within(lock), 'w', 0o600))"),
+  of(writer, 'plain file only', '      !found.isFile() ||\n', ''),
+  of(writer, 'single name', 'found.nlink !== 1 + linked(twins).length ||', ''),
+  of(writer, 'own file', 'found.uid !== process.getuid?.() ||\n      found.gid', 'found.gid'),
+  of(writer, 'own group', 'found.gid !== process.getgid?.() ||', ''),
+  of(writer, 'writable file', '!(found.mode & 0o200)', 'false'),
+  of(writer, 'bytes as planned', "if (!Buffer.from(expected).equals(found.bytes)) return 'changed'", ''),
+  of(writer, 'staged name is new', "const handle = openSync(within(file), 'wx', 0o600)", "const handle = openSync(within(file), 'w', 0o600)"),
+  of(writer, 'group would change', "throw Error('group-would-change')", 'void 0'),
+  of(writer, 'aside name is free', "if (has(names.aside)) throw Error('aside-name-taken')", ''),
+  of(writer, 'edit before setting aside', 'const untouched = same(names.aside, expected)', 'const untouched = true'),
+  of(writer, 'late write', "return same(names.aside, expected) ? 'replaced' : 'late-write'", "return 'replaced'"),
+  of(writer, 'folder still in place', 'const same = again.root === anchor && identity(again.handle) === identity(parent)', 'const same = true'),
+  of(journal, 'record outside the project', "if (!outside(target, project)) throw Error('journal-inside-project')", ''),
+  of(journal, 'record is private', 'found.uid !== process.getuid?.() || found.mode & 0o077', 'false'),
+  of(journal, 'operations per attempt', '|| wanted.length > maxOperations', ''),
+  of(journal, 'size of the originals', '> maxOriginals)\n        throw', '> Infinity)\n        throw'),
+  of(journal, 'kept bytes as planned', 'if ((original && (await sha256(original))) !== beforeDigest) throw', 'if (false) throw'),
+  of(journal, 'original read back', "if ((await sha256(bytes)) !== found.beforeDigest) throw", 'if (false) throw'),
+  of(journal, 'names beside the target', "  !name.includes('/') &&\n", ''),
+  of(journal, 'other project', "if (intent.directory !== current.directory) throw Error('journal-other-project')", ''),
+  of(journal, 'record moved', "throw Error('journal-moved')", 'void 0'),
+  of(apply, 'disposable marker', "  if (!hasMarker(root, disposableMarker)) throw Error('not-a-disposable-copy')\n  const { baseline", '  const { baseline'),
+  of(apply, 'unresolved attempt', "  if (journal.unresolved().length) throw Error('unresolved-attempt')\n  const prepared", '  const prepared'),
+  of(apply, 'stop after a failure', "stopped ||= state !== 'completed'", ''),
+  of(apply, 'moved folder', "if (!target.inPlace()) throw Error('moved')", ''),
+  of(restore, 'restore needs the marker', "  if (!hasMarker(root, disposableMarker)) throw Error('not-a-disposable-copy')\n  const journal = openJournal(directory", '  const journal = openJournal(directory'),
+  of(restore, 'altered file is left', "if (operation.state === 'completed') throw Error('altered-since')", ''),
+  of(restore, 'found as consented', "if (found !== granted.found) throw Error('altered-since')", ''),
+  of(restore, 'restoration as consented', 'granted.attempt !== subject.attempt || granted.operationId !== subject.operationId', 'false'),
+  of(cli, 'no writing in CI', "  if (io.ci) {\n    io.out(noCi)\n    return 1\n  }\n  if (!io.interactive) {\n    io.out('Refused: applying", "  if (!io.interactive) {\n    io.out('Refused: applying"),
+  of(cli, 'a person applies', "  if (!io.interactive) {\n    io.out('Refused: applying", "  if (false) {\n    io.out('Refused: applying"),
+  of(cli, 'exact answer', 'if ((await io.ask(`Type "${phrase}" to continue: `)) !== phrase)', 'if (!(await io.ask(`Type "${phrase}" to continue: `)) && false)'),
+  of(cli, 'a person restores', "io.out('Refused: restoring needs a person at an interactive terminal.')\n    return 1", "io.out('')"),
+  of(cli, 'terminal control characters', "text.replace(/[\\p{Cc}\\p{Cf}]/gu, '?')", 'text')
+]
+
+const checkout = resolve('.')
+const scratch = mkdtempSync(join(tmpdir(), 'eft-mutations-'))
+const copy = join(scratch, 'copy')
+cpSync(checkout, copy, {
+  recursive: true,
+  verbatimSymlinks: true,
+  filter: (path) => !['.git', 'dist'].includes(relative(checkout, path).split(sep)[0]!)
+})
+
+function suite(): { passed: boolean; failed: string | null } {
+  // The enforcement tests are about lint and boundaries, not about the protections removed here.
+  const child = spawnSync(
+    'corepack',
+    ['pnpm', 'test', '--bail=1', '--exclude', 'tests/enforcement.test.ts'],
+    {
+      cwd: copy,
+      encoding: 'utf8',
+      timeout: 600000,
+      maxBuffer: 64 * 1024 ** 2,
+      env: { ...process.env, NO_COLOR: '1' }
+    }
+  )
+  // Only a failed test counts. A file that does not load proves nothing about a protection.
+  const failed = /(?:×|FAIL) +(tests\/\S+ > .+?)(?: +\d+ms)?$/mu.exec(child.stdout + child.stderr)?.[1] ?? null
+  return { passed: child.status === 0, failed }
+}
+
+const parts = process.argv.slice(2)
+const wanted = mutations.filter((m) => !parts.length || parts.some((part) => m.name.includes(part)))
+let bad = 0
+try {
+  const clean = suite()
+  if (!clean.passed) throw Error('The copy does not pass before any removal: ' + clean.failed)
+  for (const { name, file, find, put } of wanted) {
+    const path = join(copy, file)
+    const source = readFileSync(path, 'utf8')
+    let result = 'does not apply'
+    if (source.split(find).length === 2) {
+      writeFileSync(path, source.replace(find, () => put))
+      const run = suite()
+      writeFileSync(path, source)
+      result = run.passed ? 'NOT NOTICED' : run.failed ? 'noticed: ' + run.failed : 'no test ran'
+    }
+    if (!result.startsWith('noticed')) bad++
+    console.log(`| ${file.replace('packages/', '')} | ${name} | ${result.replaceAll('|', '/')} |`)
+  }
+  console.log(`${wanted.length - bad} of ${wanted.length} removals noticed`)
+} finally {
+  rmSync(scratch, { recursive: true, force: true })
+}
+if (bad) process.exitCode = 1
