@@ -131,6 +131,12 @@ archive SHA-256. Product version, schema IDs (`urn:eft:domain:v1` and
 `urn:eft:report:v1`) and Community version are independent. Pin all three
 when comparing reports. Future incompatible changes require explicit review.
 
+`corepack pnpm package:build` prints the SHA-256 of the archive. `corepack pnpm test:package` compiles
+and packs a second time, in other directories and under another umask, and fails unless the bytes are
+equal. It then installs the archive offline in an empty directory, runs the passive commands and the
+whole `setup` journey, and removes shipped resources to see the failure. The `setup` writing steps need
+a Linux ext4 temporary directory and are skipped, saying so, elsewhere.
+
 ## Worked examples
 
 Use the installed executable and paths from the [README](../../README.md).

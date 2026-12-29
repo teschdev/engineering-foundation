@@ -64,14 +64,14 @@ function materialize(root: string, modules: string, key: string): void {
   for (const dep of Object.keys(pkg.dependencies ?? {})) materialize(root, dirname(source), dep)
 }
 // Walk only the static runtime graph emitted by tsc. Source boundaries still apply.
-function stage(root: string): void {
+function stage(root: string, built = 'dist'): void {
   const visited = new Set<string>()
   function copy(file: string): void {
     if (visited.has(file)) return
     visited.add(file)
     const pkg = file.split('/')[0]
     assert(pkg && !file.includes('..') && file.endsWith('.js'))
-    const src = readFileSync(join('dist', file), 'utf8')
+    const src = readFileSync(join(built, file), 'utf8')
     const ast = ts.createSourceFile(file, src, ts.ScriptTarget.Latest)
     // Static imports and exports, and `import()` of a literal.
     const specifiers: ts.StringLiteral[] = []
@@ -147,8 +147,8 @@ function stage(root: string): void {
 }
 // Normalize only the temporary staging tree. Dependency caches and umasks vary.
 const executables = new Set([entry, 'node_modules/semver/bin/semver.js'])
-function pack(root: string): void {
-  stage(root)
+function pack(root: string, built = 'dist', destination = dirname(archive)): void {
+  stage(root, built)
   for (const item of readdirSync(root, { recursive: true, withFileTypes: true })) {
     if (item.isDirectory()) continue
     assert(item.isFile(), item.name)
@@ -164,11 +164,30 @@ function pack(root: string): void {
       '--ignore-scripts',
       '--silent',
       '--pack-destination',
-      dirname(archive)
+      destination
     ],
     { cwd: root, env: {PATH:process.env.PATH, HOME:root} }
   )
-  console.log(archive)
+}
+const digestOf = (path: string): string => createHash('sha256').update(readFileSync(path)).digest('hex')
+/**
+ * The same sources give the same archive, byte for byte: compiled again elsewhere, staged in another
+ * directory, at another time and under another umask.
+ */
+function reproduce(root: string): void {
+  const built = join(root, 'built')
+  const staged = join(root, 'staged')
+  mkdirSync(staged)
+  const umask = process.umask(0o077)
+  try {
+    execFileSync(process.execPath, [resolve('node_modules/typescript/bin/tsc'), '-p', 'tsconfig.build.json', '--outDir', built])
+    runtime.clear()
+    pack(staged, built, root)
+  } finally {
+    process.umask(umask)
+  }
+  assert.equal(digestOf(join(root, basename(archive))), digestOf(archive), 'the archive is not reproducible')
+  console.log('Reproduced', basename(archive), 'sha256:' + digestOf(archive))
 }
 function inspect(): void {
   const paths = execFileSync('tar', ['-tzf', archive], { encoding: 'utf8' }).trim().split('\n')
@@ -241,7 +260,8 @@ function inspect(): void {
 function fingerprint(path: string): string {
   const hash = createHash('sha256')
   for (const file of readdirSync(path, { recursive: true, encoding: 'utf8' }).sort()) {
-    hash.update(file).update(readFileSync(join(path, file)))
+    hash.update(file)
+    if (statSync(join(path, file)).isFile()) hash.update(readFileSync(join(path, file)))
   }
   return hash.digest('hex')
 }
@@ -384,7 +404,27 @@ async function journey(root: string, bin: string, dir: string): Promise<void> {
   assert.equal(readFileSync(join(copy, 'tsconfig.json'), 'utf8'), original)
   assert.equal(piped('verify', copy, '--record', record).status, 3)
   console.log('Installed setup apply, verify and restore OK')
+  // The applying and the restoring are both closed, so both are listed and both go.
+  const clean = `'${bin}' setup clean --record ../record`
+  const kept = fingerprint(record)
+  assert.equal(piped('clean', '--record', record).status, 1)
+  assert.equal((await terminal(clean, 'clean 2\r', copy, { CI: 'true' })).status, 1)
+  assert.equal(fingerprint(record), kept)
+  const cleaned = await terminal(clean, 'clean 2\r', copy)
+  assert.equal(cleaned.status, 0, cleaned.out)
+  assert.deepEqual(readdirSync(record), [])
+  assert.equal(readFileSync(join(copy, 'tsconfig.json'), 'utf8'), original)
+  console.log('Installed setup clean OK')
   await interrupted(root, bin, dir, original)
+  // Without a schema it ships, setup refuses instead of going on.
+  const resource = join(dir, 'schemas/v1/domain.schema.json')
+  renameSync(resource, resource + '.hidden')
+  try {
+    assert.notEqual(piped('plan', copy).status, 0)
+  } finally {
+    renameSync(resource + '.hidden', resource)
+  }
+  assert.equal(piped('plan', copy).status, 0)
   // The passive commands do not load the writing side.
   const writing = join(dir, 'lib', 'apply-cli')
   renameSync(writing, writing + '.hidden')
@@ -462,6 +502,7 @@ async function smoke(root: string): Promise<void> {
     ['audit'],
     ['audit', '--format=json'],
     ['audit', '--layer', '1'],
+    ['report'],
     ['plan'],
     ['plan', '--format=json']
   ]) {
@@ -509,12 +550,15 @@ try {
   switch (process.argv[2]) {
     case 'build':
       pack(root)
+      console.log(archive)
+      console.log('sha256:' + digestOf(archive))
       break
     case 'check':
       inspect()
       break
     case 'test':
-      await smoke(root)
+      reproduce(mkdtempSync(join(root, 'again-')))
+      await smoke(mkdtempSync(join(root, 'consumer-')))
       break
     case 'cli':
       stage(root)
