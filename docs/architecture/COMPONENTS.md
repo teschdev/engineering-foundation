@@ -27,9 +27,9 @@ sandbox: a fault or a hostile change in any of them has those rights. What limit
   packages with the archive of the registry, whose integrity has to match the lockfile. It needs the network and is run by a
   person before a candidate.
 - `package:check` fails if a listed package declares an installation script, if a package is nested in
-  another, or if a shipped file imports a module of Node that starts processes, opens connections or loads
+  another, or if a JavaScript file of these packages imports a module of Node that starts processes, opens connections or loads
   code. Two are allowed by name: `inspector` in TypeScript, for its profiler, and `module` in
-  require-from-string, which is what it does. Only literal imports are read: a computed name, or a global
+  require-from-string, which is what it does. Only `import` and `require` with a literal name are read: a computed name, `module.require`, or a global
   such as `fetch` or `process.getBuiltinModule`, is not seen.
 - ajv generates code at run time with `new Function`. EFT gives it only schemas it ships or defines, never
   a schema read from an inspected project.

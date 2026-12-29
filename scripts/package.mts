@@ -191,7 +191,7 @@ function reproduce(root: string): void {
 }
 // Node modules that start processes, open connections or load other code.
 const reaching =
-  /^(?:node:)?(?:child_process|cluster|worker_threads|vm|net|tls|dgram|dns|https?|http2|inspector|module)(?:\/|$)/
+  /^(?:node:)?(?:child_process|cluster|worker_threads|vm|net|tls|dgram|dns|https?|http2|inspector|module|sqlite|test|_http_\w+|_tls_\w+)(?:\/|$)/
 // Looked at and allowed: the profiler of the compiler, and the one thing this package does.
 const allowed = new Set(['typescript inspector', 'require-from-string module'])
 /** The literal names a file imports or requires. Computed names and globals are not seen. */
@@ -235,7 +235,7 @@ function inspectDependencies(paths: string[], modules: Set<string>): void {
       assert(path.split('/node_modules/').length === 2, path + ' is a nested dependency')
       // Nothing that could be built or run by another name.
       assert(/(?:\.[cm]?js|\.json|\.md|\.txt|\.bnf|\/licen[cs]e)$/i.test(path), path + ' is an unexpected file')
-      if (!/\.[cm]?js$/.test(path)) continue
+      if (!/\.[cm]?js$/i.test(path)) continue
       const key = path.split('/')[2]
       for (const name of imported(path, read(path)))
         assert(
