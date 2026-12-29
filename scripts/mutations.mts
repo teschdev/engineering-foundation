@@ -54,6 +54,7 @@ const mutations: readonly Mutation[] = [
   of(consent, 'restore consent is spent', '!granted.delete(consent)', '!granted.has(consent)'),
   of(rederive, 'plan derived again', 'if (derived.plan.semanticId !== presented.semanticId)', 'if (false)'),
   of(rederive, 'presented plan is checked', '  await checkPlan(presented)\n', ''),
+  of('packages/core/src/boolean-insert.ts', 'a comma needs a value before it', '(?<![{[,:][ \\t\\r\\n]*)', ''),
   of(writer, 'mount inside the project', 'if (mounts(table).some((mount) => mount.point.startsWith(project + sep)))', 'if (false)'),
   of(writer, 'ext4 only', "!== 'ext4') throw", "!== 'ext4' && false) throw"),
   of(writer, 'path without dots', "if (!name || [...parts, name].some((part) => part === '' || part === '.' || part === '..'))", 'if (!name)'),

@@ -8,7 +8,7 @@ and boundaries.
 When this was first done, 37 of 62 removals broke a test, most of the others being guards of the writer that an
 earlier layer also enforces. Tests were added that call them directly. The list and the table below were redone
 after the writer changed to write into the file: all 69 removals broke a test, 68 in one run and the one added
-after it on its own.
+after it on its own. One more, for trailing commas, was added later and run on its own: 70 in all.
 
 The list was chosen by hand. It covers the writing path and its consent and record, not the passive audit, and
 it does not show that no other protection is untested. Two tests for the owner and group of a file replace
@@ -30,6 +30,7 @@ temporary directory: elsewhere some suites are skipped and their removals show a
 | `core/src/boolean-insert.ts` | shared file | `boolean-insert.test.ts` |
 | `core/src/boolean-insert.ts` | mixed line endings | `boolean-insert.test.ts` |
 | `core/src/boolean-insert.ts` | effect matches the file | `m16/insert.test.ts` |
+| `core/src/boolean-insert.ts` | a comma needs a value before it | `m16/insert.test.ts` |
 | `core/src/change.ts` | changes per run | `setup-limits.test.ts` |
 | `core/src/change.ts` | one change per file | `safe-apply-cli.test.ts` |
 | `core/src/consent.ts` | consent is spent | `consent-journal.test.ts` |
