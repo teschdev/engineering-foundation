@@ -55,6 +55,8 @@ const reasons: Record<string, string> = {
   'unsupported-filesystem': 'Writing is only supported on ext4.',
   'mount-inside-project': 'A directory is mounted inside the project.',
   'unresolved-attempt': 'An earlier attempt on this project is unresolved. Run restore to settle it.',
+  'restore-the-change-first':
+    'A restore of this file stopped half way. Restore the change itself, which puts the file right.',
   'target-locked': 'A file is locked. Make sure nothing is running, then remove its .eft-lock file.',
   'unsafe-target': 'A file is not a plain, writable file of yours with a single name.',
   'stale-or-altered-plan': 'The project changed after the plan was shown. Run the command again.',

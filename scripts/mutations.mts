@@ -91,6 +91,8 @@ const mutations: readonly Mutation[] = [
   of(restore, 'altered file is left', "if (operation.state === 'completed') throw Error('altered-since')", ''),
   of(restore, 'found as consented', "if (found !== granted.found) throw Error('altered-since')", ''),
   of(restore, 'half written only while unfinished', 'if (open.includes(operation.state)) {', 'if (true) {'),
+  of(restore, 'a half written restoration is kept', "if (await holdsHalfWritten(looked, target)) throw Error('restore-the-change-first')", ''),
+  of(restore, 'writes over what was judged', "const current = found === 'missing' ? undefined : bytes", "const current = found === 'missing' ? undefined : target.read()"),
   of(restore, 'half written from the right bytes', 'return tail <= head', 'return true'),
   of(restore, 'restoration as consented', 'granted.attempt !== subject.attempt || granted.operationId !== subject.operationId', 'false'),
   of(cli, 'no writing in CI', "  if (io.ci) {\n    io.out(noCi)\n    return 1\n  }\n  if (!io.interactive) {\n    io.out('Refused: applying", "  if (!io.interactive) {\n    io.out('Refused: applying"),

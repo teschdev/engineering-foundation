@@ -31,8 +31,7 @@ one. Sizes are in [limits and budgets](../testing/SETUP-BUDGETS.md). Creating do
 Linux ext4, on a tree with no mount inside it, whose root holds `.eft-disposable-copy`.
 
 Every target is opened without following links, locked and checked before the record is written,
-and the record is written before the first change. Files are changed one at a time as the
-qualification describes; the mount list and the path of each file are checked again before and
+and the record is written before the first change. Files are changed one at a time; the mount list and the path of each file are checked again before and
 after. The first operation that does not end as planned stops the rest, and the
 report says what was completed, failed, not started or is uncertain.
 

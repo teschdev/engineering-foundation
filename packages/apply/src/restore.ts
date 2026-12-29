@@ -26,6 +26,8 @@ export interface RestoreSubject {
 }
 export interface RestoreServices {
   readonly desk: RestoreDesk
+  /** Lets a test act between the judging of the file and the writing of it. */
+  readonly checked?: () => void
   /** Lets a test stop the work between two steps. */
   readonly at?: (step: Step, path: string) => void
 }
@@ -80,6 +82,23 @@ export function halfWritten(found: Uint8Array, from: Uint8Array, to: Uint8Array)
   return tail <= head
 }
 
+/** Whether this restoration, stopped part way, can have left the content while writing the original. */
+async function leftBy(
+  restoration: Stored,
+  path: string,
+  original: Uint8Array,
+  found: Uint8Array
+): Promise<boolean> {
+  for (const o of restoration.operations) {
+    if (o.path !== path || !open.includes(o.state)) continue
+    // A restoration with nothing kept was creating the file again, so even an empty file is its own.
+    const from = o.backup ? await restoration.original(o.id) : new Uint8Array()
+    if (o.backup && same(found, from)) continue
+    if (!same(found, original) && halfWritten(found, from, original)) return true
+  }
+  return false
+}
+
 /**
  * Whether the content is what a write the record shows as unfinished would have left: the
  * attempt itself, or a restoration of it. Anything else is someone's edit.
@@ -90,7 +109,7 @@ async function interrupted(looked: Looked, found: Uint8Array): Promise<boolean> 
   const original = await stored.original(operation.id)
   if (open.includes(operation.state)) {
     const intended = await stored.intended(operation.id)
-    if (intended && halfWritten(found, original, intended)) return true
+    if (intended && found.length && halfWritten(found, original, intended)) return true
   }
   for (const id of journal.attempts()) {
     let other: Stored
@@ -99,34 +118,48 @@ async function interrupted(looked: Looked, found: Uint8Array): Promise<boolean> 
     } catch {
       continue
     }
-    if (other.restorationOf !== attempt) continue
-    for (const o of other.operations) {
-      if (o.path !== operation.path || !open.includes(o.state)) continue
-      // A restoration with nothing kept was creating the file again.
-      const from = o.backup ? await other.original(o.id) : new Uint8Array()
-      if (halfWritten(found, from, original)) return true
-    }
+    if (other.restorationOf === attempt && (await leftBy(other, operation.path, original, found))) return true
   }
   return false
 }
 
-async function state(looked: Looked, target: Target): Promise<Restoration['found']> {
+/**
+ * A restoration that left the file half written is not let go of: it is what shows that the
+ * content is ours, and the change it was restoring is how the file is put right.
+ */
+async function holdsHalfWritten(looked: Looked, target: Target): Promise<boolean> {
+  const { journal, operation, stored } = looked
+  if (stored.restorationOf === null || !target.has(nameOf(operation.path))) return false
+  const restored = journal.open(stored.restorationOf)
+  const change = restored.operations.find((o) => o.path === operation.path)
+  if (!change?.backup) return false
+  return leftBy(stored, operation.path, await restored.original(change.id), target.read())
+}
+
+interface State {
+  readonly found: Restoration['found']
+  /** The content that was judged, which is the only content a restoration may write over. */
+  readonly bytes?: Uint8Array
+}
+
+async function state(looked: Looked, target: Target): Promise<State> {
   const { operation, stored } = looked
   // A restoration is never put back, which would apply the change again. It is only settled.
   if (stored.restorationOf !== null || operation.state === 'pending') {
     if (!open.includes(operation.state)) throw Error('nothing-to-restore')
-    return 'untouched'
+    if (await holdsHalfWritten(looked, target)) throw Error('restore-the-change-first')
+    return { found: 'untouched' }
   }
   if (!published.includes(operation.state) || !operation.beforeDigest) throw Error('nothing-to-restore')
-  if (!target.has(nameOf(operation.path))) return 'missing'
+  if (!target.has(nameOf(operation.path))) return { found: 'missing' }
   const bytes = target.read()
   const current = await digest(bytes)
-  if (current === operation.beforeDigest) return 'original'
-  if (current === operation.afterDigest) return 'applied'
-  if (!same(bytes, new Uint8Array()) && (await interrupted(looked, bytes))) return 'partial'
+  if (current === operation.beforeDigest) return { found: 'original', bytes }
+  if (current === operation.afterDigest) return { found: 'applied', bytes }
+  if (await interrupted(looked, bytes)) return { found: 'partial', bytes }
   // Someone else's work. A finished attempt needs nothing; an open one can only be let go.
   if (operation.state === 'completed') throw Error('altered-since')
-  return 'altered'
+  return { found: 'altered' }
 }
 
 /** What restoring would do, for a person to consent to. It changes nothing in the tree. */
@@ -136,7 +169,7 @@ export async function inspectRestore(subject: RestoreSubject): Promise<Restorati
   try {
     const { attempt, operationId } = subject
     // Read again now that the file is locked.
-    return { attempt, operationId, path, found: await state(look(subject), target) }
+    return { attempt, operationId, path, found: (await state(look(subject), target)).found }
   } finally {
     target.close(false)
   }
@@ -258,7 +291,8 @@ export async function restore(
   try {
     const looked = look(subject)
     const { journal, stored, operation } = looked
-    const found = await state(looked, target)
+    const { found, bytes } = await state(looked, target)
+    services.checked?.()
     if (found !== granted.found) throw Error('altered-since')
     let recorded = true
     const settle = (mark: Stored['mark'], value: OperationState): void => {
@@ -278,7 +312,7 @@ export async function restore(
     if (found === 'altered' || found === 'untouched') return finish('left-as-is', null, false)
     if (found === 'original') return finish('restored', null, false)
     const original = await stored.original(operation.id)
-    const current = found === 'missing' ? undefined : target.read()
+    const current = found === 'missing' ? undefined : bytes
     const wanted = operation.beforeDigest!
     // The restoration is an attempt like any other, recorded before it changes anything.
     const attempt = await journal.begin('restore:' + subject.attempt, [

@@ -4,6 +4,7 @@ import {
   closeSync,
   constants,
   fsyncSync,
+  linkSync,
   lstatSync,
   mkdirSync,
   openSync,
@@ -111,6 +112,17 @@ function flush(directory: string): void {
   } finally {
     closeSync(handle)
   }
+}
+/** Stores a file that appears under its name only when it is whole, without overwriting. */
+function publish(path: string, content: string): void {
+  const partial = join(dirname(path), `.partial-${globalThis.crypto.randomUUID()}`)
+  store(partial, content)
+  try {
+    linkSync(partial, path)
+  } finally {
+    unlinkSync(partial)
+  }
+  flush(dirname(path))
 }
 /** Creates a private file that must not exist yet, and makes it durable. */
 function store(path: string, content: string | Uint8Array): void {
@@ -299,7 +311,7 @@ export function openJournal(
         if (next > 9999) throw Error('journal-full')
         const name = `event-${String(next).padStart(4, '0')}.json`
         try {
-          store(join(attempt, name), JSON.stringify({ id: operationId, state }))
+          publish(join(attempt, name), JSON.stringify({ id: operationId, state }))
           return
         } catch (error) {
           // Another attempt on the record took the number first.

@@ -88,7 +88,7 @@ interface Sample {
   run: (step: string, limit?: number) => ReturnType<typeof spawnSync>
   subject: () => RestoreSubject
 }
-function sample(): Sample {
+function sample(fill = padding): Sample {
   const root = temporary()
   const outside = temporary()
   const journal = join(outside, 'journal')
@@ -103,7 +103,7 @@ function sample(): Sample {
     JSON.stringify({ lockfileVersion: 3, packages: { 'node_modules/typescript': { version: '5.9.3' } } })
   )
   const config = join(root, 'tsconfig.json')
-  writeFileSync(config, before)
+  writeFileSync(config, before.replace(padding, fill))
   chmodSync(config, 0o640)
   writeFileSync(join(root, disposableMarker), '')
   return {
@@ -258,14 +258,63 @@ describe.skipIf(!supported)('restoration', () => {
     }
   )
   test('finishes a restoration of a half written restoration', async () => {
-    const s = sample()
+    // A short file, so that stopping half way through the second write leaves something new.
+    const short = ' '.repeat(30)
+    const s = sample(short)
     expect(s.run('partial').signal).toBe('SIGKILL')
     unlock(s.root)
     const subject = s.subject()
     await stopped(s, 'partial')
     unlock(s.root)
+    expect((await inspectRestore(subject)).found).toBe('partial')
+    expect((await putBack(subject)).state).toBe('restored')
+    expect(readFileSync(s.config, 'utf8')).toBe(before.replace(padding, short))
+  })
+  test.each(['never', 'partial'])(
+    'does not let go of a restoration that left the file half written, after apply %s',
+    async (step) => {
+      const s = sample(' '.repeat(30))
+      s.run(step)
+      if (step !== 'never') unlock(s.root)
+      const subject = s.subject()
+      const original = before.replace(padding, ' '.repeat(30))
+      await stopped(s, 'partial')
+      unlock(s.root)
+      const journal = openJournal(s.journal, s.root)
+      const restoration = journal.attempts().find((id) => id !== subject.attempt)!
+      await expect(inspectRestore({ ...subject, attempt: restoration })).rejects.toThrow(
+        'restore-the-change-first'
+      )
+      expect((await putBack(subject)).state).toBe('restored')
+      expect([readFileSync(s.config, 'utf8'), unresolved(s)]).toEqual([original, 0])
+    }
+  )
+  test('takes back an empty file that creating it again left', async () => {
+    const s = applied()
+    const subject = s.subject()
+    rmSync(s.config)
+    const desk = createRestoreDesk()
+    await restore(subject, desk.grant(await inspectRestore(subject)), {
+      desk,
+      at: () => {
+        throw Error('stop')
+      }
+    })
+    expect(readFileSync(s.config, 'utf8')).toBe('')
+    unlock(s.root)
     expect((await putBack(subject)).state).toBe('restored')
     expect(readFileSync(s.config, 'utf8')).toBe(before)
+  })
+  test('writes nothing over an edit saved after the file was judged', async () => {
+    const s = applied()
+    const subject = s.subject()
+    const desk = createRestoreDesk()
+    const result = await restore(subject, desk.grant(await inspectRestore(subject)), {
+      desk,
+      checked: () => writeFileSync(s.config, 'their work')
+    })
+    expect([result.state, result.reason, result.replaced]).toEqual(['failed', 'changed', false])
+    expect(readFileSync(s.config, 'utf8')).toBe('their work')
   })
   test('creates a missing file again, and finishes if that stops half way', async () => {
     const s = applied()
