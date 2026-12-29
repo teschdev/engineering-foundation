@@ -86,7 +86,7 @@ const mutations: readonly Mutation[] = [
   of(writer, 'creating does not overwrite', "handle = openSync(within(name), 'wx', 0o600)", "handle = openSync(within(name), 'w', 0o600)"),
   of(writer, 'folder still in place', 'const same = again.root === anchor && identity(again.handle) === identity(parent)', 'const same = true'),
   of(journal, 'record outside the project', "if (!outside(target, project)) throw Error('journal-inside-project')", ''),
-  of(journal, 'record is private', 'found.uid !== process.getuid?.() || found.mode & 0o077', 'false'),
+  of(journal, 'record is private', "found.uid !== process.getuid?.() || found.mode & 0o077)\n    throw Error('journal-not-private')\n  return target\n}\n\n/** The project", "false)\n    throw Error('journal-not-private')\n  return target\n}\n\n/** The project"),
   of(journal, 'operations per attempt', '|| wanted.length > maxOperations', ''),
   of(journal, 'size of the originals', '> maxOriginals)\n        throw', '> Infinity)\n        throw'),
   of(journal, 'kept bytes as planned', 'if ((original && (await sha256(original))) !== beforeDigest) throw', 'if (false) throw'),
