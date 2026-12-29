@@ -7,7 +7,8 @@ and boundaries.
 
 When this was first done, 37 of 62 removals broke a test, most of the others being guards of the writer that an
 earlier layer also enforces. Tests were added that call them directly. The list and the table below were redone
-after the writer changed to write into the file: all 66 removals broke a test, in one run.
+after the writer changed to write into the file: all 69 removals broke a test, 68 in one run and the one added
+after it on its own.
 
 The list was chosen by hand. It covers the writing path and its consent and record, not the passive audit, and
 it does not show that no other protection is untested. Two tests for the owner and group of a file replace
@@ -36,7 +37,7 @@ temporary directory: elsewhere some suites are skipped and their removals show a
 | `core/src/consent.ts` | selection is exact | `consent-journal.test.ts` |
 | `core/src/consent.ts` | prerequisites | `m16/consent.test.ts` |
 | `core/src/consent.ts` | restore consent is spent | `restore.test.ts` |
-| `assessment/src/rederive.ts` | plan derived again | `apply.test.ts` |
+| `assessment/src/rederive.ts` | plan derived again | `safe-apply-cli.test.ts` |
 | `assessment/src/rederive.ts` | presented plan is checked | `consent-journal.test.ts` |
 | `infrastructure/src/writer.ts` | mount inside the project | `m16/writer.test.ts` |
 | `infrastructure/src/writer.ts` | ext4 only | `m16/writer.test.ts` |
@@ -62,7 +63,7 @@ temporary directory: elsewhere some suites are skipped and their removals show a
 | `infrastructure/src/journal.ts` | operations per attempt | `m16/journal.test.ts` |
 | `infrastructure/src/journal.ts` | size of the originals | `m16/journal.test.ts` |
 | `infrastructure/src/journal.ts` | kept bytes as planned | `m16/journal.test.ts` |
-| `infrastructure/src/journal.ts` | original read back | `restore.test.ts` |
+| `infrastructure/src/journal.ts` | original read back | `m16/record.test.ts` |
 | `infrastructure/src/journal.ts` | intended bytes as planned | `m16/journal.test.ts` |
 | `infrastructure/src/journal.ts` | intended read back | `m16/journal.test.ts` |
 | `infrastructure/src/journal.ts` | other project | `verify.test.ts` |
@@ -75,6 +76,8 @@ temporary directory: elsewhere some suites are skipped and their removals show a
 | `apply/src/restore.ts` | altered file is left | `safe-apply-cli.test.ts` |
 | `apply/src/restore.ts` | found as consented | `m16/executor.test.ts` |
 | `apply/src/restore.ts` | half written only while unfinished | `restore.test.ts` |
+| `apply/src/restore.ts` | a half written restoration is kept | `restore.test.ts` |
+| `apply/src/restore.ts` | writes over what was judged | `restore.test.ts` |
 | `apply/src/restore.ts` | half written from the right bytes | `restore.test.ts` |
 | `apply/src/restore.ts` | restoration as consented | `restore.test.ts` |
 | `apply-cli/src/index.ts` | no writing in CI | `safe-apply-cli.test.ts` |
@@ -82,3 +85,4 @@ temporary directory: elsewhere some suites are skipped and their removals show a
 | `apply-cli/src/index.ts` | exact answer | `safe-apply-cli.test.ts` |
 | `apply-cli/src/index.ts` | a person restores | `safe-apply-cli.test.ts` |
 | `apply-cli/src/index.ts` | terminal control characters | `safe-apply-cli.test.ts` |
+| `infrastructure/src/journal.ts` | a state is whole or absent | `m16/journal-publish.test.ts` |
