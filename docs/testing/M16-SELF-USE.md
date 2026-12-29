@@ -41,7 +41,8 @@ have the options on already, so supporting them would add little there. At least
 on supported versions with npm lockfiles have options off and got no proposal: jira-clone-angular, explained
 above, and web-app, where its size limit may be why, not confirmed. In angular-movies `strictTemplates` is set
 in only one of its projects, and its lockfile is over the 1 MiB read limit, so its versions are not
-established. These are worth understanding before deciding what matters most for adoption.
+established. These are worth understanding before deciding what matters most for adoption. They were observed before trailing
+commas were accepted, and these projects were not run again.
 
 ### The same project with an option turned off
 
@@ -67,12 +68,12 @@ of row 8 were changed in code afterwards.
 | 5 | Refusing in CI stops accidents, not someone who controls the environment | Accepted | Unchanged |
 | 6 | Power loss, other kernels and filesystems were not exercised | Accepted for now | To be required again before a release |
 | 7 | Code inside EFT itself, or a dependency, is trusted and not isolated | Accepted | Review at M17 |
-| 8 | The record keeps original files without encryption and never removes them | Removal corrected, no encryption accepted | `setup clean` deletes the closed records |
-| 9 | A newer Angular or TypeScript gets no answer, even when the option is on | Already planned | M18 |
+| 8 | The record keeps original files without encryption and never removes them | Removal corrected; encryption not addressed | `setup clean` deletes the closed records |
+| 9 | A newer Angular or TypeScript gets no answer, even when the option is on | Already planned | M18, not yet in the public roadmap |
 | 10 | A killed apply can leave a `.staged` file after restore | Corrected | No such file is made |
 | 11 | A stop between setting aside and publishing leaves the file missing, with the original beside it | Corrected | The file is never absent |
 | 12 | Nothing checks that the project still compiles after a change | A milestone of its own, before M18 | Not planned in detail, not authorized |
 | 13 | A trailing comma, or another cause not analyzed, makes `setup` propose nothing | Trailing commas corrected | Other causes stay on the safe side |
 
-Writing in place also brought costs that the owner accepted: a stop leaves the file half written until
-`restore`, and another program can read it that way.
+Writing in place also brought costs that the owner accepted: a stop during the write leaves the file half
+written until the `.eft-lock` file is removed and `restore` runs, and another program can read it that way.
