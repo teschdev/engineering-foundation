@@ -20,8 +20,8 @@ command line (M15).
 ## Record
 
 Before a change, an attempt is written to a directory outside the project that only the current
-user can read: the original bytes, then the intent with the names to be used beside each target,
-then one new file per state change. Nothing is rewritten. An attempt with an unsettled operation,
+user can read: the original bytes and the bytes about to be written, then the intent, then one new file per
+state change. Nothing is rewritten. An attempt with an unsettled operation,
 or one that cannot be read, is reported as unresolved for a person to look at.
 
 ## Executor
@@ -36,11 +36,13 @@ qualification describes; the mount list and the path of each file are checked ag
 after. The first operation that does not end as planned stops the rest, and the
 report says what was completed, failed, not started or is uncertain.
 
-- **For a moment there is no file**, and a stop there leaves it that way, with the original beside
-  it under the name in the report and the record.
-- **Extended attributes and ACLs are lost**, which can widen access to the file.
-- **The original stays beside the file** until a person removes it. Nothing is restored or cleaned
-  up automatically, and an uncertain file keeps its lock. A staged file can remain beside it.
+- **The file is rewritten in place.** It is never absent, and keeps its permissions, extended attributes and
+  ACLs. Nothing is created beside it except the lock.
+- **An edit saved into the file at that instant is lost.** The bytes are compared just before the first one
+  is written, and nothing later can be noticed if it is overwritten. A program that saves by renaming a new
+  file over the name keeps its file, and the attempt stays uncertain.
+- **A stop during the write leaves the file half written**, with the lock. Another program reading it then
+  sees that too. Remove the lock and run restore. Nothing is restored or cleaned up automatically.
 - A record of a project that was deleted stays in the directory and no longer blocks anything.
 - **The record can fail on a full disk.** The report says so, nothing further is started, and the
   attempt stays unresolved.
@@ -50,16 +52,16 @@ report says what was completed, failed, not started or is uncertain.
 ## Restoring one file
 
 A person can put one file of an attempt back as it was, with a new single-use consent for that
-file alone. The kept bytes are verified against the record. A file that holds anything other than
-those bytes or what that attempt wrote is never written over. Only an operation that may have
-changed the file can be put back: a failed or never started one cannot. The restoration is recorded
-as an attempt of its own, keeps what it replaced beside the file, and is itself never put back.
+file alone. The kept bytes are verified against the record. A file is written over only if it holds what that
+attempt wrote, or what a write the record shows as unfinished would leave if stopped part way: the start of the
+new content followed by the rest of the old. Anything else is someone's edit and is left. Only an operation
+that may have changed the file can be put back: a failed or never started one cannot. The restoration is
+recorded as an attempt of its own, keeps what it replaced, and is itself never put back.
 
 Nothing is resumed or rolled back as a group. After an interruption the lock stays: a person checks
 that nothing is still running, removes `<file>.eft-lock`, and then asks to restore. A file that
-was never changed, one a person has since edited, and an interrupted restoration are only marked
-as settled, again with consent and without writing. A missing file is created again with the permissions
-of the copy set aside, or readable by its owner alone when that copy is gone.
+was never changed or that a person has since edited is only marked as settled, again with consent and without
+writing. A missing file is created again, readable by its owner alone.
 
 ## Limits
 

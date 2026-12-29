@@ -50,3 +50,9 @@ leaving the lock. 7. Flush the directory, compare the aside bytes again and keep
 Proceed with both operations on Linux, on an allow list that starts with ext4: creation by `link`,
 replacement by setting aside. Before consent, state the momentary absence, the lost extended
 attributes and that the aside copy must be kept. Do not add native code.
+
+## Superseded in M16
+
+The executor no longer sets the original aside. It writes into the file, so the file is never absent and keeps
+its attributes, at the price of an edit saved into it during the write. The owner chose this after seeing both
+costs. The findings above remain true of Node; see [safe apply](SAFE-APPLY.md) for what happens now.

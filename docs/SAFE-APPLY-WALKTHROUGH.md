@@ -37,7 +37,7 @@ touch /tmp/eft-demo/.eft-disposable-copy
 corepack pnpm safe-apply apply /tmp/eft-demo --record /tmp/eft-record
 ```
 
-Read the three costs and type exactly what it asks. The original stays beside the file.
+Read the two costs and type exactly what it asks. The original is kept in the record folder.
 It ends with what was verified: the file holds the change, and the policy is met.
 
 ## 4. Check it again

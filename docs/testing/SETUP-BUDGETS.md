@@ -41,11 +41,7 @@ just under 256 KiB to change and 3 MiB of documents beside them.
 
 These are results of one machine. They do not show a hard memory bound.
 
-## Known gap near the entry limit
+## Near the entry limit
 
-Each changed file leaves its original beside it, which is one more entry until a person removes it, and
-they add up over all the runs. Once a project reaches more than 10,000 entries this way, the reading
-stops at the limit: `apply` and `verify` answer "unknown" and exit 3, and a new `plan` is refused, even
-with changes still waiting, until kept copies are removed. `restore` still works, and keeps the content it
-replaced as one more entry per file. A project needs one free
-entry for every file that is to be changed.
+A changed file leaves nothing beside it: the original is in the record. While `apply` runs, each file has a
+`.eft-lock` next to it, which is removed at the end unless the outcome is uncertain.
