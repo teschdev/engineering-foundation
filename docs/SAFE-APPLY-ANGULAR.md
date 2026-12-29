@@ -65,7 +65,7 @@ corepack pnpm safe-apply apply /tmp/eft-angular-demo --record /tmp/eft-angular-r
 ```
 
 One run adds `"strict": true` and the other `"strictTemplates": true`: one change per file at a
-time. Comments and every other byte of `tsconfig.json` stay as they were.
+time. Comments, trailing commas and every other byte of `tsconfig.json` stay as they were.
 
 ## 4. Build again
 

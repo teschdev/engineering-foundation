@@ -35,7 +35,7 @@ function config(pick: Pick): string {
       .map(
         ([key, item], i) =>
           note(indent) +
-          `${indent}${JSON.stringify(key)}: ${JSON.stringify(item)}${i < entries.length - 1 ? ',' : ''}${newline}`
+          `${indent}${JSON.stringify(key)}: ${JSON.stringify(item)}${i < entries.length - 1 || pick(4) === 0 ? ',' : ''}${newline}`
       )
       .join('')
   const options = Object.entries(
@@ -47,7 +47,7 @@ function config(pick: Pick): string {
   return (
     note('') +
     `{${newline}` +
-    (top.length ? members(top, unit).trimEnd() + ',' + newline : '') +
+    (top.length ? members(top, unit).trimEnd().replace(/,?$/u, ',') + newline : '') +
     `${unit}"compilerOptions": {${newline}` +
     members(options, unit + unit) +
     `${unit}}${newline}}${newline}`
@@ -125,6 +125,21 @@ describe('generated configurations', () => {
       await check(bytes)
     })
   }, 60000)
+
+  test('a comma before a closing bracket changes nothing but what TypeScript already accepts', async () => {
+    const text = '{\n  "compilerOptions": {\n    "lib": ["es2022",],\n    "a": ",}", // ,\n  },\n}\n'
+    const { effect } = await propose(encode(text))
+    const result = decode(await insertedBytes(effect!, encode(text)))
+    expect(result).toBe(text.replace('{\n    "lib"', '{\n    "strict": true,\n    "lib"'))
+    expect(read(result).compilerOptions).toEqual({ strict: true, lib: ['es2022'], a: ',}' })
+  })
+  test.each(['[,]', '[1,,]', '{,}', '{"a":,}', '{"a":1,,}'])(
+    'a comma after no value stays an error: %s',
+    async (value) => {
+      const text = `{\n  "compilerOptions": {\n    "x": 1\n  },\n  "y": ${value}\n}\n`
+      expect((await propose(encode(text))).blocker).toBe('not-json')
+    }
+  )
 
   test('an effect is applied only to the file it was derived from', async () => {
     const bytes = encode('{\n  "compilerOptions": {\n    "target": "es2022"\n  }\n}\n')

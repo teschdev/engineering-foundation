@@ -51,6 +51,7 @@ not applied, so whether the project compiles with it is unknown.
 
 If the removal leaves a trailing comma on the line above, which TypeScript accepts, `setup plan` proposes
 nothing and leaves both settings to investigation.
+This was so when observed. Trailing commas have since been accepted, and the change is proposed there.
 
 ## Risks that remain, for the owner to decide
 

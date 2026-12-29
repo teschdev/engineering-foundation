@@ -62,6 +62,7 @@ const mutations: readonly Mutation[] = [
   of(cli, 'no cleaning in CI', "if (io.ci) {\n    io.out(noCi)\n    return 1\n  }\n  if (!io.interactive) {\n    io.out('Refused: cleaning", "if (!io.interactive) {\n    io.out('Refused: cleaning"),
   of(cli, 'a person cleans', "io.out('Refused: cleaning needs a person at an interactive terminal.')\n    return 1", "io.out('')"),
   of(cli, 'exact answer to clean', 'if ((await io.ask(`Type "${words}" to continue: `)) !== words)', 'if (!(await io.ask(`Type "${words}" to continue: `)) && false)'),
+  of('packages/core/src/boolean-insert.ts', 'a comma needs a value before it', '(?<![{[,:][ \\t\\r\\n]*)', ''),
   of(writer, 'mount inside the project', 'if (mounts(table).some((mount) => mount.point.startsWith(project + sep)))', 'if (false)'),
   of(writer, 'ext4 only', "!== 'ext4') throw", "!== 'ext4' && false) throw"),
   of(writer, 'path without dots', "if (!name || [...parts, name].some((part) => part === '' || part === '.' || part === '..'))", 'if (!name)'),
