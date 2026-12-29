@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: MPL-2.0
+import { halfWritten } from '../packages/apply/src/restore.js'
 import { spawnSync } from 'node:child_process'
 import {
   chmodSync,
   existsSync,
-  linkSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
@@ -43,7 +43,7 @@ const after = `{\n  "compilerOptions": {\n    "strict": true,\n    "target": "es
 // The executor runs in a child process, so that it can be killed or limited for real.
 const child = `
 import { registerHooks } from 'node:module'
-import { readFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
 registerHooks({
   resolve: (specifier, context, next) =>
     next(
@@ -68,7 +68,15 @@ const consent = await desk.grant(plan, plan.content.operations.map((o) => o.id))
 process.on('SIGXFSZ', () => {})
 const report = await applyPlan(
   { root, journal, presented: plan, consent, eftVersion: '1.0.0' },
-  { planner, desk, at: (reached) => reached === step && process.kill(process.pid, 'SIGKILL') }
+  {
+    planner,
+    desk,
+    at: (reached, path) => {
+      // Someone saves just before the first byte, so that the attempt fails.
+      if (step === 'meddle' && reached === 'ready') writeFileSync(root + '/' + path, 'meddled')
+      if (reached === step) process.kill(process.pid, 'SIGKILL')
+    }
+  }
 )
 process.stdout.write(JSON.stringify(report))
 `
@@ -132,19 +140,35 @@ const supported =
     }
   })()
 
+test.each([
+  ['', 'abc', 'xyz', false],
+  ['abc', 'abc', 'xyz', true],
+  ['xbc', 'abc', 'xyz', true],
+  ['xyz', 'abc', 'xyz', true],
+  ['axc', 'abc', 'xyz', false],
+  ['xy', 'abc', 'xyz', false],
+  ['wxyz', 'abc', 'wxyz', true],
+  ['abz', 'abc', 'xyz', false],
+  ['xbcd', 'abcd', 'xy', true],
+  ['wx', '', 'wxyz', true],
+  ['wq', '', 'wxyz', false]
+])('%j left by writing over %j with %j: %s', (found, from, to, expected) => {
+  const bytes = (text: string): Uint8Array => new TextEncoder().encode(text)
+  expect(halfWritten(bytes(found), bytes(from), bytes(to))).toBe(expected)
+})
+
 describe.skipIf(!supported)('interruption', () => {
+  const half = Math.ceil(after.length / 2)
   test.each([
-    ['staged', before],
-    ['aside', null],
-    ['published', after]
+    ['ready', before],
+    ['partial', after.slice(0, half) + before.slice(half)],
+    ['written', after]
   ])('a process killed at %s is reported, keeps its lock and resumes nothing', async (step, content) => {
     const s = sample()
     expect(s.run(step).signal).toBe('SIGKILL')
-    expect(existsSync(s.config) ? readFileSync(s.config, 'utf8') : null).toBe(content)
+    expect(readFileSync(s.config, 'utf8')).toBe(content)
     expect(unresolved(s)).toBe(1)
-    await expect(inspectRestore(s.subject()))
-      .rejects.toThrow('unsafe-target')
-      .catch(async () => expect(inspectRestore(s.subject())).rejects.toThrow('target-locked'))
+    await expect(inspectRestore(s.subject())).rejects.toThrow('target-locked')
     // A person removes the lock, and then decides what happens to the file.
     unlock(s.root)
     const result = await putBack(s.subject())
@@ -153,14 +177,13 @@ describe.skipIf(!supported)('interruption', () => {
     expect(statSync(s.config).mode & 0o777).toBe(0o640)
     expect(unresolved(s)).toBe(0)
   })
-  test('a write that fails for lack of space changes nothing', () => {
+  test('nothing is written when the record does not fit', () => {
     const s = sample()
     const done = s.run('never', before.length + 4)
-    expect(done.status).toBe(0)
-    const report = JSON.parse(done.stdout as string) as { operations: { state: string; reason: string }[] }
-    expect(report.operations.map((o) => [o.state, o.reason])).toEqual([['failed', 'EFBIG']])
+    expect(done.status).not.toBe(0)
+    expect(done.stderr).toContain('EFBIG')
     expect(readFileSync(s.config, 'utf8')).toBe(before)
-    expect(readdirSync(s.root).filter((name) => /staged|aside|eft-lock/u.test(name))).toEqual([])
+    expect(readdirSync(s.root).filter((name) => /eft-lock/u.test(name))).toEqual([])
   })
 })
 
@@ -173,10 +196,14 @@ describe.skipIf(!supported)('restoration', () => {
   }
   test('puts a completed change back and keeps what it replaced', async () => {
     const s = applied()
-    const result = await putBack(s.subject())
-    expect(result.state).toBe('restored')
+    const subject = s.subject()
+    const result = await putBack(subject)
+    expect([result.state, result.replaced]).toEqual(['restored', true])
     expect(readFileSync(s.config, 'utf8')).toBe(before)
-    expect(readFileSync(join(s.root, result.replaced!), 'utf8')).toBe(after)
+    const journal = openJournal(s.journal, s.root)
+    const restoration = journal.open(journal.attempts().find((id) => id !== subject.attempt)!)
+    const kept = await restoration.original(restoration.operations[0]!.id)
+    expect(new TextDecoder().decode(kept)).toBe(after)
     expect(unresolved(s)).toBe(0)
   })
   test('cannot be spent twice, and nothing is left to restore afterwards', async () => {
@@ -190,7 +217,7 @@ describe.skipIf(!supported)('restoration', () => {
   })
   test('lets go of an open attempt whose file a person changed, without writing', async () => {
     const s = sample()
-    expect(s.run('published').signal).toBe('SIGKILL')
+    expect(s.run('partial').signal).toBe('SIGKILL')
     unlock(s.root)
     writeFileSync(s.config, 'their work')
     const result = await putBack(s.subject())
@@ -199,75 +226,65 @@ describe.skipIf(!supported)('restoration', () => {
   })
   test('does not undo, through a failed attempt, what another one wrote', async () => {
     const s = sample()
-    expect(s.run('never', before.length + 4).status).toBe(0)
+    expect(s.run('meddle').status).toBe(0)
     const failed = s.subject()
+    writeFileSync(s.config, before)
     expect(s.run('never').status).toBe(0)
     await expect(inspectRestore(failed)).rejects.toThrow('nothing-to-restore')
     expect(readFileSync(s.config, 'utf8')).toBe(after)
   })
-  test('settles an interrupted restoration together with the file', async () => {
-    const s = applied()
+  const stopped = async (s: Sample, at: 'partial' | 'written'): ReturnType<typeof restore> => {
     const subject = s.subject()
     const desk = createRestoreDesk()
-    await restore(subject, desk.grant(await inspectRestore(subject)), {
+    return restore(subject, desk.grant(await inspectRestore(subject)), {
       desk,
       at: (step) => {
-        if (step === 'published') throw Error('stop')
+        if (step === at) throw Error('stop')
       }
     })
-    expect(unresolved(s)).toBe(1)
+  }
+  test.each(['partial', 'written'] as const)(
+    'finishes a restoration that stopped when %s',
+    async (at) => {
+      const s = applied()
+      const subject = s.subject()
+      const result = await stopped(s, at)
+      expect([result.state, result.locked]).toEqual(['indeterminate', true])
+      expect(unresolved(s)).toBe(1)
+      unlock(s.root)
+      expect((await putBack(subject)).state).toBe('restored')
+      expect(readFileSync(s.config, 'utf8')).toBe(before)
+      expect(unresolved(s)).toBe(0)
+    }
+  )
+  test('finishes a restoration of a half written restoration', async () => {
+    const s = sample()
+    expect(s.run('partial').signal).toBe('SIGKILL')
+    unlock(s.root)
+    const subject = s.subject()
+    await stopped(s, 'partial')
     unlock(s.root)
     expect((await putBack(subject)).state).toBe('restored')
-    expect(unresolved(s)).toBe(0)
+    expect(readFileSync(s.config, 'utf8')).toBe(before)
   })
-  test('finishes after a stop that left the file with two names', async () => {
+  test('creates a missing file again, and finishes if that stops half way', async () => {
     const s = applied()
     const subject = s.subject()
-    const [operation] = openJournal(s.journal, s.root).open(subject.attempt).operations
-    linkSync(s.config, join(s.root, operation!.staged))
-    expect((await putBack(subject)).state).toBe('restored')
-    expect([readFileSync(s.config, 'utf8'), statSync(s.config).nlink]).toEqual([before, 1])
-  })
-  test('finishes after a restoration stopped with the file under two names', async () => {
-    const s = applied()
-    const subject = s.subject()
-    const desk = createRestoreDesk()
-    await restore(subject, desk.grant(await inspectRestore(subject)), {
-      desk,
-      at: (step) => {
-        if (step === 'published') throw Error('stop')
-      }
-    })
+    rmSync(s.config)
+    // Nothing is half written when nothing is there: the attempt is complete, the file is gone.
+    const result = await stopped(s, 'partial')
+    expect([result.state, result.replaced]).toEqual(['indeterminate', false])
     unlock(s.root)
-    const journal = openJournal(s.journal, s.root)
-    const restoration = journal.attempts().find((id) => id !== subject.attempt)!
-    linkSync(s.config, join(s.root, journal.open(restoration).operations[0]!.staged))
-    // Settling the restoration first must not strand the file.
-    expect((await putBack({ ...subject, attempt: restoration })).state).toBe('left-as-is')
     expect((await putBack(subject)).state).toBe('restored')
-    expect([readFileSync(s.config, 'utf8'), statSync(s.config).nlink, unresolved(s)]).toEqual([before, 1, 0])
+    expect(readFileSync(s.config, 'utf8')).toBe(before)
+    expect(statSync(s.config).mode & 0o777).toBe(0o600)
   })
   test('is not blocked by a record of a copy that was removed and made again', () => {
     const s = sample()
-    expect(s.run('published').signal).toBe('SIGKILL')
+    expect(s.run('written').signal).toBe('SIGKILL')
     rmSync(s.root, { recursive: true, force: true })
     mkdirSync(s.root)
     expect(unresolved(s)).toBe(0)
-  })
-  test('calls a file it created again uncertain, not failed, if it stops afterwards', async () => {
-    const s = sample()
-    expect(s.run('aside').signal).toBe('SIGKILL')
-    unlock(s.root)
-    const subject = s.subject()
-    const desk = createRestoreDesk()
-    const result = await restore(subject, desk.grant(await inspectRestore(subject)), {
-      desk,
-      at: () => {
-        throw Error('stop')
-      }
-    })
-    expect([result.state, result.locked]).toEqual(['indeterminate', true])
-    expect(readFileSync(s.config, 'utf8')).toBe(before)
   })
   test('does not accept a new directory at the same path as the same project', async () => {
     const s = applied()
@@ -309,19 +326,9 @@ describe.skipIf(!supported)('restoration', () => {
     await expect(putBack(subject)).rejects.toThrow('journal-original-mismatch')
     expect(readFileSync(s.config, 'utf8')).toBe(after)
   })
-  test('reports an interrupted restoration as uncertain', async () => {
+  test('takes a shortened file for an edit when no write was unfinished', async () => {
     const s = applied()
-    const subject = s.subject()
-    const desk = createRestoreDesk()
-    const consent = desk.grant(await inspectRestore(subject))
-    const result = await restore(subject, consent, {
-      desk,
-      at: (step) => {
-        if (step === 'aside') throw Error('stop')
-      }
-    })
-    expect([result.state, result.locked]).toEqual(['indeterminate', true])
-    expect(readFileSync(join(s.root, result.replaced!), 'utf8')).toBe(after)
-    expect(unresolved(s)).toBe(1)
+    writeFileSync(s.config, after.slice(0, -3))
+    await expect(inspectRestore(s.subject())).rejects.toThrow('altered-since')
   })
 })

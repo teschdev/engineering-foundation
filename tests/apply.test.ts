@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 import {
   chmodSync,
-  chownSync,
   existsSync,
   linkSync,
   mkdirSync,
@@ -14,6 +13,7 @@ import {
   symlinkSync,
   writeFileSync
 } from 'node:fs'
+import { execFileSync } from 'node:child_process'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, test } from 'vitest'
@@ -108,6 +108,12 @@ const supported =
     }
   })()
 
+/** The original of the first operation, as the record holds it. */
+async function kept(run: { root: string; journal: string }, report: { attempt: string }): Promise<string> {
+  const stored = openJournal(run.journal, run.root).open(report.attempt)
+  return new TextDecoder().decode(await stored.original(stored.operations[0]!.id))
+}
+
 describe.skipIf(!supported)('apply', () => {
   test('changes only the planned line, keeps the originals and settles the record', async () => {
     const run = await ready()
@@ -120,7 +126,7 @@ describe.skipIf(!supported)('apply', () => {
     ])
     expect([read(run.root, first), read(run.root, second)]).toEqual([after, after])
     expect(statSync(join(run.root, first)).mode & 0o777).toBe(0o640)
-    expect(read(run.root, report.operations[0]!.original!)).toBe(before)
+    expect(await kept(run, report)).toBe(before)
     expect(read(run.root, 'package.json')).toBe(others)
     expect(listing(run.root).filter((name) => /staged|eft-lock/u.test(name))).toEqual([])
     expect(openJournal(run.journal, run.root).unresolved()).toEqual([])
@@ -178,7 +184,7 @@ describe.skipIf(!supported)('apply', () => {
     const outside = temporary()
     write(outside, 'tsconfig.json', before)
     const report = await run.apply((step, path) => {
-      if (step !== 'staged' || path !== first) return
+      if (step !== 'ready' || path !== first) return
       renameSync(join(run.root, 'apps/a'), join(run.root, 'moved'))
       symlinkSync(outside, join(run.root, 'apps/a'))
     })
@@ -190,7 +196,7 @@ describe.skipIf(!supported)('apply', () => {
   test('keeps the first result and does not start the rest when a file fails', async () => {
     const run = await ready()
     const report = await run.apply((step, path) => {
-      if (step === 'published' && path === first) write(run.root, second, '{}')
+      if (step === 'written' && path === first) write(run.root, second, '{}')
     })
     expect(report.operations.map((o) => [o.state, o.reason])).toEqual([
       ['completed', null],
@@ -202,10 +208,11 @@ describe.skipIf(!supported)('apply', () => {
   test('does not start the second file after the first stops half way', async () => {
     const run = await ready()
     const report = await run.apply((step) => {
-      if (step === 'aside') throw Error('stop')
+      if (step === 'partial') throw Error('stop')
     })
     expect(report.operations.map((o) => o.state)).toEqual(['indeterminate', 'not-started'])
-    expect([existsSync(join(run.root, first)), read(run.root, second)]).toEqual([false, before])
+    expect([before, after]).not.toContain(read(run.root, first))
+    expect(read(run.root, second)).toBe(before)
     expect(existsSync(join(run.root, first + '.eft-lock'))).toBe(true)
     expect(existsSync(join(run.root, second + '.eft-lock'))).toBe(false)
     expect(openJournal(run.journal, run.root).unresolved()).toHaveLength(1)
@@ -223,43 +230,57 @@ describe.skipIf(!supported)('apply', () => {
       )
     ).rejects.toThrow('unresolved-attempt')
   })
-  test('keeps a file saved in the middle instead of overwriting it', async () => {
+  test('writes nothing over a file saved into before the first byte', async () => {
     const run = await ready()
     const report = await run.apply((step, path) => {
-      if (step === 'aside' && path === first) write(run.root, first, 'their save')
+      if (step === 'ready' && path === first) write(run.root, first, 'their save')
+    })
+    expect(report.operations.map((o) => [o.state, o.reason, o.written])).toEqual([
+      ['failed', 'changed', false],
+      ['not-started', null, false]
+    ])
+    expect(read(run.root, first)).toBe('their save')
+  })
+  test('leaves a file saved over the name during the write', async () => {
+    const run = await ready()
+    const report = await run.apply((step, path) => {
+      if (step !== 'partial' || path !== first) return
+      write(run.root, first + '.tmp', 'their save')
+      renameSync(join(run.root, first + '.tmp'), join(run.root, first))
     })
     expect(report.operations.map((o) => [o.state, o.reason])).toEqual([
       ['indeterminate', 'occupied'],
       ['not-started', null]
     ])
     expect(read(run.root, first)).toBe('their save')
-    expect(read(run.root, report.operations[0]!.original!)).toBe(before)
+    expect(await kept(run, report)).toBe(before)
   })
-  test('reports an original that moved, whatever stopped the work afterwards', async () => {
+  test('reports a written file, whatever stopped the work afterwards', async () => {
     const run = await ready()
     const report = await run.apply((step) => {
-      if (step === 'published') throw Error('stop')
+      if (step === 'written') throw Error('stop')
     })
     const [done] = report.operations
-    expect([done!.state, done!.locked]).toEqual(['indeterminate', true])
-    expect(read(run.root, done!.original!)).toBe(before)
+    expect([done!.state, done!.locked, done!.written]).toEqual(['indeterminate', true, true])
+    expect(await kept(run, report)).toBe(before)
     expect(read(run.root, first)).toBe(after)
   })
-  test('says failed, and cleans up, when the file could not be moved', async () => {
+  test('does not create again a file removed before the write', async () => {
     const run = await ready()
     const report = await run.apply((step, path) => {
-      if (step === 'staged' && path === first) rmSync(join(run.root, first))
+      if (step === 'ready' && path === first) rmSync(join(run.root, first))
     })
     expect(report.operations.map((o) => [o.state, o.reason, o.locked])).toEqual([
-      ['failed', 'ENOENT', false],
+      ['failed', 'changed', false],
       ['not-started', null, false]
     ])
-    expect(listing(run.root).filter((name) => /staged|aside|eft-lock/u.test(name))).toEqual([])
+    expect(existsSync(join(run.root, first))).toBe(false)
+    expect(listing(run.root).filter((name) => /eft-lock/u.test(name))).toEqual([])
   })
   test('returns the report when the record can no longer be written', async () => {
     const run = await ready()
     const report = await run.apply((step, path) => {
-      if (step === 'published' && path === first) renameSync(run.journal, run.journal + '-gone')
+      if (step === 'written' && path === first) renameSync(run.journal, run.journal + '-gone')
     })
     expect(report.recorded).toBe(false)
     expect(report.operations.map((o) => [o.state, o.reason, o.locked])).toEqual([
@@ -273,23 +294,21 @@ describe.skipIf(!supported)('apply', () => {
         .map((u) => u.reason)
     ).toEqual(['unfinished'])
   })
-  test('does not hand the file to another group', async () => {
+  test('keeps the same file, with its extended attributes', async () => {
     const run = await ready()
-    const other = (process.getgroups?.() ?? []).find((group) => group !== process.getgid?.())
-    if (other === undefined && process.getuid?.() !== 0) return
-    chownSync(join(run.root, 'apps/a'), process.getuid!(), other ?? 65534)
-    chmodSync(join(run.root, 'apps/a'), 0o2775)
-    const report = await run.apply()
-    expect([report.operations[0]!.state, report.operations[0]!.reason]).toEqual([
-      'failed',
-      'group-would-change'
-    ])
-    expect(read(run.root, first)).toBe(before)
+    const config = join(run.root, first)
+    const python = (code: string): string =>
+      execFileSync('python3', ['-I', '-c', 'import os,sys\n' + code, config], { encoding: 'utf8' })
+    python("os.setxattr(sys.argv[1], 'user.eft', b'kept')")
+    const inode = statSync(config).ino
+    await run.apply()
+    expect(statSync(config).ino).toBe(inode)
+    expect(python("print(os.getxattr(sys.argv[1], 'user.eft').decode())")).toBe('kept\n')
   })
   test('notices a project replaced under its own path', async () => {
     const run = await ready()
     const report = await run.apply((step, path) => {
-      if (step !== 'published' || path !== first) return
+      if (step !== 'written' || path !== first) return
       renameSync(run.root, run.root + '-old')
       created.push(run.root + '-old')
       mkdirSync(run.root)
@@ -297,17 +316,14 @@ describe.skipIf(!supported)('apply', () => {
     expect(report.operations.map((o) => o.state)).toEqual(['indeterminate', 'not-started'])
     expect(readdirSync(run.root)).toEqual([])
   })
-  test('never calls a moved file failed, even if the copy set aside disappears', async () => {
+  test('never calls a written file failed, even if it disappears', async () => {
     const run = await ready()
     const report = await run.apply((step, path) => {
-      if (step !== 'aside' || path !== first) return
-      const app = join(run.root, 'apps/a')
-      for (const name of readdirSync(app)) if (name.endsWith('.aside')) rmSync(join(app, name))
+      if (step === 'written' && path === first) rmSync(join(run.root, first))
     })
     expect(report.operations.map((o) => [o.state, o.locked])).toEqual([
       ['indeterminate', true],
       ['not-started', false]
     ])
-    expect(existsSync(join(run.root, first))).toBe(false)
   })
 })

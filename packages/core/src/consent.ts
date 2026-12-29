@@ -54,10 +54,10 @@ export interface Restoration {
   readonly attempt: string
   readonly operationId: string
   /**
-   * What the person was told when asked. The first two write the original back; the others
+   * What the person was told when asked. The first three write the original back; the others
    * only settle the record and leave the file as it is.
    */
-  readonly found: 'applied' | 'missing' | 'original' | 'altered' | 'untouched'
+  readonly found: 'applied' | 'partial' | 'missing' | 'original' | 'altered' | 'untouched'
 }
 export interface RestoreDesk {
   grant(restoration: Restoration): Restoration

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 import { createHash } from 'node:crypto'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, test } from 'vitest'
@@ -44,13 +44,14 @@ describe.skipIf(process.platform !== 'linux')('what the record accepts', () => {
     const wrong = { ...operation(0), beforeDigest: digest(new Uint8Array(2)) }
     await expect(record().journal.begin('plan', [wrong])).rejects.toThrow('journal-original-mismatch')
   })
-  test.each(['staged', 'aside'] as const)('no %s name that leads out of the folder', async (kind) => {
+  test('only the bytes that are about to be written, and they are checked when read', async () => {
     const { journal, directory } = record()
-    const attempt = await journal.begin('plan', some(1))
-    const path = join(directory, attempt.id, 'intent.json')
-    const intent = JSON.parse(readFileSync(path, 'utf8')) as { operations: Record<string, string>[] }
-    intent.operations[0]![kind] = `c.json./../../x.${kind}`
-    writeFileSync(path, JSON.stringify(intent))
-    expect(() => journal.open(attempt.id)).toThrow('journal-damaged')
+    const intended = new Uint8Array(1)
+    await expect(journal.begin('plan', [{ ...operation(0), intended: new Uint8Array(2) }])).rejects.toThrow(
+      'journal-intended-mismatch'
+    )
+    const attempt = await journal.begin('plan', [{ ...operation(0), intended }])
+    writeFileSync(join(directory, attempt.id, 'intended-0'), 'other')
+    await expect(journal.open(attempt.id).intended('o0')).rejects.toThrow('journal-intended-mismatch')
   })
 })

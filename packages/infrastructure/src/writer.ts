@@ -6,41 +6,32 @@ import {
   fchmodSync,
   fstatSync,
   fsyncSync,
-  linkSync,
+  ftruncateSync,
   lstatSync,
   openSync,
   readFileSync,
   realpathSync,
-  renameSync,
   statSync,
   unlinkSync,
-  writeFileSync
+  writeSync
 } from 'node:fs'
 import { join, sep } from 'node:path'
 import { mounts } from './journal.js'
 
 /**
- * Changes one existing file the way the M12 qualification allows: stage, set the original aside,
- * verify it, publish without overwriting. No passive command imports this module.
+ * Changes one existing file by writing into it, so that it is never absent and keeps its
+ * permissions and attributes. What it replaces is in the record first. An edit saved into the
+ * file while it is being written is lost. No passive command imports this module.
  */
 export type Outcome = 'replaced' | 'changed' | 'occupied' | 'late-write'
-export type Step = 'staged' | 'aside' | 'published'
-export interface Names {
-  readonly staged: string
-  readonly aside: string
-}
+/** Before the first byte, after the first half, and once the content is durable. */
+export type Step = 'ready' | 'partial' | 'written'
 export interface Target {
-  /** `twins` are names this attempt may have left pointing at the same file. */
-  read(twins?: readonly string[]): Uint8Array
-  /** Removes those of the names that are the target itself, which leaves it with one. */
-  release(twins: readonly string[]): void
+  read(): Uint8Array
   /** `at` is called between steps. What it throws stands for the process stopping there. */
-  replace(expected: Uint8Array, next: Uint8Array, names: Names, at?: (step: Step) => void): Outcome
-  /**
-   * Puts content where there is no file, without overwriting. The permissions are those of
-   * `like` when it is still there, and otherwise the narrowest.
-   */
-  create(content: Uint8Array, like: string, staged: string): 'created' | 'occupied'
+  replace(expected: Uint8Array, next: Uint8Array, at?: (step: Step) => void): Outcome
+  /** Puts content where there is no file, readable by its owner alone, without overwriting. */
+  create(content: Uint8Array, at?: (step: Step) => void): 'created' | 'occupied'
   /** Whether a name beside the target exists, asked of the folder that was opened. */
   has(name: string): boolean
   /** Whether the path of the target still leads to the folder that was opened. */
@@ -137,25 +128,6 @@ export function openTarget(root: string, path: string, anchor: string): Target {
       throw error
     }
   }
-  /** The names among these that are a second name of the target. */
-  function linked(twins: readonly string[]): string[] {
-    if (!has(name)) return []
-    const target = lstatSync(within(name), { bigint: true })
-    return twins.filter((twin) => has(twin) && lstatSync(within(twin), { bigint: true }).ino === target.ino)
-  }
-  function inspect(twins: readonly string[] = []): { bytes: Uint8Array; mode: number; gid: number } {
-    const found = lstatSync(within(name))
-    if (
-      !found.isFile() ||
-      found.nlink !== 1 + linked(twins).length ||
-      found.uid !== process.getuid?.() ||
-      found.gid !== process.getgid?.() ||
-      !(found.mode & 0o200)
-    )
-      throw Error('unsafe-target')
-    return { bytes: readFileSync(within(name)), mode: found.mode & 0o7777, gid: found.gid }
-  }
-  const same = (file: string, expected: Uint8Array): boolean => readFileSync(within(file)).equals(expected)
   const remove = (file: string): void => {
     try {
       unlinkSync(within(file))
@@ -163,77 +135,85 @@ export function openTarget(root: string, path: string, anchor: string): Target {
       if (code(error) !== 'ENOENT') throw error
     }
   }
-  /** A new private file holding all of the content, with these permissions and this group. */
-  function stage(file: string, content: Uint8Array, mode: number, gid: number): void {
-    // A name left by anything else is never written through or over.
-    const handle = openSync(within(file), 'wx', 0o600)
+  interface Found {
+    isFile(): boolean
+    readonly nlink: number
+    readonly uid: number
+    readonly gid: number
+    readonly mode: number
+  }
+  /** A plain file of this user with one name: writing into it reaches nothing else. */
+  function sound(found: Found): void {
+    if (
+      !found.isFile() ||
+      found.nlink !== 1 ||
+      found.uid !== process.getuid?.() ||
+      found.gid !== process.getgid?.() ||
+      !(found.mode & 0o200)
+    )
+      throw Error('unsafe-target')
+  }
+  function inspect(): Uint8Array {
+    sound(lstatSync(within(name)))
+    return readFileSync(within(name))
+  }
+  const content = (handle: number): Buffer => readFileSync(`/proc/self/fd/${handle}`)
+  /** Whether the name still leads to the file that was opened. */
+  function named(handle: number): boolean {
     try {
-      try {
-        // A setgid folder hands new files its own group, which would move who may read them.
-        if (fstatSync(handle).gid !== gid) throw Error('group-would-change')
-        // Writes everything or throws. A single write call may stop short on a full disk.
-        writeFileSync(handle, content)
-        fchmodSync(handle, mode)
-        fsyncSync(handle)
-      } finally {
-        closeSync(handle)
-      }
+      const now = lstatSync(within(name), { bigint: true })
+      return `${now.dev}:${now.ino}` === identity(handle)
     } catch (error) {
-      remove(file)
+      if (code(error) === 'ENOENT') return false
       throw error
     }
   }
+  /** All of the content, or a throw. A single write call may stop short on a full disk. */
+  function write(handle: number, bytes: Uint8Array, at: (step: Step) => void): void {
+    const half = Math.ceil(bytes.length / 2)
+    for (let done = 0; done < bytes.length; ) {
+      const until = done < half ? half : bytes.length
+      done += writeSync(handle, bytes, done, until - done, done)
+      if (done === half && half < bytes.length) at('partial')
+    }
+    ftruncateSync(handle, bytes.length)
+    fsyncSync(handle)
+    at('written')
+  }
   return {
-    read: (twins): Uint8Array => inspect(twins).bytes,
-    release(twins): void {
-      for (const twin of linked(twins)) remove(twin)
-    },
-    replace(expected, next, names, at = (): void => {}): Outcome {
-      const found = inspect()
-      if (!Buffer.from(expected).equals(found.bytes)) return 'changed'
-      stage(names.staged, next, found.mode, found.gid)
-      at('staged')
+    read: inspect,
+    replace(expected, next, at = (): void => {}): Outcome {
+      sound(lstatSync(within(name)))
+      const handle = openSync(within(name), constants.O_RDWR | constants.O_NOFOLLOW)
       try {
-        if (has(names.aside)) throw Error('aside-name-taken')
-        renameSync(within(name), within(names.aside))
-      } catch (error) {
-        remove(names.staged)
-        throw error
-      }
-      at('aside')
-      const untouched = same(names.aside, expected)
-      try {
-        // Publish ours, or set the original back. Neither replaces what is there now.
-        linkSync(within(untouched ? names.staged : names.aside), within(name))
-      } catch (error) {
-        if (code(error) !== 'EEXIST') throw error
-        remove(names.staged)
-        return 'occupied'
-      }
-      remove(names.staged)
-      if (!untouched) {
-        remove(names.aside)
-        fsyncSync(parent)
-        return 'changed'
-      }
-      at('published')
-      fsyncSync(parent)
-      return same(names.aside, expected) ? 'replaced' : 'late-write'
-    },
-    create(content, like, staged): 'created' | 'occupied' {
-      let mode = 0o600
-      if (has(like)) {
-        const kept = lstatSync(within(like))
-        if (kept.isFile() && kept.uid === process.getuid?.()) mode = kept.mode & 0o777
-      }
-      stage(staged, content, mode, process.getgid!())
-      try {
-        linkSync(within(staged), within(name))
-      } catch (error) {
-        if (code(error) !== 'EEXIST') throw error
-        return 'occupied'
+        sound(fstatSync(handle))
+        if (!content(handle).equals(expected)) return 'changed'
+        at('ready')
+        // Asked again at the last moment. Nothing has been written yet.
+        if (!named(handle) || !content(handle).equals(expected)) return 'changed'
+        sound(fstatSync(handle))
+        write(handle, next, at)
+        // Something saved over the name keeps the name. What was written went to the old file.
+        if (!named(handle)) return 'occupied'
+        return content(handle).equals(next) ? 'replaced' : 'late-write'
       } finally {
-        remove(staged)
+        closeSync(handle)
+      }
+    },
+    create(bytes, at = (): void => {}): 'created' | 'occupied' {
+      let handle: number
+      try {
+        handle = openSync(within(name), 'wx', 0o600)
+      } catch (error) {
+        if (code(error) !== 'EEXIST') throw error
+        return 'occupied'
+      }
+      try {
+        fchmodSync(handle, 0o600)
+        at('ready')
+        write(handle, bytes, at)
+      } finally {
+        closeSync(handle)
       }
       fsyncSync(parent)
       return 'created'

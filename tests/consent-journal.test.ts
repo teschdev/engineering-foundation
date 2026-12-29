@@ -156,7 +156,7 @@ describe.skipIf(process.platform !== 'linux')('journal', () => {
     expect(statSync(directory).mode & 0o777).toBe(0o700)
     for (const name of readdirSync(attempt.directory))
       expect(statSync(join(attempt.directory, name)).mode & 0o777).toBe(0o600)
-    expect(operation!.aside).toBe(`tsconfig.json.${attempt.id}.aside`)
+    expect(operation!.planned).toBeNull()
     expect(readdirSync(root).sort()).toEqual(before)
   })
   test('an attempt stays unresolved until every operation is settled', async () => {

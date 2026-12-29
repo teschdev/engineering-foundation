@@ -103,9 +103,9 @@ function describe(plan: ChangePlan): string[] {
 
 function outcome(report: ApplyReport): { lines: string[]; code: ExitCode } {
   const lines = ['Result:']
-  for (const { path, state, reason, original, locked } of report.operations) {
+  for (const { path, state, reason, written, locked } of report.operations) {
     lines.push(`  ${state}: ${printable(path)}${reason ? ` (${printable(reason)})` : ''}`)
-    if (original) lines.push(`    Original kept at ${printable(original)}`)
+    if (written) lines.push('    The original is kept in the record folder.')
     if (locked) lines.push(`    Still locked: ${printable(path)}.eft-lock`)
   }
   if (!report.recorded) lines.push('The record could not be completed.')
@@ -168,6 +168,7 @@ async function check(command: Command, io: Terminal, attempt?: string): Promise<
 
 const actions: Record<NonNullable<Restorable['found']>, string> = {
   applied: 'put the original back',
+  partial: 'put the original back over a write that stopped half way',
   missing: 'create the missing file again from the original',
   original: 'mark as settled, the file already holds the original',
   altered: 'mark as settled, the file was changed since and is not written',
@@ -219,7 +220,7 @@ async function putBack(command: Command, io: Terminal): Promise<ExitCode> {
   const consent = desk.grant({ attempt, operationId, found: found! })
   const result = await restore({ root, journal: record!, attempt, operationId }, consent, { desk })
   io.out(`${result.state}: ${printable(result.path)}${result.reason ? ` (${printable(result.reason)})` : ''}`)
-  if (result.replaced) io.out(`  Replaced content kept at ${printable(result.replaced)}`)
+  if (result.replaced) io.out('  The replaced content is kept in the record folder.')
   if (result.locked) io.out(`  Still locked: ${printable(result.path)}.eft-lock`)
   if (!result.recorded) io.out('The record could not be completed.')
   if (!result.recorded || result.locked || result.state === 'indeterminate') return 3
@@ -282,9 +283,8 @@ async function apply(command: Command, planner: ChangePlanner, io: Terminal): Pr
       '',
       `Directory: ${printable(root)}`,
       'Before you agree:',
-      '  - Each file is missing for a moment while it is replaced.',
-      '  - The original stays beside the file until you remove it.',
-      '  - Extended attributes and ACLs are lost, which can widen access to the file.'
+      '  - Each file is rewritten in place. An edit another program saves at that instant is lost.',
+      '  - If the write stops half way, run restore. The original is in the record folder.'
     ].join('\n')
   )
   const phrase = `apply ${operations.length}`

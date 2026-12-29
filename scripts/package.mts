@@ -304,7 +304,7 @@ const at = (reached) => reached === step && process.kill(process.pid, 'SIGKILL')
 await applyPlan({ ...request, journal, presented: plan, consent }, { planner, desk, at })
 `
   )
-  for (const step of ['staged', 'aside', 'published']) {
+  for (const step of ['ready', 'partial', 'written']) {
     const copy = join(root, 'killed-' + step)
     const record = join(root, 'record-' + step)
     mkdirSync(copy)
@@ -314,11 +314,11 @@ await applyPlan({ ...request, journal, presented: plan, consent }, { planner, de
     writeFileSync(config, original)
     const child = spawnSync(process.execPath, [script, copy, record, step])
     assert.equal(child.signal, 'SIGKILL', String(child.stderr))
-    // Between the two renames there is no file. It is never anything but one of the two.
-    const found = existsSync(config) ? readFileSync(config, 'utf8') : null
-    assert.equal(found, step === 'staged' ? original : step === 'aside' ? null : planned)
-    const aside = readdirSync(copy).filter((name) => name.endsWith('.aside'))
-    if (step !== 'staged') assert.equal(readFileSync(join(copy, aside[0]!), 'utf8'), original)
+    // The file is never absent. Stopped half way, it holds the start of the new content.
+    const found = readFileSync(config, 'utf8')
+    if (step === 'ready') assert.equal(found, original)
+    else if (step === 'written') assert.equal(found, planned)
+    else assert.ok(found !== original && found !== planned)
     const call = `'${bin}' setup restore . --record '${record}'`
     assert.ok(existsSync(config + '.eft-lock'))
     rmSync(config + '.eft-lock')

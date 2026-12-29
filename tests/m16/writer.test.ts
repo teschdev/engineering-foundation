@@ -21,7 +21,6 @@ afterEach(() => {
   vi.restoreAllMocks()
   for (const directory of created.splice(0)) rmSync(directory, { recursive: true, force: true })
 })
-const names = { staged: 'c.json.x.staged', aside: 'c.json.x.aside' }
 const original = Buffer.from('original\n')
 const planned = Buffer.from('planned\n')
 function project(): string {
@@ -95,26 +94,64 @@ describe.skipIf(process.platform !== 'linux')('what may be read and changed', ()
     const base = project()
     const target = open(base)
     const steps: string[] = []
-    expect(target.replace(Buffer.from('other\n'), planned, names, (step) => steps.push(step))).toBe('changed')
+    expect(target.replace(Buffer.from('other\n'), planned, (step) => steps.push(step))).toBe('changed')
     expect(steps).toEqual([])
-    target.close(false)
-  })
-  test.each(['staged', 'aside'] as const)('never writes over a name it did not make: %s', (kind) => {
-    const base = project()
-    writeFileSync(join(base, 'p', names[kind]), 'theirs\n')
-    const target = open(base)
-    expect(() => target.replace(original, planned, names)).toThrow()
-    expect(read(base, 'p/' + names[kind])).toBe('theirs\n')
     expect(read(base, 'p/c.json')).toBe('original\n')
     target.close(false)
   })
-  test('reports a write that arrived after publishing', () => {
+  test('checks again just before the first byte', () => {
     const base = project()
     const target = open(base)
-    const outcome = target.replace(original, planned, names, (step) => {
-      if (step === 'published') writeFileSync(join(base, 'p', names.aside), 'later\n')
+    const outcome = target.replace(original, planned, (step) => {
+      if (step === 'ready') writeFileSync(join(base, 'p/c.json'), 'theirs\n')
+    })
+    expect([outcome, read(base, 'p/c.json')]).toEqual(['changed', 'theirs\n'])
+    target.close(false)
+  })
+  test.each(['ready', 'partial'] as const)('never writes over a file saved at the name when %s', (at) => {
+    const base = project()
+    const target = open(base)
+    const outcome = target.replace(original, planned, (step) => {
+      if (step !== at) return
+      writeFileSync(join(base, 'p/tmp'), 'theirs\n')
+      renameSync(join(base, 'p/tmp'), join(base, 'p/c.json'))
+    })
+    expect(outcome).toBe(at === 'ready' ? 'changed' : 'occupied')
+    expect(read(base, 'p/c.json')).toBe('theirs\n')
+    target.close(false)
+  })
+  test('writes nothing into a file that just got a second name', () => {
+    const base = project()
+    const target = open(base)
+    expect(() =>
+      target.replace(original, planned, (step) => {
+        if (step === 'ready') linkSync(join(base, 'p/c.json'), join(base, 'twin'))
+      })
+    ).toThrow('unsafe-target')
+    expect(read(base, 'twin')).toBe('original\n')
+    target.close(false)
+  })
+  test('leaves nothing of a longer original behind', () => {
+    const base = project()
+    const target = open(base)
+    expect(target.replace(original, Buffer.from('x\n'))).toBe('replaced')
+    expect(read(base, 'p/c.json')).toBe('x\n')
+    target.close(false)
+  })
+  test('reports a write that arrived after its own', () => {
+    const base = project()
+    const target = open(base)
+    const outcome = target.replace(original, planned, (step) => {
+      if (step === 'written') writeFileSync(join(base, 'p/c.json'), 'later\n')
     })
     expect(outcome).toBe('late-write')
+    target.close(false)
+  })
+  test('creates only where there is no file', () => {
+    const base = project()
+    const target = open(base)
+    expect(target.create(planned)).toBe('occupied')
+    expect(read(base, 'p/c.json')).toBe('original\n')
     target.close(false)
   })
   test('sees that another folder took the place of the opened one', () => {

@@ -62,8 +62,8 @@ export interface Applied {
   readonly path: string
   readonly state: Exclude<OperationState, 'pending' | 'prepared'>
   readonly reason: string | null
-  /** Where the original now is, beside the file. It is kept until a person discards it. */
-  readonly original: string | null
+  /** Whether the file may have been written. The original is then in the record. */
+  readonly written: boolean
   /** A lock remains beside the file and has to be removed by a person. */
   readonly locked: boolean
 }
@@ -122,10 +122,11 @@ export async function applyPlan(request: ApplyRequest, services: ApplyServices):
     checkFilesystem(root)
     const attempt = await journal.begin(
       fresh.semanticId,
-      prepared.map(({ id, path, before, beforeDigest, afterDigest }) => ({
+      prepared.map(({ id, path, before, after, beforeDigest, afterDigest }) => ({
         id,
         path,
         original: before,
+        intended: after,
         beforeDigest,
         afterDigest
       })),
@@ -145,23 +146,21 @@ export async function applyPlan(request: ApplyRequest, services: ApplyServices):
         return false
       }
     }
-    for (const [index, { id, path, before, after, target }] of prepared.entries()) {
-      const names = attempt.operations[index]!
-      const beside = path.slice(0, path.lastIndexOf('/') + 1) + names.aside
+    for (const { id, path, before, after, target } of prepared) {
       let state: Applied['state'] = 'not-started'
       let reason: string | null = recorded ? null : 'record-failed'
-      let original: string | null = null
+      let written = false
       if (!stopped && !mark(id, 'prepared')) reason = 'record-failed'
       else if (!stopped) {
-        let renamed = false
+        let begun = false
         try {
           checkFilesystem(root)
           if (!target.inPlace()) throw Error('moved')
-          const outcome = target.replace(before, after, names, (step) => {
-            renamed ||= step !== 'staged'
+          const outcome = target.replace(before, after, (step) => {
+            begun = true
             at?.(step, path)
           })
-          if (outcome !== 'changed') original = beside
+          written = outcome !== 'changed'
           if (outcome !== 'replaced') {
             state = outcome === 'changed' ? 'failed' : 'indeterminate'
             reason = outcome
@@ -171,16 +170,9 @@ export async function applyPlan(request: ApplyRequest, services: ApplyServices):
             reason = 'moved'
           }
         } catch (error) {
-          // Whether the original moved is asked of the folder, not guessed from the step.
-          // Once renamed it stays moved, even if something removed the copy since.
-          let moved = true
-          try {
-            moved = renamed || target.has(names.aside)
-          } catch {
-            moved = true
-          }
-          state = moved ? 'indeterminate' : 'failed'
-          original = moved ? beside : null
+          // Once the writing has begun, nothing is claimed about the file.
+          written = begun
+          state = begun ? 'indeterminate' : 'failed'
           reason = (error as NodeJS.ErrnoException).code ?? (error as Error).message
         }
       }
@@ -190,7 +182,7 @@ export async function applyPlan(request: ApplyRequest, services: ApplyServices):
         stopped = true
         reason ??= 'record-failed'
       }
-      report.push({ id, path, state, reason, original })
+      report.push({ id, path, state, reason, written })
     }
     attempt.keepNote()
     closed = true

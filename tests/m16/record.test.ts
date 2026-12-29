@@ -73,9 +73,7 @@ function damage(directory: string, pick: (size: number) => number): string {
   } else if (how === 3) writeFileSync(path, ['{}', '[]', 'null', '{"operations":null}'][pick(4)]!)
   else {
     // A name that points outside the project, written into the record by hand.
-    // The names kept beside it have to follow, or the record is refused before the path is looked at.
-    const moved = bytes.toString().replaceAll('"tsconfig.json"', '"../outside.json"')
-    writeFileSync(path, moved.replaceAll('"tsconfig.json.', '"outside.json.'))
+    writeFileSync(path, bytes.toString().replaceAll('"tsconfig.json"', '"../outside.json"'))
   }
   return name + ' how=' + how
 }

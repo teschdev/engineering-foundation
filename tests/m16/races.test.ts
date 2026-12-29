@@ -34,7 +34,6 @@ const original = 'original\n'
 const planned = 'planned\n'
 const theirs = 'third party\n'
 const saved = 'saved by an editor\n'
-const names = { staged: 'c.json.x.staged', aside: 'c.json.x.aside' }
 
 /** Every plain file below, by content. A link is not followed. */
 function contents(directory: string): string[] {
@@ -50,7 +49,7 @@ function contents(directory: string): string[] {
 const actions: Record<string, (base: string) => boolean | void> = {
   nothing: () => {},
   'save over the name': (base) => save(join(base, 'p')),
-  'edit the copy set aside': (base) => edit(join(base, 'p', names.aside)),
+  'write into the file': (base) => edit(join(base, 'p/c.json')),
   'remove the name': (base) => quiet(() => renameSync(join(base, 'p/c.json'), join(base, 'taken'))),
   'link at the name': (base) =>
     quiet(() => {
@@ -94,7 +93,7 @@ function edit(path: string): void {
 }
 
 describe.skipIf(!ext4)('a third party in the middle of a replacement', () => {
-  test('seed 160201: nothing is overwritten and success is only the planned bytes', async () => {
+  test('seed 160201: a file saved over the name is never lost and success is only the planned bytes', async () => {
     const seen = new Set<string>()
     let saves = 0
     await cases(0x160201, 600, (pick) => {
@@ -105,15 +104,14 @@ describe.skipIf(!ext4)('a third party in the middle of a replacement', () => {
       const target = openTarget(base, 'p/c.json', rootIdentity(base))
       const all = Object.keys(actions)
       const plan = {
-        staged: all[pick(all.length)]!,
-        aside: all[pick(all.length)]!,
-        published: all[pick(all.length)]!
+        ready: all[pick(all.length)]!,
+        partial: all[pick(all.length)]!,
+        written: all[pick(all.length)]!
       }
       let outcome = 'threw'
-      // The last action on the name decides what an editor expects to find.
       let kept = false
       try {
-        outcome = target.replace(Buffer.from(original), Buffer.from(planned), names, (step) => {
+        outcome = target.replace(Buffer.from(original), Buffer.from(planned), (step) => {
           kept = actions[plan[step]]!(base) === true || kept
         })
       } catch {
@@ -122,24 +120,20 @@ describe.skipIf(!ext4)('a third party in the middle of a replacement', () => {
       const label = JSON.stringify(plan) + ' ' + outcome
       seen.add(outcome)
       const found = contents(base)
-      // A saved file is never lost. Without one, neither are the bytes that were there.
+      // A file saved by renaming over the name is never lost. Writes into the file may be.
       if (kept) {
         saves++
         expect(
           found.some((text) => text.startsWith(saved)),
           label
         ).toBe(true)
-      } else
-        expect(
-          found.some((text) => text.startsWith(original)),
-          label
-        ).toBe(true)
+      }
       // What another program put anywhere else stays.
       for (const file of ['outside', 'elsewhere/c.json']) {
         const path = join(base, file)
         if (lstatSync(path, { throwIfNoEntry: false })?.isFile())
-          // The editor saves through a swapped folder too, so its text may be there.
-          expect([theirs, saved], label).toContain(readFileSync(path, 'utf8'))
+          // The others save and write through a swapped folder too. Ours never appears there.
+          expect(readFileSync(path, 'utf8'), label).toMatch(/^(?:third party\n|saved by an editor\n)+$/u)
       }
       if (outcome === 'replaced' && !kept) {
         // Unless the folder moved, in which case the caller asks inPlace and reports it.
@@ -151,6 +145,6 @@ describe.skipIf(!ext4)('a third party in the middle of a replacement', () => {
     })
     expect(saves).toBeGreaterThan(50)
     // The sequence has to reach the different ends, or it proves little.
-    expect([...seen].sort()).toEqual(expect.arrayContaining(['changed', 'occupied', 'replaced', 'threw']))
+    expect([...seen].sort()).toEqual(expect.arrayContaining(['changed', 'late-write', 'occupied', 'replaced', 'threw']))
   }, 60000)
 })

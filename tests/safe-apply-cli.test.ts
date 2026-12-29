@@ -117,12 +117,14 @@ describe('safe-apply plan', () => {
 
 describe.skipIf(!supported)('safe-apply apply', () => {
   const start = (root: string): string[] => ['apply', root, '--record', join(temporary(), 'record')]
-  test('applies after the exact answer and says where the original is', async () => {
+  test('applies after the exact answer and says where the original is kept', async () => {
     const root = copy()
     const s = session()
     expect(await run(start(root), s.io)).toBe(0)
     expect(readFileSync(join(root, 'tsconfig.json'), 'utf8')).toBe(after)
-    expect(s.text()).toMatch(/ACLs are lost[\s\S]*completed: tsconfig.json\n {4}Original kept at tsconfig/u)
+    expect(s.text()).toMatch(
+      /saves at that instant is lost[\s\S]*completed: tsconfig.json\n {4}The original is kept in the record/u
+    )
     expect(s.questions).toEqual(['Type "apply 1" to continue: '])
   })
   test.each(['', 'yes', 'y', 'apply 2', 'APPLY 1', ' apply 1'])(
@@ -389,7 +391,7 @@ describe.skipIf(!supported)('safe-apply verify', () => {
         planner,
         desk,
         at: (step): void => {
-          if (step === 'published') throw Error('interrupted')
+          if (step === 'written') throw Error('interrupted')
         }
       }
     )
