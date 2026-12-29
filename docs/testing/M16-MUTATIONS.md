@@ -11,7 +11,8 @@ test reached them. Tests were added that call them directly, and a second run no
 
 The list was chosen by hand. It covers the writing path and its consent and record, not the passive audit, and
 it does not show that no other protection is untested. Two tests for the owner and group of a file replace
-what the process reports about itself, and the filesystem tests need Linux.
+what the process reports about itself, and the filesystem tests need Linux with an ext4
+temporary directory: elsewhere some suites are skipped and their removals show as unnoticed.
 
 | File (under `packages/`) | Protection removed | Test file that failed |
 |---|---|---|
