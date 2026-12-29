@@ -33,6 +33,7 @@ try {
 const original = 'original\n'
 const planned = 'planned\n'
 const theirs = 'third party\n'
+const saved = 'saved by an editor\n'
 const names = { staged: 'c.json.x.staged', aside: 'c.json.x.aside' }
 
 /** Every plain file below, by content. A link is not followed. */
@@ -45,10 +46,10 @@ function contents(directory: string): string[] {
   })
 }
 
-/** What another program may do to the folder between two steps. None destroys someone else's bytes. */
-const actions: Record<string, (base: string) => void> = {
+/** What another program may do to the folder between two steps. Each returns whether it saved a file. */
+const actions: Record<string, (base: string) => boolean | void> = {
   nothing: () => {},
-  'save over the name': (base) => save(join(base, 'p/c.json')),
+  'save over the name': (base) => save(join(base, 'p')),
   'edit the copy set aside': (base) => edit(join(base, 'p', names.aside)),
   'remove the name': (base) => quiet(() => renameSync(join(base, 'p/c.json'), join(base, 'taken'))),
   'link at the name': (base) =>
@@ -74,14 +75,15 @@ function quiet(run: () => void): void {
     // The file or folder is not there at this step.
   }
 }
-/** As an editor saves: a new file under the same name, only where there is none or one of our own. */
-function save(path: string): void {
-  quiet(() => {
-    const present = lstatSync(path, { throwIfNoEntry: false })
-    // Saving over a file replaces its bytes, which are then not expected to survive.
-    if (present) return
-    writeFileSync(path, theirs, { flag: 'wx' })
-  })
+/** As an editor saves: a new file renamed over the name, whatever plain file is or is not there. */
+function save(folder: string): boolean {
+  try {
+    writeFileSync(join(folder, 'editor.tmp'), saved, { flag: 'wx' })
+    renameSync(join(folder, 'editor.tmp'), join(folder, 'c.json'))
+    return true
+  } catch {
+    return false
+  }
 }
 /** As a program holding the file writes to it: the bytes are added to the same file. */
 function edit(path: string): void {
@@ -94,6 +96,7 @@ function edit(path: string): void {
 describe.skipIf(!ext4)('a third party in the middle of a replacement', () => {
   test('seed 160201: nothing is overwritten and success is only the planned bytes', async () => {
     const seen = new Set<string>()
+    let saves = 0
     await cases(0x160201, 600, (pick) => {
       const base = mkdtempSync(join(tmpdir(), 'eft-race-'))
       created.push(base)
@@ -107,32 +110,46 @@ describe.skipIf(!ext4)('a third party in the middle of a replacement', () => {
         published: all[pick(all.length)]!
       }
       let outcome = 'threw'
+      // The last action on the name decides what an editor expects to find.
+      let kept = false
       try {
-        outcome = target.replace(Buffer.from(original), Buffer.from(planned), names, (step) =>
-          actions[plan[step]]!(base)
-        )
+        outcome = target.replace(Buffer.from(original), Buffer.from(planned), names, (step) => {
+          kept = actions[plan[step]]!(base) === true || kept
+        })
       } catch {
         // A refusal is allowed. What is on disk is judged below either way.
       }
       const label = JSON.stringify(plan) + ' ' + outcome
       seen.add(outcome)
       const found = contents(base)
-      // The bytes that were there are never lost.
-      expect(
-        found.some((text) => text.startsWith(original)),
-        label
-      ).toBe(true)
-      // What another program put anywhere stays.
-      for (const file of ['outside', 'elsewhere/c.json'])
-        quiet(() => expect(readFileSync(join(base, file), 'utf8'), label).toBe(theirs))
-      if (outcome === 'replaced') {
-        const folder = lstatSync(join(base, 'moved'), { throwIfNoEntry: false }) ? 'moved' : 'p'
+      // A saved file is never lost. Without one, neither are the bytes that were there.
+      if (kept) {
+        saves++
+        expect(
+          found.some((text) => text.startsWith(saved)),
+          label
+        ).toBe(true)
+      } else
+        expect(
+          found.some((text) => text.startsWith(original)),
+          label
+        ).toBe(true)
+      // What another program put anywhere else stays.
+      for (const file of ['outside', 'elsewhere/c.json']) {
+        const path = join(base, file)
+        if (lstatSync(path, { throwIfNoEntry: false })?.isFile())
+          // The editor saves through a swapped folder too, so its text may be there.
+          expect([theirs, saved], label).toContain(readFileSync(path, 'utf8'))
+      }
+      if (outcome === 'replaced' && !kept) {
         // Unless the folder moved, in which case the caller asks inPlace and reports it.
-        if (folder === 'p') expect(found.includes(planned), label).toBe(true)
-        else expect(target.inPlace(), label).toBe(false)
+        if (lstatSync(join(base, 'moved'), { throwIfNoEntry: false }))
+          expect(target.inPlace(), label).toBe(false)
+        else expect(found.includes(planned), label).toBe(true)
       }
       target.close(false)
     })
+    expect(saves).toBeGreaterThan(50)
     // The sequence has to reach the different ends, or it proves little.
     expect([...seen].sort()).toEqual(expect.arrayContaining(['changed', 'occupied', 'replaced', 'threw']))
   }, 60000)
