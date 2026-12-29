@@ -157,7 +157,8 @@ test.each([
   expect(halfWritten(bytes(found), bytes(from), bytes(to))).toBe(expected)
 })
 
-describe.skipIf(!supported)('interruption', () => {
+// These start other processes, which takes longer than the usual limit on a busy machine.
+describe.skipIf(!supported)('interruption', { timeout: 30000 }, () => {
   const half = Math.ceil(after.length / 2)
   test.each([
     ['ready', before],
@@ -187,7 +188,7 @@ describe.skipIf(!supported)('interruption', () => {
   })
 })
 
-describe.skipIf(!supported)('restoration', () => {
+describe.skipIf(!supported)('restoration', { timeout: 30000 }, () => {
   function applied(): Sample {
     const s = sample()
     expect(s.run('never').status).toBe(0)

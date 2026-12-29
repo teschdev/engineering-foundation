@@ -277,6 +277,9 @@ function inspect(directory: string, current: Identity): Unresolved['reason'] | n
 /** A record being removed is renamed first, so that it is never read half gone. */
 const removing = '.removed-'
 const attemptName = /^[0-9a-f-]{36}$/u
+/** Only these folders are ever swept: anything else in the record folder is left alone. */
+const isRemoving = (name: string): boolean =>
+  name.startsWith(removing) && attemptName.test(name.slice(removing.length))
 
 export interface Closed {
   readonly id: string
@@ -314,15 +317,17 @@ function restores(directory: string): string | undefined {
   }
 }
 
-/** What a record folder holds, about every directory. It reads only. */
-export function surveyRecord(directory: string): Survey {
-  const record = existingRecord(directory)
+interface Reading extends Survey {
+  /** Attempts that an unfinished restoration was putting back. */
+  readonly needed: ReadonlySet<string>
+}
+function read(record: string): Reading {
   const settledAttempts: Closed[] = []
   const needed = new Set<string>()
   const unreadable: string[] = []
   let unfinished = 0
   for (const entry of readdirSync(record, { withFileTypes: true })) {
-    if (entry.name.startsWith(removing)) continue
+    if (isRemoving(entry.name)) continue
     const attempt = join(record, entry.name)
     const restored = entry.isDirectory() ? restores(attempt) : undefined
     try {
@@ -350,35 +355,59 @@ export function surveyRecord(directory: string): Survey {
   return {
     closed,
     kept: unfinished + settledAttempts.length - closed.length,
-    unreadable: unreadable.sort()
+    unreadable: unreadable.sort(),
+    needed
   }
+}
+
+/** What a record folder holds, about every directory. It reads only. */
+export function surveyRecord(directory: string): Survey {
+  const { closed, kept, unreadable } = read(existingRecord(directory))
+  return { closed, kept, unreadable }
 }
 
 /**
  * Removes the named attempts that are still closed, and finishes a removal that was interrupted.
  * The kept originals go with them. This is a plain deletion, not an erasure of the disk.
+ *
+ * Everything is renamed first and read again afterwards: a restoration that started meanwhile
+ * either shows in that reading, and what it restores is put back, or finds it gone and stops.
  */
 export function removeAttempts(directory: string, ids: readonly string[]): { removed: number; left: number } {
   const record = existingRecord(directory)
   // Surveyed again: an attempt may have started since the person was asked.
-  const closed = new Set(surveyRecord(record).closed.map((attempt) => attempt.id))
-  let removed = 0
+  const closed = new Set(read(record).closed.map((attempt) => attempt.id))
+  const renamed = new Set<string>()
   let left = 0
   for (const id of ids) {
-    if (!closed.has(id)) {
-      left++
-      continue
-    }
     try {
+      if (!closed.has(id)) throw Error('journal-attempt-in-use')
       renameSync(join(record, id), join(record, removing + id))
-      flush(record)
-      removed++
+      renamed.add(id)
     } catch {
       left++
     }
   }
-  for (const name of readdirSync(record))
-    if (name.startsWith(removing)) rmSync(join(record, name), { recursive: true, force: true })
+  flush(record)
+  const { needed } = read(record)
+  let removed = 0
+  for (const name of readdirSync(record).filter(isRemoving)) {
+    const id = name.slice(removing.length)
+    const path = join(record, name)
+    try {
+      if (!lstatSync(path).isDirectory()) continue
+      if (needed.has(id)) {
+        renameSync(path, join(record, id))
+        if (renamed.has(id)) left++
+      } else {
+        rmSync(path, { recursive: true, force: true })
+        if (renamed.has(id)) removed++
+      }
+    } catch {
+      // What could not be deleted stays under its new name, and the next run tries again.
+      left++
+    }
+  }
   flush(record)
   return { removed, left }
 }
@@ -428,7 +457,7 @@ export function openJournal(
   return {
     attempts(): string[] {
       return readdirSync(journal)
-        .filter((name) => !name.startsWith(removing))
+        .filter((name) => !isRemoving(name))
         .sort()
     },
     open(id): Stored {
@@ -538,6 +567,9 @@ export function openJournal(
           ...(noteDigest ? { noteDigest } : {})
         }
         store(join(attempt, 'intent.json'), JSON.stringify(intent))
+        // Checked after the intent is on disk, so that a removal running now sees one or the other.
+        if (restored && !lstatSync(join(journal, restored, 'intent.json'), { throwIfNoEntry: false }))
+          throw Error('nothing-to-restore')
       } catch (error) {
         // Nothing in the project has changed yet, so a half made record is only noise.
         rmSync(attempt, { recursive: true, force: true })
@@ -566,7 +598,7 @@ export function openJournal(
     unresolved(): Unresolved[] {
       const found: Unresolved[] = []
       for (const entry of readdirSync(journal, { withFileTypes: true })) {
-        if (entry.name.startsWith(removing)) continue
+        if (isRemoving(entry.name)) continue
         const attempt = join(journal, entry.name)
         const reason = entry.isDirectory() ? inspect(attempt, identity(project)) : 'unreadable'
         if (reason) found.push({ attempt: entry.name, directory: attempt, reason })

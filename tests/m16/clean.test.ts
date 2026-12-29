@@ -118,6 +118,44 @@ describe.skipIf(process.platform !== 'linux')('cleaning the record', () => {
     expect(await cleanIt(s, t)).toBe(3)
     expect(existsSync(join(s.directory, id))).toBe(true)
   })
+  test('deletes only what is closed, even when told otherwise', async () => {
+    const s = sample()
+    const id = await s.add('indeterminate')
+    expect(removeAttempts(s.directory, [id])).toEqual({ removed: 0, left: 1 })
+    expect(readdirSync(s.directory)).toEqual([id])
+  })
+  test('puts back what a restore that started meanwhile needs', async () => {
+    const s = sample()
+    const id = await s.add('completed')
+    renameSync(join(s.directory, id), join(s.directory, '.removed-' + id))
+    await expect(s.add('indeterminate', 'restore:' + id)).rejects.toThrow('nothing-to-restore')
+    expect(readdirSync(s.directory)).toEqual(['.removed-' + id])
+    renameSync(join(s.directory, '.removed-' + id), join(s.directory, id))
+    const restoring = await s.add('indeterminate', 'restore:' + id)
+    renameSync(join(s.directory, id), join(s.directory, '.removed-' + id))
+    expect(removeAttempts(s.directory, [])).toEqual({ removed: 0, left: 0 })
+    expect(readdirSync(s.directory).sort()).toEqual([id, restoring].sort())
+  })
+  test('leaves alone what is not its own, whatever it is called', async () => {
+    const s = sample()
+    mkdirSync(join(s.directory, '.removed-photos'))
+    writeFileSync(join(s.directory, '.removed-notes.txt'), 'mine')
+    expect(await cleanIt(s, session(''))).toBe(0)
+    expect(readdirSync(s.directory).sort()).toEqual(['.removed-notes.txt', '.removed-photos'])
+  })
+  test('says what is left when a deletion fails', async () => {
+    const s = sample()
+    const id = await s.add('completed')
+    const t = session(() => {
+      chmodSync(join(s.directory, id), 0o500)
+      return Promise.resolve('clean 1')
+    })
+    // Permissions do not stop root, so there is nothing to see in that case.
+    if (process.getuid?.() === 0) return
+    expect(await cleanIt(s, t)).toBe(3)
+    expect(t.lines.join('\n')).toContain('Left: 1.')
+    chmodSync(join(s.directory, '.removed-' + id), 0o700)
+  })
   test('finishes a removal that was interrupted, which blocks nothing meanwhile', async () => {
     const s = sample()
     const id = await s.add('completed')

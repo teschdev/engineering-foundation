@@ -246,12 +246,13 @@ async function clean(command: Command, io: Terminal): Promise<ExitCode> {
   const { closed, kept, unreadable } = surveyRecord(record)
   for (const { createdAt, project, paths } of closed)
     io.out(`  ${createdAt.toISOString()}  ${printable(project)}: ${paths.map(printable).join(', ')}`)
-  if (kept) io.out(`Kept, because something is unfinished: ${kept}. Run restore on that directory.`)
+  if (kept) io.out(`Kept, because something is unfinished: ${kept}. Run restore on the copy it is about.`)
   for (const path of unreadable) io.out(`Kept, because it cannot be read: ${printable(path)}`)
+  const incomplete = 'Some could not be deleted. They can no longer be restored. See the record folder.'
   if (!closed.length) {
-    removeAttempts(record, [])
-    io.out('Nothing to delete.')
-    return 0
+    const swept = removeAttempts(record, [])
+    io.out(swept.left ? incomplete : 'Nothing to delete.')
+    return swept.left ? 3 : 0
   }
   io.out(
     'Deleting cannot be undone: what is listed above can no longer be restored or verified, and its kept files go with it.'
@@ -266,6 +267,7 @@ async function clean(command: Command, io: Terminal): Promise<ExitCode> {
     closed.map((attempt) => attempt.id)
   )
   io.out(`Deleted: ${removed}.` + (left ? ` Left: ${left}.` : ''))
+  if (left) io.out('What was left is in the record folder. Run clean again.')
   return left ? 3 : 0
 }
 

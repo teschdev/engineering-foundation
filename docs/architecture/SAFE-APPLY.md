@@ -86,8 +86,9 @@ have no directory left to be named by. It lists the attempts with nothing left t
 directory, and deletes them when a person types the confirmation. It does not run in CI. An attempt
 that is unfinished is kept, so is the one an unfinished restoration was putting back, and so is
 anything that cannot be read. What is deleted can no longer be restored or verified. The deletion is
-a plain one: it does not erase the disk. Do not run it while `apply` or `restore` is running on the
-same record: what starts after the last reading of the folder is not seen.
+a plain one: it does not erase the disk. Each attempt is renamed first and the folder read again, so
+a restoration that started meanwhile either keeps what it restores or stops before writing. A
+deletion that fails is reported, and the next `clean` tries again.
 
 ## Trying it (experimental)
 
