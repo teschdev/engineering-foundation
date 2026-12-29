@@ -7,7 +7,9 @@ import {
   disposableMarker,
   listRestorable,
   preflight,
+  removeAttempts,
   restore,
+  surveyRecord,
   verify,
   type ApplyReport,
   type Restorable,
@@ -43,9 +45,10 @@ const usage = (command: string): string =>
     `  ${command} apply   [directory] --record <folder>  Ask, then apply to a disposable copy.`,
     `  ${command} verify  [directory] --record <folder>  Say whether the last apply took effect.`,
     `  ${command} restore [directory] --record <folder>  Ask, then put one file back.`,
+    `  ${command} clean   --record <folder>              Ask, then delete the closed records.`,
     `A disposable copy is a Linux ext4 directory holding a file named ${disposableMarker}.`,
     'The record folder is outside the copy and keeps the original files.',
-    'apply and restore ask a person, and refuse to run in CI.',
+    'apply, restore and clean ask a person, and refuse to run in CI.',
     'plan and verify accept --format json (urn:eft:setup:v1).'
   ].join('\n')
 
@@ -229,13 +232,53 @@ async function putBack(command: Command, io: Terminal): Promise<ExitCode> {
   return result.state === 'failed' ? 1 : 0
 }
 
+/** Deletes the records with nothing left to do, about any directory, with their kept originals. */
+async function clean(command: Command, io: Terminal): Promise<ExitCode> {
+  const record = command.record!
+  if (io.ci) {
+    io.out(noCi)
+    return 1
+  }
+  if (!io.interactive) {
+    io.out('Refused: cleaning needs a person at an interactive terminal.')
+    return 1
+  }
+  const { closed, kept, unreadable } = surveyRecord(record)
+  for (const { createdAt, project, paths } of closed)
+    io.out(`  ${createdAt.toISOString()}  ${printable(project)}: ${paths.map(printable).join(', ')}`)
+  if (kept) io.out(`Kept, because something is unfinished: ${kept}. Run restore on that directory.`)
+  for (const path of unreadable) io.out(`Kept, because it cannot be read: ${printable(path)}`)
+  if (!closed.length) {
+    removeAttempts(record, [])
+    io.out('Nothing to delete.')
+    return 0
+  }
+  io.out(
+    'Deleting cannot be undone: what is listed above can no longer be restored or verified, and its kept files go with it.'
+  )
+  const words = `clean ${closed.length}`
+  if ((await io.ask(`Type "${words}" to continue: `)) !== words) {
+    io.out('Nothing was changed.')
+    return 1
+  }
+  const { removed, left } = removeAttempts(
+    record,
+    closed.map((attempt) => attempt.id)
+  )
+  io.out(`Deleted: ${removed}.` + (left ? ` Left: ${left}.` : ''))
+  return left ? 3 : 0
+}
+
 interface Command {
-  readonly name: 'plan' | 'apply' | 'restore' | 'verify'
+  readonly name: 'plan' | 'apply' | 'restore' | 'verify' | 'clean'
   readonly root: string
   readonly record: string | undefined
   /** Only plan and verify: the commands that ask nothing. */
   readonly json: boolean
 }
+const names = ['plan', 'apply', 'restore', 'verify', 'clean'] as const
+const isName = (name: string | undefined): name is Command['name'] =>
+  (names as readonly (string | undefined)[]).includes(name)
 function parse(args: readonly string[], cwd: string): Command | null {
   const absolute = (path: string): string =>
     isAbsolute(path) ? path : path === '.' ? cwd : cwd + (cwd.endsWith(sep) ? '' : sep) + path
@@ -247,7 +290,9 @@ function parse(args: readonly string[], cwd: string): Command | null {
       options: { record: { type: 'string' }, format: { type: 'string' } }
     })
     const [name, directory = '.', ...rest] = positionals
-    if (name !== 'plan' && name !== 'apply' && name !== 'restore' && name !== 'verify') return null
+    if (!isName(name)) return null
+    // The record folder is cleaned as a whole, so no directory goes with it.
+    if (name === 'clean' && positionals.length > 1) return null
     if (rest.length || !directory) return null
     if ((name !== 'plan') !== Boolean(values.record)) return null
     const { format } = values
@@ -331,6 +376,7 @@ export async function run(args: readonly string[], io: Terminal): Promise<ExitCo
     return 2
   }
   try {
+    if (command.name === 'clean') return await clean(command, io)
     if (command.name === 'verify') return await check(command, io)
     if (command.name === 'restore') return await putBack(command, io)
     const planner = createChangePlanner(io.domain())

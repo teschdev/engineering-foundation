@@ -2,6 +2,7 @@
 import { rederive, type ChangePlanner } from '@eft/assessment'
 import { insertedBytes, type ChangePlan, type Consent, type ConsentDesk } from '@eft/core'
 import { openJournal, type OperationState } from '@eft/infrastructure/journal'
+export { removeAttempts, surveyRecord, type Survey } from './clean.js'
 import {
   checkFilesystem,
   hasMarker,

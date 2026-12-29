@@ -64,7 +64,8 @@ writing. A missing file is created again, readable by its owner alone.
 
 ## Limits
 
-- The record holds original file contents. It is not encrypted or removed automatically.
+- The record holds original file contents. It is not encrypted or removed automatically. `clean`
+  deletes it when a person asks, as described below.
 - Choosing another record directory hides earlier attempts. The lock beside the target, part of
   the executor, is what stops a second attempt.
 - Containment is checked by path and by the mount list, again before each write. A process that
@@ -72,10 +73,21 @@ writing. A missing file is created again, readable by its owner alone.
 - An attempt is matched to a project by its directory and by paths that contain one another. A
   project that was both copied and removed, or reached only through a mount, is not matched.
 - A process that dies while writing the record leaves a folder reported as unreadable to every
-  project that shares the journal, until someone removes it.
+  project that shares the journal, until someone removes it. `clean` leaves such a folder where it
+  is.
 - Case-insensitive filesystems are not covered.
 - A digest detects damage, not deliberate tampering by someone with access to the record.
 - Durability is requested with `fsync`; power loss was not exercised.
+
+## Cleaning the record
+
+`clean` takes the record folder and no directory, because the originals of a copy that was deleted
+have no directory left to be named by. It lists the attempts with nothing left to do, about any
+directory, and deletes them when a person types the confirmation. It does not run in CI. An attempt
+that is unfinished is kept, so is the one an unfinished restoration was putting back, and so is
+anything that cannot be read. What is deleted can no longer be restored or verified. The deletion is
+a plain one: it does not erase the disk. Do not run it while `apply` or `restore` is running on the
+same record: what starts after the last reading of the folder is not seen.
 
 ## Trying it (experimental)
 
@@ -87,6 +99,7 @@ touch path/to/copy/.eft-disposable-copy
 corepack pnpm safe-apply apply path/to/copy --record path/to/record
 corepack pnpm safe-apply restore path/to/copy --record path/to/record
 corepack pnpm safe-apply verify path/to/copy --record path/to/record
+corepack pnpm safe-apply clean --record path/to/record
 ```
 
 `plan` writes nothing. `apply` needs an interactive terminal and the exact confirmation it asks

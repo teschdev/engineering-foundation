@@ -59,6 +59,14 @@ corepack pnpm safe-apply restore /tmp/eft-demo --record /tmp/eft-record
 Pick the change from the list. `tsconfig.json` returns byte for byte. Edit the file before this
 step and see that `restore` leaves your edit alone.
 
+The record keeps your original files until you delete it:
+
+```sh
+corepack pnpm safe-apply clean --record /tmp/eft-record
+```
+
+It asks first. What it deletes can no longer be restored.
+
 ## Next
 
 See it catch a template error in an [Angular project](SAFE-APPLY-ANGULAR.md).
