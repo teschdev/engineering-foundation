@@ -66,7 +66,9 @@ after you agree. See the [rules and limits](docs/architecture/SECURITY-MODEL.md#
 [five-minute walkthrough](docs/SAFE-APPLY-WALKTHROUGH.md), or see it catch a real template error in an
 [Angular project](docs/SAFE-APPLY-ANGULAR.md).
 
-`check` needs bubblewrap 0.8 or later, so Ubuntu 22.04, which ships 0.6, is not enough. Ubuntu 24.04 does
+`check` needs bubblewrap 0.8 or later, so Ubuntu 22.04 and RHEL 9 and its rebuilds, which ship 0.6, are not
+enough. Its tests pass on Ubuntu 26.04, and in containers of Fedora, Debian 12 and 13 and AlmaLinux 10;
+[what was tried](docs/testing/M17B-PROOFS.md#other-distributions) says what that leaves out. Ubuntu 24.04 does
 not let bubblewrap create the sandbox. Ubuntu has a profile for that, `bwrap-userns-restrict`, which lets
 bubblewrap create it and takes the privileges away from what runs inside. It still loosens a protection
 of the system, for anything that uses `/usr/bin/bwrap`, and the profile itself warns that it can break

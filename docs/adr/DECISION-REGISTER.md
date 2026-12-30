@@ -47,7 +47,8 @@ and [CLI behavior](../architecture/CLI.md). Keep historical records intact.
 | ADR-030 Compilation check (risk 12) | Choose running the project's Angular build inside a sandbox (bubblewrap), with consent, over running it without isolation (rejected: it reaches the person's files and the EFT record), only warning (checks nothing) or type-checking with EFT's TypeScript (misses templates) | EFT executes project code for the first time, only inside the sandbox, and gains a system dependency it installs only after a yes. See [the security model](../architecture/SECURITY-MODEL.md#compilation-check) | ADR-017, 021, 027, 029 |
 
 The Product Owner approved ADR-030 on 2026-12-30. `setup check` implements it, experimentally, running the
-production build without downloading fonts: in trials on 2026-12-30 two public projects needed the network for them. For this check alone it lifts
+production build without downloading fonts: in trials on 2026-12-30 two public projects needed the network for them. The same day, with Ubuntu 24.04 found not to let bubblewrap start, the Product Owner kept bubblewrap
+and had the choice and its cost [documented](../architecture/SECURITY-MODEL.md#why-bubblewrap-and-what-was-not-chosen). For this check alone it lifts
 the deferral of active verification in ADR-029.
 
 J8 confirms the existing Open Core direction in the Community safety commitments below.
