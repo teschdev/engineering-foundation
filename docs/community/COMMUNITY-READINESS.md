@@ -8,7 +8,7 @@ On 27 December 2026 the Product Owner, Diego Tesch Gramelich, opened intake for 
 
 - Fork workflows require maintainer approval for all external contributors. The maintainer confirms the [international processing consent](../../PRIVACY.md#international-processing-consent-for-pull-requests) before approving.
 - Integration keeps branch protection, required checks, independent review, Product Owner approval and human squash merge.
-- Known limits. No independent replacement channel is verified, so a case involving both moderators may stall or expose sender metadata. No specific international transfer instrument is identified for the private Gmail channels, so send only the minimum needed.
+- Known limits. One person reads the backup inbox and there is no third reviewer, so a case involving both moderators may stall or expose sender metadata. No specific international transfer instrument is identified for the private Gmail channels, so send only the minimum needed.
 - Reassess on a new provider, integration or recipient, a change of workflows or settings, co-authored contributions, a data subject objection, an incident or a change in applicable rules.
 - To reverse, restrict pull requests to collaborators, limit issues and restore the closed notices.
 
