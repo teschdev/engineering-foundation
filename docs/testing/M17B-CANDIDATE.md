@@ -57,8 +57,10 @@ with the same content and another hash.
 
 ## Not covered
 
-- What [the M17B proofs](M17B-PROOFS.md) list as not tried, among it a real Angular build after several
-  projects and the limit were added, a drive that loses its own cache, a real computer and RHEL itself.
+- What [the M17B proofs](M17B-PROOFS.md) list as not tried, among it a drive that loses its own cache, a
+  real computer and RHEL itself.
+- A real Angular build since several projects and the limit were added: real builds are recorded only in
+  the [M17A trials](M17A-TRIALS.md), as [the release notes](../RELEASE-NOTES.md) say.
 - macOS, Windows, and writing on file systems other than ext4.
 - Code of the dependencies was not reviewed line by line, and license texts were not compared with the
   declared licenses. This is not legal advice.
