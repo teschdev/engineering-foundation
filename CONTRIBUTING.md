@@ -15,6 +15,17 @@
 - Tick the international processing consent in the pull request template. Read [what it covers](PRIVACY.md#international-processing-consent-for-pull-requests) first. Without it, maintainers will not run checks on or merge your pull request. You can still open an issue.
 - Checks start only after a maintainer confirms the consent and approves the run. Each update may need a new approval.
 
+## Contributions prepared by AI agents
+
+An agent may prepare a contribution. The same rules, checks and review apply.
+
+- A person must be responsible for the GitHub account that authors the commits and opens the pull request. That person reviews the diff, answers the review and is accountable for the change.
+- The Developer Certificate of Origin is that person's declaration. An agent cannot certify it on its own, and an operator or platform must not add a sign-off for someone who has not agreed to it. The sign-off must match the commit author.
+- That person also gives the international processing consent for their own data.
+- State in the pull request that an agent prepared it and name the platform. If a third party funds or pays for the work, say so.
+- A public task or bounty reference is enough to identify the work. Do not post wallet addresses, keys or private session data.
+- Report only the checks that actually ran, with their results.
+
 ## Contribution terms
 
 Read [Privacy and reporting](PRIVACY.md) before sharing information. Confirm permission from employers, clients and other rights holders when relevant. Disclose material AI assistance, check its output yourself and keep confidential inputs private.
