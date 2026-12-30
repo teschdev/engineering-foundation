@@ -1,4 +1,30 @@
-# Foundation Assessment · Community Edition 0.2.0
+# Foundation Assessment · Community Edition 0.3.0
+
+Source candidate for local validation. No person has reviewed the code: the reviews were made by an AI model, Claude. Publication on a registry waits for a professional legal opinion. Use the revision, tree and archive digest recorded in the candidate record. No official release has been approved. Project approvals apply to official project actions only. Recipients retain all rights granted by the applicable licenses.
+
+## Added
+
+- **Experimental** `setup check`: says whether an Angular project still builds with the changes EFT made. It asks for a typed confirmation, then runs `ng build` for each project of the workspace that has a build target, without downloading fonts, on a temporary copy of a disposable copy, inside [bubblewrap](https://github.com/containers/bubblewrap) 0.8 or later, with no network and none of the person's files. If bubblewrap is missing, it shows the install command and runs it only after a yes, never in CI. Where the sandbox cannot start, it says why.
+
+## Changed
+
+The commands of 0.2.0 keep their options, exit codes and formats. `apply` and `restore` do the same as before. The record folder can now also keep what `check` answered.
+
+## Security
+
+`setup check` is the only command that runs code of a project. `detect`, `audit`, `plan`, `report` and the other `setup` commands still run none. See the [rules and what remains](architecture/SECURITY-MODEL.md#compilation-check): memory and processes are limited only where a systemd user session is running, and processors and disk are not limited. The record folder is still not encrypted.
+
+## Known limitations
+
+`setup` is experimental. A file is written in place: an edit another program saves at that instant is lost, and a stop during the write leaves the file half written until its `.eft-lock` file is removed and `restore` runs. `check` needs bubblewrap 0.8 or later, which Ubuntu 22.04 and RHEL 9 do not ship, and on Ubuntu 24.04 it needs an administrator to loosen a protection of the system. It says whether the build works inside the sandbox, with no network and with limited memory where a limit applies, so a build that works on your machine can fail there; it does not say whether the application behaves the same.
+
+[What was tried and what was not](testing/M17B-PROOFS.md): the tests of `check` passed on Ubuntu 26.04, in privileged containers of Fedora, Debian and AlmaLinux 10 and in virtual machines of Fedora 45 and AlmaLinux 10. Those tests build with a stand-in for Angular: real Angular builds are recorded only in the [M17A trials](testing/M17A-TRIALS.md), made before several projects and the limit were added. Power loss was simulated in a virtual machine while `apply` and `restore` write. A drive that loses its own cache, a real computer, RHEL itself and file systems other than ext4 for writing were not tried. Native Windows and macOS are unsupported. The limitations listed for 0.1.0 still apply, except that changes can now be made through `setup`.
+
+## Compatibility
+
+Preserve CLI options, exit codes, stream separation, v1 contracts and schemas, capability and policy identifiers and supported public interfaces. Incompatible changes require an explicit owner decision, migration guidance and a deprecation plan.
+
+# 0.2.0
 
 Source candidate for local validation. Use the revision, tree and archive digest recorded in the candidate record. No official release has been approved. Project approvals apply to official project actions only. Recipients retain all rights granted by the applicable licenses.
 
@@ -23,18 +49,6 @@ Circular dependencies are now answered on projects that import packages, so `aud
 ## Compatibility
 
 Preserve CLI options, exit codes, stream separation, v1 contracts and schemas, capability and policy identifiers and supported public interfaces. Incompatible changes require an explicit owner decision, migration guidance and a deprecation plan.
-
-# Unreleased
-
-Changes on the main branch after the 0.2.0 candidate. They are not part of that candidate.
-
-## Added
-
-- **Experimental** `setup check`: says whether an Angular project still builds with the changes EFT made. It asks for a typed confirmation, then runs `ng build` for each project of the workspace that has a build target, without downloading fonts, on a temporary copy of a disposable copy, inside [bubblewrap](https://github.com/containers/bubblewrap) 0.8 or later, with no network and none of the person's files. If bubblewrap is missing, it shows the install command and runs it only after a yes, never in CI.
-
-## Security
-
-`setup check` is the only command that runs code of a project. `detect`, `audit`, `plan`, `report` and the other `setup` commands still run none. See the [rules and what remains](architecture/SECURITY-MODEL.md#compilation-check): memory and processes are limited only where a systemd user session is running, and processors and disk are not limited.
 
 # 0.1.0
 
