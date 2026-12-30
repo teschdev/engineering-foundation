@@ -122,11 +122,11 @@ data. The 80-level, eight-million-value, one-Mi-character string and 256 MiB
 UTF-8 per-output bounds include a final newline in the byte limit. They do
 not provide memory or CPU isolation.
 
-The tarball stages reachable tsc JavaScript, rewrites internal static
+The private tarball stages reachable tsc JavaScript, rewrites internal static
 imports, bundles the pinned runtime graph with licenses and ships both schemas.
 The CLI package version supplies artifact metadata. Build before using the
 development wrapper. See the root README for installation and smoke tests.
-The 0.3.0 candidate is identified by source revision, Git tree and
+The private 0.3.0 candidate is identified by source revision, Git tree and
 archive SHA-256. Product version, schema IDs (`urn:eft:domain:v1` and
 `urn:eft:report:v1`) and Community version are independent. Pin all three
 when comparing reports. Future incompatible changes require explicit review.

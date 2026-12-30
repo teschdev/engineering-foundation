@@ -1,6 +1,6 @@
 # Foundation Assessment · Community Edition 0.3.0
 
-Beta, to be published on npm under the `beta` tag once the Product Owner approves the candidate. `setup` is experimental, and **no person has reviewed the code**: the reviews were made by an AI model, Claude. Use the revision, tree and archive digest recorded in the candidate record. Project approvals apply to official project actions only. Recipients retain all rights granted by the applicable licenses.
+Source candidate for local validation. No person has reviewed the code: the reviews were made by an AI model, Claude. Publication on a registry waits for a professional legal opinion. Use the revision, tree and archive digest recorded in the candidate record. No official release has been approved. Project approvals apply to official project actions only. Recipients retain all rights granted by the applicable licenses.
 
 ## Added
 

@@ -35,15 +35,6 @@ const version = manifest('packages/cli').version
 const name = 'engineering-foundation'
 const archive = resolve('dist', name + '-' + version + '.tgz')
 const entry = 'lib/launch/src/index.js'
-// What the public registry shows. The tag is given when publishing: npm ignores one written here when
-// it publishes an archive.
-const published = {
-  description:
-    'Passive assessment of JavaScript, TypeScript and Angular workspaces, with an experimental safe apply',
-  repository: { type: 'git', url: 'git+https://github.com/teschdev/engineering-foundation.git' },
-  homepage: 'https://github.com/teschdev/engineering-foundation#readme',
-  publishConfig: { access: 'public' }
-}
 const runtime = new Map<string, string>()
 const dependencies: Record<string, string> = {}
 function materialize(root: string, modules: string, key: string): void {
@@ -140,7 +131,7 @@ function stage(root: string, built = 'dist'): void {
       {
         name,
         version,
-        ...published,
+        private: true,
         license: 'MPL-2.0',
         type: 'module',
         engines: { node: '>=24.24.0 <25' },
@@ -273,7 +264,7 @@ function inspect(): void {
   const direct = packaged.dependencies
   assert(direct)
   assert.deepEqual(packaged, {
-    name, version, ...published, license: 'MPL-2.0', type: 'module',
+    name, version, private: true, license: 'MPL-2.0', type: 'module',
     engines: { node: '>=24.24.0 <25' },
     bin: { [name]: entry },
     files: ['lib', 'schemas'],
@@ -563,11 +554,7 @@ async function smoke(root: string): Promise<void> {
   const guide = readFileSync(join(dir, 'README.md'), 'utf8')
   assert.deepEqual(
     guide.split('\n').filter((line) => line.startsWith('npm install ')),
-    [
-      // From the registry, which nothing here reaches: the line is only kept as it is.
-      'npm install --global engineering-foundation@beta',
-      'npm install --prefix "$consumer" --cache "$consumer/cache" ' + installFlags.join(' ') + ' "$archive"'
-    ]
+    ['npm install --prefix "$consumer" --cache "$consumer/cache" ' + installFlags.join(' ') + ' "$archive"']
   )
   assert.equal(realpathSync(bin), join(dir, entry))
   assert.equal(manifest(dir).version, version)

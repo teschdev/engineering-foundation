@@ -2,17 +2,7 @@
 
 Engineering Foundation Toolkit (EFT) helps developers, tech leads and platform teams inspect an existing JavaScript, TypeScript or Angular workspace. Find out which engineering controls have evidence behind them, where that evidence runs out, and what to investigate next.
 
-**Beta, 0.3.0.** `setup` is experimental, and **no person has reviewed the code**: the reviews were made by an AI model, Claude. The package offers a CLI and JSON reports. It does not expose a supported JavaScript library API.
-
-It needs Node 24.24 or a later 24.
-
-```sh
-npm install --global engineering-foundation@beta
-engineering-foundation --help
-eft=engineering-foundation # the commands below call it "$eft"
-```
-
-The [release notes](docs/RELEASE-NOTES.md) say what was tried and what was not. The source of the published package is in [this repository](https://github.com/teschdev/engineering-foundation), under MPL-2.0. To install from an archive you were given, see [first inspection](#first-inspection).
+**v0.3 Community Edition is a release candidate.** Use a locally supplied tarball identified by its SHA-256 and source revision. No official registry release has been approved. The package offers a CLI and JSON reports. It does not expose a supported JavaScript library API.
 
 **Contributions are open** to issues and single-author pull requests from forks. Read [Privacy and reporting](PRIVACY.md) before posting. Use synthetic examples and share only your own identifying information. Automated checks on a fork pull request wait for maintainer approval. Submitting does not promise review time or merge. Start with [one control for one ecosystem](docs/community/ECOSYSTEMS.md).
 
@@ -146,7 +136,7 @@ This Source Code Form is subject to the terms of the Mozilla Public License, v. 
 
 ## Corresponding source
 
-The source of the package on npm is the commit recorded for that version in [this repository](https://github.com/teschdev/engineering-foundation). When the CLI is given to you as an archive, obtain the matching MPL-2.0 source at no extra charge in the same delivery bundle. Extract `source.zip` next to `engineering-foundation-0.3.0.tgz` and check both archives against `SHA256SUMS` with `sha256sum -c SHA256SUMS` before use. If you received only the executable, request the complete bundle from the distributor. See LICENSE in the source archive for the applicable terms.
+Obtain the matching MPL-2.0 source at no extra charge in the same delivery bundle as the CLI. Extract `source.zip` next to `engineering-foundation-0.3.0.tgz` and check both archives against `SHA256SUMS` with `sha256sum -c SHA256SUMS` before use. If you received only the executable, request the complete bundle from the distributor. See LICENSE in the source archive for the applicable terms.
 
 ## Find your path
 

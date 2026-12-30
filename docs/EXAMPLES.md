@@ -4,7 +4,7 @@ EFT reads a project without running it and reports what evidence exists for its 
 
 ## Run it from source
 
-These examples run from the source. You need Linux, Node 24.24.0 and Corepack.
+There is no registry release yet. You need Linux, Node 24.24.0 and Corepack.
 
 ```sh
 git clone https://github.com/teschdev/engineering-foundation.git
