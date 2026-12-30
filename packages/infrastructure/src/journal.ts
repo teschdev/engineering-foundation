@@ -86,6 +86,8 @@ export interface Stored {
   /** The digest of the file now, 'absent' when no plain file is there, null when it cannot be read. */
   current(operationId: string): Promise<string | null>
   mark(operationId: string, state: OperationState): void
+  /** Keeps what a build of the project answered, in place of an earlier answer. */
+  keepCheck(text: string): void
 }
 export interface Journal {
   /** Every attempt kept here, whatever project it is about. */
@@ -515,7 +517,15 @@ export function openJournal(
             return code === 'ENOENT' || code === 'ENOTDIR' || code === 'ELOOP' ? 'absent' : null
           }
         },
-        mark: marker(attempt, intent.operations)
+        mark: marker(attempt, intent.operations),
+        keepCheck(text): void {
+          stillOutside()
+          const partial = join(attempt, 'check.partial')
+          rmSync(partial, { force: true })
+          store(partial, new TextEncoder().encode(text))
+          renameSync(partial, join(attempt, 'check.json'))
+          flush(attempt)
+        }
       }
     },
     async begin(planId, operations, note): Promise<Attempt> {

@@ -10,6 +10,7 @@
   "dependencies": {
     "@eft/apply": "workspace:*",
     "@eft/assessment": "workspace:*",
-    "@eft/core": "workspace:*"
+    "@eft/core": "workspace:*",
+    "@eft/sandbox": "workspace:*"
   }
 }

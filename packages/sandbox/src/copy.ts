@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: MPL-2.0
-import { spawnSync } from 'node:child_process'
+import { spawn } from 'node:child_process'
 import {
   closeSync,
   constants,
   fstatSync,
+  ftruncateSync,
   linkSync,
   lstatSync,
   mkdirSync,
@@ -100,14 +101,39 @@ export function copyProject(project: string, destination: string, limits: CopyLi
   walk(root, destination)
 }
 
+/** Puts other content in files of a copy. Never outside it, and only where a plain file is. */
+export function replaceInCopy(
+  copy: string,
+  files: readonly { readonly path: string; readonly content: Uint8Array }[]
+): void {
+  const root = realpathSync.native(copy)
+  for (const { path, content } of files) {
+    const target = join(root, path)
+    if (realpathSync.native(target) !== target || !inside(root, target)) throw Error('link-outside-project')
+    const handle = openSync(target, constants.O_WRONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK)
+    try {
+      if (!fstatSync(handle).isFile()) throw Error('special-file')
+      ftruncateSync(handle)
+      for (let done = 0; done < content.length;) done += writeSync(handle, content, done)
+    } finally {
+      closeSync(handle)
+    }
+  }
+}
+
 /**
  * Deletes a tree a build had its hands on: it may have taken its own permissions away, used names
  * that are not text, or gone deeper than a path can name. The system's tools walk it folder by
- * folder, follow no link and cope with all three. Fails if anything is left.
+ * folder, follow no link and cope with all three. They run in their own process group, so that a
+ * Ctrl-C at the terminal does not stop them half way. Fails if anything is left.
  */
-export function discard(path: string): void {
-  const run = (program: string, args: string[]): number | null =>
-    spawnSync(program, args, { env: {}, stdio: 'ignore' }).status
-  run('/bin/chmod', ['-R', 'u+rwX', '--', path])
-  if (run('/bin/rm', ['-rf', '--', path]) !== 0) throw Error('copy-not-deleted')
+export async function discard(path: string): Promise<void> {
+  const run = (program: string, args: string[]): Promise<number | null> =>
+    new Promise((done) => {
+      const child = spawn(program, args, { env: {}, stdio: 'ignore', detached: true })
+      child.on('error', () => done(null))
+      child.on('close', done)
+    })
+  await run('/bin/chmod', ['-R', 'u+rwX', '--', path])
+  if ((await run('/bin/rm', ['-rf', '--', path])) !== 0) throw Error('copy-not-deleted')
 }

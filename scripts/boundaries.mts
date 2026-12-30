@@ -20,7 +20,7 @@ const rules: Record<string, string[]> = {
   'adapter-angular': [repository, 'semver'],
   // Only apply imports the writing modules, and only the separate command imports apply.
   apply: ['@eft/core', '@eft/assessment', '@eft/infrastructure/journal', '@eft/infrastructure/writer'],
-  'apply-cli': ['@eft/apply', '@eft/assessment', '@eft/core', 'node:fs', 'node:util', 'node:path', 'node:readline/promises'],
+  'apply-cli': ['@eft/apply', '@eft/assessment', '@eft/core', '@eft/sandbox', 'node:fs', 'node:util', 'node:path', 'node:readline/promises'],
   // The only package that starts a process: bubblewrap, around the build of a project.
   sandbox: ['node:child_process', 'node:fs', 'node:os', 'node:path'],
   // The installed command: one literal import for each side, so neither loads the other.

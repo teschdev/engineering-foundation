@@ -5,6 +5,8 @@ import { parseArgs } from 'node:util'
 import {
   applyPlan,
   disposableMarker,
+  earlierState,
+  isDisposable,
   listRestorable,
   preflight,
   removeAttempts,
@@ -12,11 +14,13 @@ import {
   surveyRecord,
   verify,
   type ApplyReport,
+  type Earlier,
   type Restorable,
   type Verification
 } from '@eft/apply'
 import { createBaselines, createChangePlanner, type ChangePlanner } from '@eft/assessment'
 import { createConsentDesk, createRestoreDesk, type ChangePlan } from '@eft/core'
+import { build, system, type Builder } from './check.js'
 import { planDocument, verifyDocument } from './json.js'
 
 export interface Terminal {
@@ -33,6 +37,8 @@ export interface Terminal {
   /** Where a refusal goes when the output has to stay readable by a program. */
   error(text: string): void
   ask(question: string): Promise<string>
+  /** Builds the project, isolated. Replaced in tests. */
+  readonly builder?: Builder
 }
 const noCi = 'Refused: nothing is written in CI. Run this on your own machine, on a disposable copy.'
 /** 0 done, 1 refused with nothing changed, 2 wrong usage, 3 something incomplete or uncertain. */
@@ -45,10 +51,12 @@ const usage = (command: string): string =>
     `  ${command} apply   [directory] --record <folder>  Ask, then apply to a disposable copy.`,
     `  ${command} verify  [directory] --record <folder>  Say whether the last apply took effect.`,
     `  ${command} restore [directory] --record <folder>  Ask, then put one file back.`,
+    `  ${command} check   [directory] --record <folder>  Ask, then run the Angular build, isolated.`,
     `  ${command} clean   --record <folder>              Ask, then delete the closed records.`,
     `A disposable copy is a Linux ext4 directory holding a file named ${disposableMarker}.`,
     'The record folder is outside the copy and keeps the original files.',
-    'apply, restore and clean ask a person, and refuse to run in CI.',
+    'apply, restore, clean and check ask a person, and refuse to run in CI.',
+    'check runs code of the project, inside bubblewrap. No other command runs any.',
     'plan and verify accept --format json (urn:eft:setup:v1).'
   ].join('\n')
 
@@ -149,6 +157,130 @@ function findings(result: Verification): string[] {
   if (result.partial && result.changed !== null)
     lines.push('Part of the project was not read, so a difference may go unseen.')
   return lines
+}
+
+const cannot: Record<string, string> = {
+  'unsupported-platform': 'the sandbox needs Linux',
+  'unsupported-architecture': 'the sandbox is only for x86-64 and arm64',
+  'runs-as-root': 'it is not run as root; use an ordinary user',
+  'bubblewrap-missing': 'bubblewrap is not installed',
+  'sandbox-cannot-start':
+    'the sandbox did not start; bubblewrap 0.8 or later is needed, and the system has to allow it',
+  'special-file': 'the project holds something that is not a file, a folder or a link',
+  'link-outside-project': 'the project holds a link that leads outside it',
+  'project-too-large': 'the project is too large to copy',
+  'timed-out': 'the build did not finish in time',
+  interrupted: 'it was interrupted',
+  'build-killed': 'the build was ended by the system, for instance for lack of memory',
+  'no-angular-build': 'no Angular build was found here; run npm install, and check for angular.json'
+}
+
+/** Installs only what the person was shown and agreed to. */
+async function installBubblewrap(builder: Builder, io: Terminal): Promise<boolean> {
+  const command = builder.installCommand()
+  if (!command) {
+    io.out('Install bubblewrap with the package manager of your system, then run check again.')
+    return false
+  }
+  io.out('bubblewrap is needed to run the build isolated, and is not installed. To install it, EFT runs:')
+  io.out('    ' + command.join(' '))
+  io.out('This changes your system. sudo asks for your password.')
+  if ((await io.ask('Type "install" to continue: ')) !== 'install') {
+    io.out('Nothing was installed.')
+    return false
+  }
+  if (builder.install(command)) return true
+  io.out('The installation did not finish.')
+  return false
+}
+
+/**
+ * Builds the project without the changes EFT made and with them, and says which of the two builds.
+ * Nothing in the project is written.
+ */
+async function compile(command: Command, io: Terminal): Promise<ExitCode> {
+  const { root, record } = command
+  if (io.ci) {
+    io.out(noCi.replace('nothing is written', 'no project is built'))
+    return 1
+  }
+  if (!io.interactive) {
+    io.out('Refused: building the project needs a person at an interactive terminal.')
+    return 1
+  }
+  if (!isDisposable(root)) throw Error('not-a-disposable-copy')
+  const builder = io.builder ?? system
+  const unknown = (reason: string): ExitCode => {
+    io.out(`Could not check: ${cannot[reason] ?? printable(reason)}.`)
+    return 3
+  }
+  if (!builder.hasBuild(root)) return unknown('no-angular-build')
+  // Read before anything is installed, so that a record that is refused is refused first.
+  await earlierState(root, record!)
+  const missing = builder.unavailable()
+  if (missing === 'bubblewrap-missing') {
+    if (!(await installBubblewrap(builder, io))) return 1
+  } else if (missing) return unknown(missing)
+  io.out(
+    [
+      `Directory: ${printable(root)}`,
+      'This runs the Angular build of the project, which is code of the project, inside a sandbox:',
+      '  - it gets a temporary copy, with no network and none of your files outside it;',
+      '  - memory and processors are not limited, so a hostile build can slow or stop the machine.'
+    ].join('\n')
+  )
+  if ((await io.ask('Type "check" to continue: ')) !== 'check') {
+    io.out('Nothing was run.')
+    return 1
+  }
+  // Read after the answer: the person may have edited a file while the question was open.
+  const earlier = await earlierState(root, record!)
+  const comparable = earlier.files.length > 0 && !earlier.edited.length
+  const before = comparable ? await build(builder, io, root, earlier.files) : null
+  if (before && before.state === 'unavailable') return unknown(before.reason)
+  const after = await build(builder, io, root, [])
+  if (after.state === 'unavailable') return unknown(after.reason)
+  const same = (state: Earlier): string => JSON.stringify([state.files, state.edited])
+  if (same(await earlierState(root, record!)) !== same(earlier)) {
+    io.out('Could not check: a file EFT changed was edited while the project was being built. Run it again.')
+    return 3
+  }
+  for (const path of earlier.edited)
+    io.out(`Not compared: ${printable(path)} was edited after EFT changed it.`)
+  const builds = after.state === 'passed'
+  let line: string
+  if (!earlier.files.length && !earlier.edited.length) {
+    io.out(`No change by EFT to this project is recorded in ${printable(record!)}: nothing to compare.`)
+    line = builds
+      ? 'The project builds. Run check again after apply to compare.'
+      : 'The project does not build.'
+  } else if (!before)
+    line = builds ? 'The project builds as it is now.' : 'The project does not build as it is now.'
+  else if (builds)
+    line =
+      before.state === 'passed'
+        ? 'Still builds: with and without the changes.'
+        : 'Builds with the changes, and did not without them.'
+  else
+    line =
+      before.state === 'passed'
+        ? 'Stopped building: it builds without the changes and not with them. Fix the code, or run restore.'
+        : 'Did not build before the changes, and does not with them.'
+  if (!builds) for (const row of after.output.trimEnd().split('\n').slice(-30)) io.out('  | ' + row)
+  if (!builds && before?.state !== 'passed')
+    io.out(
+      'A build that needs the network, or files outside the project, fails here even if it works for you.'
+    )
+  io.out(line)
+  if (earlier.attempt)
+    try {
+      earlier.keep(
+        JSON.stringify({ eftVersion: io.version, before: before?.state ?? null, after: after.state })
+      )
+    } catch {
+      io.out('The answer could not be kept in the record folder.')
+    }
+  return builds ? 0 : 3
 }
 
 /** Zero only when every file is recorded as completed, holds its change and meets its policy. */
@@ -275,13 +407,13 @@ async function clean(command: Command, io: Terminal): Promise<ExitCode> {
 }
 
 interface Command {
-  readonly name: 'plan' | 'apply' | 'restore' | 'verify' | 'clean'
+  readonly name: 'plan' | 'apply' | 'restore' | 'verify' | 'clean' | 'check'
   readonly root: string
   readonly record: string | undefined
   /** Only plan and verify: the commands that ask nothing. */
   readonly json: boolean
 }
-const names = ['plan', 'apply', 'restore', 'verify', 'clean'] as const
+const names = ['plan', 'apply', 'restore', 'verify', 'clean', 'check'] as const
 const isName = (name: string | undefined): name is Command['name'] =>
   (names as readonly (string | undefined)[]).includes(name)
 function parse(args: readonly string[], cwd: string): Command | null {
@@ -384,6 +516,7 @@ export async function run(args: readonly string[], io: Terminal): Promise<ExitCo
     if (command.name === 'clean') return await clean(command, io)
     if (command.name === 'verify') return await check(command, io)
     if (command.name === 'restore') return await putBack(command, io)
+    if (command.name === 'check') return await compile(command, io)
     const planner = createChangePlanner(io.domain())
     if (command.name === 'apply') return await apply(command, planner, io)
     const { plan } = await planner.plan({ root: command.root, eftVersion: io.version })

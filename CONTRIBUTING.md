@@ -6,7 +6,7 @@
 
 1. Pick an ecosystem and check existing proposals. Describe the engineering property, the smallest passive signal and a counterexample in the [adapter proposal](.github/ISSUE_TEMPLATE/adapter-proposal.md). Small corrections to existing work can go straight to a PR.
 2. For a new language or capability, get the [scope decision](GOVERNANCE.md) before implementation. An approved issue can record that decision. Link it in your PR. Include any required design or security review.
-3. Follow the fork instructions below. Submit one focused change with synthetic tests for positive, negative and uncertain evidence. Document the versions and limits. Never execute the project being inspected.
+3. Follow the fork instructions below. Submit one focused change with synthetic tests for positive, negative and uncertain evidence. Document the versions and limits. Never execute the project being inspected; the one exception is the isolated build of `setup check` ([ADR-030](docs/adr/DECISION-REGISTER.md)).
 4. Run the checks below and sign off each commit. After a maintainer approves them, GitHub Actions process commit metadata and publish logs. Keep real reports, private paths and personal data out of examples. Report vulnerabilities through [SECURITY.md](SECURITY.md).
 
 ## Pull requests from forks

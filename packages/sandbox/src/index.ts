@@ -17,10 +17,11 @@ import {
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { copyProject, discard } from './copy.js'
+import { copyProject, discard, replaceInCopy } from './copy.js'
 import { hasFilter, keyringFilter } from './filter.js'
 
-export { copyProject, keyringFilter }
+export { copyProject, keyringFilter, replaceInCopy }
+export { install, installCommand } from './install.js'
 
 /** Never found through `PATH`: a project can put its own program there. */
 export const bubblewrapPaths = ['/usr/bin/bwrap', '/bin/bwrap'] as const
@@ -35,6 +36,8 @@ export type Unavailable =
   | 'link-outside-project'
   | 'project-too-large'
   | 'timed-out'
+  | 'interrupted'
+  | 'build-killed'
 
 export type Run = (
   | { readonly state: 'passed' | 'failed'; readonly output: string }
@@ -43,6 +46,8 @@ export type Run = (
 ) & {
   /** A folder with a copy of the project that could not be deleted and needs a person. */
   readonly leftover?: string
+  /** The signal that interrupted the run. The caller ends the process with it. */
+  readonly signal?: NodeJS.Signals
 }
 
 export interface Machine {
@@ -110,7 +115,8 @@ function start(
   bwrap: string,
   args: readonly string[],
   filter: string,
-  limits: Required<Limits>
+  limits: Bounds,
+  stop: Stop
 ): Promise<Ended> {
   const program = openSync(filter, 'r')
   const nothing = openSync('/dev/null', 'r+')
@@ -118,6 +124,7 @@ function start(
     // An empty environment for bubblewrap itself: the first process inside is bubblewrap, and what
     // it was started with can be read there.
     const child = spawn(bwrap, [...args], { env: {}, stdio: descriptors(program, nothing) })
+    stop.end = (): void => void child.kill('SIGKILL')
     let kept = Buffer.alloc(0)
     const keep = (chunk: Buffer): void => {
       kept = Buffer.concat([kept, chunk]).subarray(-limits.outputBytes)
@@ -165,6 +172,14 @@ export interface Limits {
   readonly timeoutMs?: number
   /** Only the end of what is printed is kept. */
   readonly outputBytes?: number
+  /** Files of the copy that hold something else than in the project. */
+  readonly replace?: readonly { readonly path: string; readonly content: Uint8Array }[]
+}
+type Bounds = Required<Omit<Limits, 'replace'>>
+/** How a signal reaches the build that is running. */
+interface Stop {
+  signal?: NodeJS.Signals
+  end?: () => void
 }
 
 const unavailable = (reason: Unavailable, output = ''): Run => ({ state: 'unavailable', reason, output })
@@ -180,20 +195,36 @@ export async function runIsolated(
 ): Promise<Run> {
   const found = sandboxProgram()
   if ('reason' in found) return unavailable(found.reason)
-  const bounded = { timeoutMs: 600_000, outputBytes: 64 * 1024, ...limits }
-  const scratch = mkdtempSync(join(tmpdir(), 'eft-check-'))
+  const { replace = [], ...given } = limits
+  const bounded = { timeoutMs: 600_000, outputBytes: 64 * 1024, ...given }
+  // Listened to until the copy is gone: interrupted, the build is ended and the copy still goes.
+  const stop: Stop = {}
+  const signals = ['SIGINT', 'SIGTERM', 'SIGHUP'] as const
+  const interrupted = (signal: NodeJS.Signals): void => {
+    stop.signal = signal
+    stop.end?.()
+  }
+  for (const signal of signals) process.on(signal, interrupted)
   let result: Run | undefined
   let leftover: string | undefined
   try {
-    result = await inScratch(scratch, found.bwrap, project, args, bounded)
-  } finally {
-    // A copy that stays is said, and does not take the place of the answer.
+    const scratch = mkdtempSync(join(tmpdir(), 'eft-check-'))
     try {
-      discard(scratch)
-    } catch {
-      leftover = scratch
+      result = await inScratch(scratch, found.bwrap, project, args, replace, bounded, stop)
+    } finally {
+      // A copy that stays is said, and does not take the place of the answer.
+      try {
+        await discard(scratch)
+      } catch {
+        leftover = scratch
+      }
     }
+  } finally {
+    // A signal that has arrived is only delivered on a later turn of the event loop.
+    await new Promise((done) => setTimeout(done, 10))
+    for (const signal of signals) process.removeListener(signal, interrupted)
   }
+  if (stop.signal) result = { ...unavailable('interrupted', result.output), signal: stop.signal }
   return leftover ? { ...result, leftover } : result
 }
 
@@ -202,13 +233,16 @@ async function inScratch(
   bwrap: string,
   project: string,
   args: readonly string[],
-  bounded: Required<Limits>
+  replace: NonNullable<Limits['replace']>,
+  bounded: Bounds,
+  stop: Stop
 ): Promise<Run> {
   const filter = join(scratch, 'filter')
   writeFileSync(filter, keyringFilter(process.arch as 'x64' | 'arm64'))
   const copy = join(scratch, 'copy')
   try {
     copyProject(project, copy)
+    replaceInCopy(copy, replace)
   } catch (error) {
     const reason = error instanceof Error ? error.message : ''
     if (reason !== 'special-file' && reason !== 'link-outside-project' && reason !== 'project-too-large')
@@ -218,9 +252,13 @@ async function inScratch(
   const sandbox = sandboxArguments(copy, process.execPath)
   // Nothing of the project runs here, so that a failure is the sandbox's and not the build's.
   const quick = { ...bounded, timeoutMs: Math.min(bounded.timeoutMs, 30_000) }
-  const empty = await start(bwrap, [...sandbox, '-e', ''], filter, quick).catch(() => null)
+  const empty = await start(bwrap, [...sandbox, '-e', ''], filter, quick, stop).catch(() => null)
   if (empty?.code !== 0) return unavailable('sandbox-cannot-start', empty?.output)
-  const ended = await start(bwrap, [...sandbox, ...args], filter, bounded)
+  if (stop.signal) return unavailable('interrupted')
+  const ended = await start(bwrap, [...sandbox, ...args], filter, bounded, stop)
+  if (stop.signal) return unavailable('interrupted')
   if (ended.timedOut) return unavailable('timed-out', ended.output)
+  // bubblewrap answers 128 and the number of the signal when the build was ended by one.
+  if (ended.code === null || ended.code > 128) return unavailable('build-killed', ended.output)
   return { state: ended.code === 0 ? 'passed' : 'failed', output: ended.output }
 }
