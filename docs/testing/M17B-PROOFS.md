@@ -29,8 +29,9 @@ Not tried: other kernels than those of the runners, such as the 6.8 that Ubuntu 
 
 ## Other distributions
 
-The `distributions` job runs the sandbox and `check` tests in containers, as a user without privileges, on
-an `ubuntu-latest` runner with its AppArmor restriction turned off.
+The `distributions` job runs the sandbox and `check` tests as a user without privileges inside containers
+started with `--privileged`, on an `ubuntu-latest` runner with its AppArmor restriction turned off. That
+turns off Docker's own confinement, so running `check` inside an ordinary container was not tried.
 
 | Container | bubblewrap | Result |
 |---|---|---|
