@@ -24,6 +24,7 @@ export type Unavailable =
   | 'sandbox-cannot-start'
   | 'special-file'
   | 'link-outside-project'
+  | 'project-too-large'
   | 'timed-out'
 
 export type Run =
@@ -148,12 +149,14 @@ export async function runIsolated(
       copyProject(project, copy)
     } catch (error) {
       const reason = error instanceof Error ? error.message : ''
-      if (reason !== 'special-file' && reason !== 'link-outside-project') throw error
+      if (reason !== 'special-file' && reason !== 'link-outside-project' && reason !== 'project-too-large')
+        throw error
       return unavailable(reason)
     }
     const sandbox = sandboxArguments(copy, process.execPath)
     // Nothing of the project runs here, so that a failure is the sandbox's and not the build's.
-    const empty = await start(found.bwrap, [...sandbox, '-e', ''], filter, bounded)
+    const quick = { ...bounded, timeoutMs: Math.min(bounded.timeoutMs, 30_000) }
+    const empty = await start(found.bwrap, [...sandbox, '-e', ''], filter, quick)
     if (empty.code !== 0) return unavailable('sandbox-cannot-start', empty.output)
     const ended = await start(found.bwrap, [...sandbox, ...args], filter, bounded)
     if (ended.timedOut) return unavailable('timed-out', ended.output)

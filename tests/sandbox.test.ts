@@ -11,6 +11,7 @@ import {
   rmSync,
   statSync,
   symlinkSync,
+  truncateSync,
   writeFileSync
 } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -74,7 +75,13 @@ describe('where nothing is run', () => {
   test('the sandbox is asked for all its separations', () => {
     const args = sandboxArguments('/copy', '/node', () => false).join(' ')
     // Some of these change nothing a probe can see for an ordinary user, and are asked for anyway.
-    for (const flag of ['--unshare-all', '--unshare-user', '--cap-drop ALL', '--new-session', '--die-with-parent'])
+    for (const flag of [
+      '--unshare-all',
+      '--unshare-user',
+      '--cap-drop ALL',
+      '--new-session',
+      '--die-with-parent'
+    ])
       expect(args).toContain(flag)
     expect(args).toContain('--clearenv')
     expect(args).toContain('--seccomp 3')
@@ -143,6 +150,25 @@ describe('the copy', () => {
     const project = temporary({ 'a.txt': 'a' })
     symlinkSync(join(project, 'a.txt'), join(project, 'x'))
     expect(() => copyProject(project, join(temporary(), 'copy'))).toThrow('link-outside-project')
+  })
+
+  test('keeps names of one file as one file', () => {
+    const project = temporary({ 'a.bin': 'x'.repeat(1000) })
+    for (const name of ['b.bin', 'c.bin']) linkSync(join(project, 'a.bin'), join(project, name))
+    const copy = join(temporary(), 'copy')
+    copyProject(project, copy, { bytes: 1000, entries: 3 })
+    expect(new Set(readdirSync(copy).map((name) => statSync(join(copy, name)).ino)).size).toBe(1)
+  })
+
+  test.each([
+    ['more bytes than the limit, holes included', { bytes: 1024, entries: 10 }],
+    ['more entries than the limit', { bytes: 1 << 30, entries: 1 }]
+  ])('stops at %s', (_, limits) => {
+    const project = temporary({ 'a.txt': '' })
+    // A file with holes: nothing on disk, a megabyte when read.
+    truncateSync(join(project, 'a.txt'), 1 << 20)
+    writeFileSync(join(project, 'b.txt'), '')
+    expect(() => copyProject(project, join(temporary(), 'copy'), limits)).toThrow('project-too-large')
   })
 
   test('stops at a special file', () => {
@@ -226,8 +252,11 @@ describe.skipIf(!isolates)('inside the sandbox', { timeout: 60_000 }, () => {
     ['that does not end', 'setInterval(() => {}, 1000)']
   ])('no process of a build %s outlives it', async (_, stay) => {
     const word = 'eft-left-behind-' + process.pid + stay.length
+    // The word is read from a file, so that the script is the same every time.
     const project = temporary({
-      'probe.cjs': `require('child_process').spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60000)', ${JSON.stringify(word)}], { detached: true, stdio: 'ignore' }).unref()
+      word,
+      'probe.cjs': `const word = require('fs').readFileSync('word', 'utf8')
+      require('child_process').spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60000)', word], { detached: true, stdio: 'ignore' }).unref()
       ${stay}`
     })
     const run = await runIsolated(project, ['probe.cjs'], { timeoutMs: 3000 })

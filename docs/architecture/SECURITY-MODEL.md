@@ -78,7 +78,8 @@ What the build sees:
   installed outside `/usr` exposes nothing else, since its installation can hold registry tokens. The
   `npmrc` files under `/usr` are hidden.
 - A new copy is made for each run and thrown away. Making it never follows a symbolic link and never hard
-  links; special files, and links that lead outside the project, stop the check.
+  links to the original; special files, links that lead outside the project, and a project larger than
+  4 GiB or 500,000 entries once copied, stop the check.
 - No network. Input is empty, and output goes through pipes, never to the terminal.
 
 What EFT does with it:
@@ -98,7 +99,8 @@ What remains:
 - The answer is only as trustworthy as the project: its build decides how it ends, and can behave
   differently after a change.
 - A fault in bubblewrap or in the kernel could let the build out.
-- Memory, processors, disk and the number of processes are not limited, only time.
+- Memory, processors, disk and the number of processes are not limited, only time. A hostile build can
+  exhaust the machine while it runs, for instance by starting processes without end.
 - The build can read everything in the copy, including secrets kept in the project, and whatever else is
   under `/usr`, such as programs installed in `/usr/local` and their settings.
 - Installing bubblewrap changes the system and usually needs administrator rights.

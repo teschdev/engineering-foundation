@@ -4,6 +4,7 @@ import {
   closeSync,
   constants,
   fstatSync,
+  linkSync,
   lstatSync,
   mkdirSync,
   openSync,
@@ -19,8 +20,18 @@ import { dirname, isAbsolute, join, resolve, sep } from 'node:path'
 
 const inside = (root: string, path: string): boolean => path === root || path.startsWith(root + sep)
 
-/** Reads the file that is there, never what a link put in its place points to. */
-function copyFile(from: string, to: string): void {
+/** What a copy may take of the disk. A small project can describe far more than it occupies. */
+export interface CopyLimits {
+  readonly bytes: number
+  readonly entries: number
+}
+const generous: CopyLimits = { bytes: 4 * 1024 ** 3, entries: 500_000 }
+
+/**
+ * Reads the file that is there, never what a link put in its place points to. `take` counts what is
+ * written, which for a file with holes is far more than it occupies.
+ */
+function copyFile(from: string, to: string, take: (bytes: number) => void): void {
   const source = openSync(from, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK)
   try {
     const stats = fstatSync(source)
@@ -28,8 +39,10 @@ function copyFile(from: string, to: string): void {
     const target = openSync(to, 'wx', (stats.mode & 0o777) | 0o600)
     try {
       const chunk = Buffer.alloc(1 << 20)
-      for (let size = readSync(source, chunk); size; size = readSync(source, chunk))
-        for (let done = 0; done < size; ) done += writeSync(target, chunk, done, size - done)
+      for (let size = readSync(source, chunk); size; size = readSync(source, chunk)) {
+        take(size)
+        for (let done = 0; done < size;) done += writeSync(target, chunk, done, size - done)
+      }
     } finally {
       closeSync(target)
     }
@@ -52,19 +65,37 @@ function copyLink(root: string, from: string, to: string): void {
   symlinkSync(link, to)
 }
 
-/** A copy that shares no file with the original. Anything but files, folders and links stops it. */
-export function copyProject(project: string, destination: string): void {
+/**
+ * A copy that shares no file with the original. Names that are one file there are one file here.
+ * Anything but files, folders and links, or more than the limits, stops it.
+ */
+export function copyProject(project: string, destination: string, limits: CopyLimits = generous): void {
   const root = realpathSync.native(project)
+  const copied = new Map<string, string>()
+  let bytes = 0
+  let entries = 0
+  const take = (size: number): void => {
+    bytes += size
+    if (bytes > limits.bytes) throw Error('project-too-large')
+  }
   const walk = (from: string, to: string): void => {
     mkdirSync(to, { mode: 0o700 })
     for (const name of readdirSync(from)) {
       const source = join(from, name)
       const target = join(to, name)
-      const stats = lstatSync(source)
+      const stats = lstatSync(source, { bigint: true })
+      if (++entries > limits.entries) throw Error('project-too-large')
       if (stats.isDirectory()) walk(source, target)
       else if (stats.isSymbolicLink()) copyLink(root, source, target)
-      else if (stats.isFile()) copyFile(source, target)
-      else throw Error('special-file')
+      else if (stats.isFile()) {
+        const file = `${stats.dev}:${stats.ino}`
+        const first = copied.get(file)
+        if (first) linkSync(first, target)
+        else {
+          copyFile(source, target, take)
+          copied.set(file, target)
+        }
+      } else throw Error('special-file')
     }
   }
   walk(root, destination)
