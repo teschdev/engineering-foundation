@@ -67,6 +67,24 @@ jobs:
       - run: node scripts/install-proof.mts
         env:
           EFT_DISPOSABLE_MACHINE: '1'
+  # The power of a virtual machine is cut while `setup apply` and `setup restore` write.
+  power:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - run: corepack pnpm install --frozen-lockfile --ignore-scripts
+      - run: >-
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends
+          qemu-system-x86 busybox-static cpio linux-image-virtual
+      # Root, to read the kernel the machine starts with and to use /dev/kvm.
+      - run: sudo "$(command -v node)" scripts/power-loss.mts
   # The check on the other Ubuntu releases and on arm64. `refused` is the reason it has to give where it
   # cannot run; `allow` is what the README tells an administrator to do there.
   systems:

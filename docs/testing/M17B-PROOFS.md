@@ -45,3 +45,32 @@ bubblewrap of these distributions work, and says nothing of their kernels, of **
 RHEL enforce it, or of their defaults for user namespaces. A container has no systemd user session, so the
 limit on memory and processes was not tried there. RHEL itself was not run: AlmaLinux is rebuilt from its
 sources. openSUSE, Arch and others were not tried.
+
+## Power loss
+
+`scripts/power-loss.mts`, the `power` job of CI, starts a virtual machine with an ext4 disk, runs
+`setup apply` or `setup restore` through the same code the command uses, and kills the emulator at a chosen
+moment. It then starts the machine again, looks at the file and the record, removes the lock as a person
+would, and restores.
+
+| Cut | The file holds | Record | Restoring gives back the original |
+|---|---|---|---|
+| `apply`, before the first byte | The original | One unfinished attempt | Yes |
+| `apply`, half written | The original, or half written | One unfinished attempt | Yes |
+| `apply`, half written and already on disk | Half written | One unfinished attempt | Yes |
+| `apply`, written and flushed | The new content | One unfinished attempt | Yes |
+| `apply`, finished | The new content | Closed | Yes |
+| `restore`, before the first byte | The changed content | Unfinished | Yes |
+| `restore`, half written and already on disk | Half written | Unfinished | Yes |
+| `restore`, written and flushed | The original | Unfinished | Already there |
+| `restore`, finished | The original | Closed | Already there |
+
+The job fails when the guarantee is removed. Tried by hand on 2026-12-30: without the `fsync` of the written
+file, the new content is gone after the cut; without the `fsync` of the record, the attempt is missing or
+cannot be read.
+
+The cut stops the machine: what its system had not sent to the disk is lost. What the virtual disk had
+received is kept, so **a drive that loses or reorders what is in its own cache was not tried**, nor was a
+real computer. Also not tried: cuts between these moments, `setup clean`, `setup check`, a file system
+mounted with other options than the defaults, and whether the lock file survives (a person removes it
+either way).
