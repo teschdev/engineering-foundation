@@ -136,7 +136,8 @@ jobs:
       - run: corepack pnpm install --frozen-lockfile --ignore-scripts
       # The restriction of the runner's Ubuntu is not one of the distribution in the container.
       - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - run: mkdir "$RUNNER_TEMP/work"
       - run: >-
-          docker run --rm --privileged -v "$PWD:/repo:ro"
+          docker run --rm --privileged -v "$PWD:/repo:ro" -v "$RUNNER_TEMP/work:/work"
           -v "$(dirname "$(dirname "$(command -v node)")"):/node:ro"
           "${{ matrix.image }}" sh /repo/scripts/distro-proof.sh "${{ matrix.refused }}"

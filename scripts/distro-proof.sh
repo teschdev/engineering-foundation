@@ -11,12 +11,16 @@ else
 fi
 . /etc/os-release
 echo "$PRETTY_NAME: $(bwrap --version)"
-cp -a /repo /tmp/work
-chown -R 1000:1000 /tmp/work
+# /work is a folder of the runner: `setup apply`, which some tests need, writes only on ext4, and the
+# file system of a container is not it.
+cp -a /repo /work/repo
+mkdir /work/tmp
+chown -R 1000:1000 /work
 tests='tests/sandbox.test.ts tests/setup-check.test.ts tests/setup-check-proofs.test.ts'
 run() {
-  cd /tmp/work
-  setpriv --reuid=1000 --regid=1000 --clear-groups env HOME=/tmp PATH=/node/bin:/usr/bin:/bin "$@"
+  cd /work/repo
+  setpriv --reuid=1000 --regid=1000 --clear-groups \
+    env HOME=/tmp TMPDIR=/work/tmp PATH=/node/bin:/usr/bin:/bin "$@"
 }
 if [ -n "${1:-}" ]; then
   run EFT_EXPECT_REASON="$1" node node_modules/vitest/vitest.mjs run tests/sandbox.test.ts \
