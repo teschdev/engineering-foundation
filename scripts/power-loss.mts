@@ -95,7 +95,8 @@ function boot(data: string, words: string): Promise<{ cut: boolean; output: stri
   const machine = spawn(
     'qemu-system-x86_64',
     [
-      ...['-accel', accel, '-m', '1024', '-nographic', '-no-reboot', '-nic', 'none'],
+      // The programs of a new Ubuntu may need a newer processor than the one qemu imitates by default.
+      ...['-accel', accel, '-cpu', 'max', '-m', '1024', '-nographic', '-no-reboot', '-nic', 'none'],
       ...['-kernel', join('/boot', kernel!), '-initrd', first],
       ...['-append', `console=ttyS0 quiet panic=-1 ${words}`],
       ...['-drive', `file=${system},if=virtio,format=raw,readonly=on`],
