@@ -65,16 +65,18 @@ Starting it:
   `PATH`: a project can put its own `bwrap` there.
 - It is started with an empty environment. Clearing only the build's environment leaves the person's
   variables readable inside the sandbox.
-- The check is refused when EFT runs as root. The sandbox drops every capability and has its own user,
-  network, process, IPC and session namespaces.
-- A system call filter refuses the kernel keyring. It exists for x86-64 and arm64; elsewhere nothing is
-  built.
+- The check is refused when EFT runs as root. The sandbox drops every capability, has its own user,
+  network, process and IPC namespaces, and starts a new terminal session.
+- A system call filter refuses the kernel keyring calls through every call interface of the machine,
+  including the 32-bit ones, and `/proc/keys` is hidden. It exists for x86-64 and arm64; elsewhere nothing
+  is built.
 
 What the build sees:
 
 - A temporary copy of the project, the system's `/usr` and the Node executable, the last two read-only,
-  and an empty home. It does not see the person's files, the original directory or the EFT record. Nothing
-  else from the Node installation is exposed, since it can hold registry tokens.
+  and an empty home. It does not see the person's files, the original directory or the EFT record. A Node
+  installed outside `/usr` exposes nothing else, since its installation can hold registry tokens. The
+  `npmrc` files under `/usr` are hidden.
 - A new copy is made for each run and thrown away. Making it never follows a symbolic link and never hard
   links; special files, and links that lead outside the project, stop the check.
 - No network. Input is empty, and output goes through pipes, never to the terminal.
@@ -97,17 +99,19 @@ What remains:
   differently after a change.
 - A fault in bubblewrap or in the kernel could let the build out.
 - Memory, processors, disk and the number of processes are not limited, only time.
-- The build can read everything in the copy, including secrets kept in the project, and whatever is under
-  `/usr`.
+- The build can read everything in the copy, including secrets kept in the project, and whatever else is
+  under `/usr`, such as programs installed in `/usr/local` and their settings.
 - Installing bubblewrap changes the system and usually needs administrator rights.
 - A build that needs the network, or files outside the project, such as packages linked from a shared
   store, cannot be checked.
 
 A trial on Linux 6.18, x86-64, built a new Angular 21 project with these flags as an unprivileged user,
 and reported a template error after `strictTemplates`. Probes, as root and as an unprivileged user, showed
-no capability, no variable of the host, no keyring and no remount of a read-only directory. Another probe
+no capability, no variable of the host, refused keyring calls and no remount of a read-only directory. Another probe
 could not reach a record folder or a home outside the copy, or the network, and its detached process did
-not survive. Not tried: the copy rules, distributions that restrict user namespaces, and arm64.
+not survive. Not tried: the copy
+rules, hiding `/proc/keys` and `npmrc` with the whole set of flags, the 32-bit call interfaces,
+distributions that restrict user namespaces, and arm64.
 
 The product owner approved running the build isolated, and installing bubblewrap after a yes, on
 2026-12-30, after rejecting a build without isolation.
