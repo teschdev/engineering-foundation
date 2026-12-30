@@ -86,6 +86,8 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install --yes bubblewrap keyutils
       - run: sudo loginctl enable-linger "$USER"
       - run: uname -rm && bwrap --version
+      - run: sysctl kernel.apparmor_restrict_unprivileged_userns; ls /etc/apparmor.d | grep -i bwrap; bwrap --unshare-all --unshare-user --ro-bind / / /usr/bin/true; echo exit $?
+        shell: bash {0}
       - run: corepack pnpm install --frozen-lockfile --ignore-scripts
       - run: corepack pnpm exec vitest run tests/sandbox.test.ts tests/setup-check.test.ts tests/setup-check-proofs.test.ts
         env:
