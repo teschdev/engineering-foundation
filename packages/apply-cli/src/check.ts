@@ -9,18 +9,34 @@ const ng = 'node_modules/@angular/cli/bin/ng.js'
 /** The builders of Angular that take the option. Another one is left as the project wrote it. */
 const takesFonts =
   /^@angular(?:\/build:application|-devkit\/build-angular:(?:application|browser|browser-esbuild))$/u
-type Options = Record<string, unknown>
-interface Target {
-  readonly builder?: unknown
-  readonly options?: Options
-  readonly configurations?: Record<string, Options>
+type Fields = Record<string, unknown>
+/** angular.json is written by the project: nothing about its shape is taken for granted. */
+const fields = (value: unknown): Fields | null =>
+  typeof value === 'object' && value !== null && !Array.isArray(value) ? (value as Fields) : null
+
+/** The build target of each project of a workspace. */
+function targets(workspace: unknown): Fields[] {
+  return Object.values(fields(fields(workspace)?.['projects']) ?? {}).flatMap((project): Fields[] => {
+    const declared = fields(project)?.['architect'] ?? fields(project)?.['targets']
+    const build = fields(fields(declared)?.['build'])
+    return build ? [build] : []
+  })
+}
+const read = (content: string): unknown => parse(content, [], { allowTrailingComma: true })
+
+/** `ng build` alone is production only when the project says so, so it is asked for by name. */
+export function hasProduction(content: string): boolean {
+  try {
+    return targets(read(content)).some((t) => fields(fields(t['configurations'])?.['production']) !== null)
+  } catch {
+    return false
+  }
 }
 
-function withoutFonts(options: Options): void {
+function withoutFonts(options: Fields): void {
   const set = options['optimization']
   if (set === false) return
-  const rest = typeof set === 'object' && set !== null ? set : { scripts: true, styles: true }
-  options['optimization'] = { ...rest, fonts: false }
+  options['optimization'] = { ...(fields(set) ?? { scripts: true, styles: true }), fonts: false }
 }
 
 /**
@@ -28,40 +44,52 @@ function withoutFonts(options: Options): void {
  * angular.json says not to, and nothing else of the build changes. Null leaves the file as it is.
  */
 export function withoutFontDownload(content: string): string | null {
-  const workspace = parse(content, [], { allowTrailingComma: true }) as {
-    projects?: Record<string, { architect?: { build?: Target }; targets?: { build?: Target } }>
-  } | null
-  let changed = false
-  for (const project of Object.values(workspace?.projects ?? {})) {
-    const target = project?.architect?.build ?? project?.targets?.build
-    if (!target || !takesFonts.test(String(target.builder))) continue
-    // What a configuration does not set, it takes from the options.
-    withoutFonts(((target as { options?: Options }).options ??= {}))
-    for (const configuration of Object.values(target.configurations ?? {}))
-      if ('optimization' in configuration) withoutFonts(configuration)
-    changed = true
+  try {
+    const workspace = read(content)
+    let changed = false
+    for (const target of targets(workspace)) {
+      if (!takesFonts.test(String(target['builder']))) continue
+      // What a configuration does not set, it takes from the options.
+      const options = fields((target['options'] ??= {}))
+      if (!options) continue
+      withoutFonts(options)
+      for (const configuration of Object.values(fields(target['configurations']) ?? {})) {
+        const set = fields(configuration)
+        if (set && 'optimization' in set) withoutFonts(set)
+      }
+      changed = true
+    }
+    return changed ? JSON.stringify(workspace) : null
+  } catch {
+    // Such as a file nested too deeply. The build reads it as it is.
+    return null
   }
-  return changed ? JSON.stringify(workspace) : null
+}
+
+const workspaceFile = 'angular.json'
+/** Only a plain file of a sensible size is read here, outside the sandbox. */
+function workspaceText(root: string): string | null {
+  const found = lstatSync(join(root, workspaceFile), { throwIfNoEntry: false })
+  if (!found?.isFile() || found.size > 1024 * 1024) return null
+  return readFileSync(join(root, workspaceFile), 'utf8')
 }
 
 /** What the copy that is built holds instead of the project: `replace`, and angular.json without fonts. */
 function offline(root: string, replace: NonNullable<Limits['replace']>): NonNullable<Limits['replace']> {
-  const path = 'angular.json'
-  const given = replace.find((file) => file.path === path)
-  let content = given && new TextDecoder().decode(given.content)
-  if (content === undefined) {
-    // Only a plain file of a sensible size is read here, outside the sandbox.
-    const found = lstatSync(join(root, path), { throwIfNoEntry: false })
-    if (!found?.isFile() || found.size > 1024 * 1024) return replace
-    content = readFileSync(join(root, path), 'utf8')
-  }
-  const changed = withoutFontDownload(content)
+  const given = replace.find((file) => file.path === workspaceFile)
+  const content = given ? new TextDecoder().decode(given.content) : workspaceText(root)
+  const changed = content === null ? null : withoutFontDownload(content)
   if (changed === null) return replace
-  return [...replace.filter((file) => file !== given), { path, content: new TextEncoder().encode(changed) }]
+  return [
+    ...replace.filter((file) => file !== given),
+    { path: workspaceFile, content: new TextEncoder().encode(changed) }
+  ]
 }
 
 export interface Builder {
   hasBuild(root: string): boolean
+  /** Whether the project has a production configuration, which is then the one built. */
+  hasProduction(root: string): boolean
   /** Why no build can be run on this machine, or null. */
   unavailable(): string | null
   installCommand(): string[] | null
@@ -73,13 +101,17 @@ export interface Builder {
 
 export const system: Builder = {
   hasBuild: (root) => existsSync(join(root, 'angular.json')) && existsSync(join(root, ng)),
+  hasProduction: (root) => hasProduction(workspaceText(root) ?? ''),
   unavailable: () => {
     const found = sandboxProgram()
     return 'reason' in found ? found.reason : null
   },
   installCommand: () => installCommand(),
   install,
-  run: (root, replace) => runIsolated(root, [ng, 'build'], { replace: offline(root, replace) }),
+  run: (root, replace) => {
+    const configuration = system.hasProduction(root) ? ['--configuration=production'] : []
+    return runIsolated(root, [ng, 'build', ...configuration], { replace: offline(root, replace) })
+  },
   raise: (signal) => void process.kill(process.pid, signal)
 }
 

@@ -88,8 +88,9 @@ What the build sees:
 
 What EFT does with it:
 
-- Only `ng build`, with the Angular CLI installed in the project, is run. In the copy, `angular.json` is
-  changed so that it does not download fonts. No script of `package.json`, and nothing is installed
+- Only `ng build`, with the Angular CLI installed in the project, is run, with
+  `--configuration=production` when the project has one, and otherwise as the project's default. In the
+  copy, `angular.json` is changed so that it does not download fonts. No script of `package.json`, and nothing is installed
   in the project.
 - The build's output is capped, treated as untrusted text and not written raw to the terminal. EFT reads
   nothing from the copy after the build.
@@ -115,7 +116,8 @@ What remains:
 - Interrupted with Ctrl-C or asked to end, EFT ends the build and deletes the copy. Killed outright, it
   leaves the copy in the temporary directory.
 - Fonts are not inlined, so what only that step would report is not seen. With a builder that is not
-  Angular's, `angular.json` is left as it is, and a build that downloads fonts fails.
+  Angular's, or an `angular.json` that is a link or over 1 MiB, the file is left as it is, and a build
+  that downloads fonts fails.
 - A build that needs the network, or files outside the project, such as packages linked from a shared
   store, fails here whatever it does on the person's machine. A build the system ends, for instance for
   lack of memory, is answered as not checked.

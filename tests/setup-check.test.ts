@@ -4,7 +4,7 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSy
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, test } from 'vitest'
-import { system, withoutFontDownload, type Builder } from '../packages/apply-cli/src/check.js'
+import { hasProduction, system, withoutFontDownload, type Builder } from '../packages/apply-cli/src/check.js'
 import { run, type Terminal } from '../packages/apply-cli/src/index.js'
 import { earlierState } from '../packages/apply/src/index.js'
 import { installCommand, type Run } from '../packages/sandbox/src/index.js'
@@ -52,6 +52,7 @@ function fake(states: ('passed' | 'failed')[], options: { missing?: string; inst
     installs,
     builder: {
       hasBuild: () => true,
+      hasProduction: () => true,
       unavailable: () => missing,
       installCommand: () => ['/usr/bin/sudo', '/usr/bin/apt-get', 'install', 'bubblewrap'],
       install: (command): boolean => {
@@ -220,7 +221,7 @@ describe('the answer compares the build without the changes and with them', () =
     const s = session(made.builder, ['check'])
     expect(await check(root, folder, s.io)).toBe(code)
     expect(s.text()).toContain(answer)
-    expect(s.text()).toContain('without downloading fonts')
+    expect(s.text()).toContain('Built for production, without downloading fonts')
     // First the original content from the record, then the project as it is.
     expect(made.builds).toEqual([before, null])
     expect(kept(folder)).toEqual([{ eftVersion: '0.0.0', before: states[0], after: states[1] }])
@@ -427,9 +428,37 @@ describe('the copy is built as for production, without downloading fonts', () =>
     expect(withoutFontDownload(text)).toContain('"fonts":false')
   })
 
+  test('production is asked for only where the project has it', () => {
+    const workspace = (configurations: object): string =>
+      JSON.stringify(build('@angular/build:application', {}, configurations))
+    expect(hasProduction(workspace({ production: {} }))).toBe(true)
+    expect(hasProduction(workspace({ development: {} }))).toBe(false)
+  })
+
+  test('a shape that is not the expected one stops nothing', () => {
+    const builder = '@angular/build:application'
+    for (const workspace of [
+      { projects: { a: null } },
+      { projects: { a: { architect: { build: { builder, options: 'text' } } } } },
+      build(builder, {}, { x: null })
+    ])
+      expect(() => [read(workspace), hasProduction(JSON.stringify(workspace))]).not.toThrow()
+    const deep = `{"projects":{"a":{"architect":{"build":{"builder":"${builder}","x":${'['.repeat(400_000)}`
+    expect(withoutFontDownload(deep)).toBeNull()
+    expect(hasProduction(deep)).toBe(false)
+  })
+
   test('another builder, or nothing to read, is left alone', () => {
     expect(read(build('@nx/angular:application', {}))).toBeNull()
     expect(withoutFontDownload('{}')).toBeNull()
     expect(withoutFontDownload('not json')).toBeNull()
   })
+})
+
+test('without a production configuration the answer does not claim one', async () => {
+  const made = fake(['passed'])
+  const s = session({ ...made.builder, hasProduction: () => false }, ['check'])
+  expect(await check(copy(), record(), s.io)).toBe(0)
+  expect(s.text()).toContain('this was the default build')
+  expect(s.text()).not.toContain('Built for production')
 })

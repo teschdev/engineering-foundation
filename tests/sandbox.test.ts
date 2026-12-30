@@ -389,6 +389,19 @@ describe.skipIf(!isolates)('inside the sandbox', { timeout: 60_000 }, () => {
     })
   })
 
+  test('production is built where the project has it, whatever its default is', async () => {
+    const workspace = JSON.stringify({
+      projects: { app: { architect: { build: { configurations: { production: {} } } } } }
+    })
+    const project = temporary({ 'angular.json': workspace })
+    mkdirSync(join(project, 'node_modules/@angular/cli/bin'), { recursive: true })
+    writeFileSync(
+      join(project, 'node_modules/@angular/cli/bin/ng.js'),
+      `console.log(...process.argv.slice(2))`
+    )
+    expect((await system.run(project, [])).output).toBe('build --configuration=production\n')
+  })
+
   test('the Angular build does not download fonts, and the project keeps its setting', async () => {
     const workspace = JSON.stringify({
       projects: { app: { architect: { build: { builder: '@angular/build:application' } } } }
