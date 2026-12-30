@@ -172,8 +172,7 @@ const cannot: Record<string, string> = {
   'timed-out': 'the build did not finish in time',
   interrupted: 'it was interrupted',
   'build-killed': 'the build was ended by the system, for instance for lack of memory',
-  'no-angular-build': 'no Angular build was found here; run npm install, and check for angular.json',
-  'no-development-configuration': 'the project has no development build configuration'
+  'no-angular-build': 'no Angular build was found here; run npm install, and check for angular.json'
 }
 
 /** Installs only what the person was shown and agreed to. */
@@ -272,7 +271,7 @@ async function compile(command: Command, io: Terminal): Promise<ExitCode> {
     io.out(
       'A build that needs the network, or files outside the project, fails here even if it works for you.'
     )
-  io.out('Built as for development: what only the production build checks, such as size limits, was not.')
+  io.out('Built as for production, without downloading fonts.')
   io.out(line)
   if (earlier.attempt)
     try {

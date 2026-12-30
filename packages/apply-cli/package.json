@@ -11,6 +11,7 @@
     "@eft/apply": "workspace:*",
     "@eft/assessment": "workspace:*",
     "@eft/core": "workspace:*",
-    "@eft/sandbox": "workspace:*"
+    "@eft/sandbox": "workspace:*",
+    "jsonc-parser": "3.3.1"
   }
 }

@@ -389,6 +389,21 @@ describe.skipIf(!isolates)('inside the sandbox', { timeout: 60_000 }, () => {
     })
   })
 
+  test('the Angular build does not download fonts, and the project keeps its setting', async () => {
+    const workspace = JSON.stringify({
+      projects: { app: { architect: { build: { builder: '@angular/build:application' } } } }
+    })
+    const project = temporary({ 'angular.json': workspace })
+    mkdirSync(join(project, 'node_modules/@angular/cli/bin'), { recursive: true })
+    writeFileSync(
+      join(project, 'node_modules/@angular/cli/bin/ng.js'),
+      `console.log(require('fs').readFileSync('angular.json', 'utf8'))`
+    )
+    const run = await system.run(project, [])
+    expect(run.output).toContain('"fonts":false')
+    expect(readFileSync(join(project, 'angular.json'), 'utf8')).toBe(workspace)
+  })
+
   test('the Angular build sees the replaced content, and the project keeps its own', async () => {
     const project = temporary({ 'tsconfig.json': 'as it is' })
     mkdirSync(join(project, 'node_modules/@angular/cli/bin'), { recursive: true })
@@ -398,7 +413,7 @@ describe.skipIf(!isolates)('inside the sandbox', { timeout: 60_000 }, () => {
     )
     const content = new TextEncoder().encode('as it was')
     const run = await system.run(project, [{ path: 'tsconfig.json', content }])
-    expect(run).toMatchObject({ state: 'passed', output: 'build --configuration=development as it was\n' })
+    expect(run).toMatchObject({ state: 'passed', output: 'build as it was\n' })
     expect(readFileSync(join(project, 'tsconfig.json'), 'utf8')).toBe('as it is')
   })
 

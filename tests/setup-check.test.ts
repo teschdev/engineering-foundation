@@ -4,7 +4,7 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSy
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, test } from 'vitest'
-import { system, type Builder } from '../packages/apply-cli/src/check.js'
+import { system, withoutFontDownload, type Builder } from '../packages/apply-cli/src/check.js'
 import { run, type Terminal } from '../packages/apply-cli/src/index.js'
 import { earlierState } from '../packages/apply/src/index.js'
 import { installCommand, type Run } from '../packages/sandbox/src/index.js'
@@ -220,7 +220,7 @@ describe('the answer compares the build without the changes and with them', () =
     const s = session(made.builder, ['check'])
     expect(await check(root, folder, s.io)).toBe(code)
     expect(s.text()).toContain(answer)
-    expect(s.text()).toContain('what only the production build checks')
+    expect(s.text()).toContain('without downloading fonts')
     // First the original content from the record, then the project as it is.
     expect(made.builds).toEqual([before, null])
     expect(kept(folder)).toEqual([{ eftVersion: '0.0.0', before: states[0], after: states[1] }])
@@ -358,21 +358,6 @@ describe.skipIf(!writable)('what the record says was there before', () => {
   })
 })
 
-test('a project without a development configuration is not said to fail', async () => {
-  const made = fake(['passed'])
-  const builder: Builder = {
-    ...made.builder,
-    run: async () => ({
-      state: 'failed',
-      output: "Configuration 'development' for target 'build' in project 'x' is not set in the workspace."
-    })
-  }
-  const s = session(builder, ['check'])
-  expect(await check(copy(), record(), s.io)).toBe(3)
-  expect(s.text()).toContain('no development build configuration')
-  expect(s.text()).not.toContain('does not build')
-})
-
 test('an interrupted build is not followed by another, and the signal is raised', async () => {
   const raised: string[] = []
   const made = fake(['passed'])
@@ -395,4 +380,56 @@ test('an interrupted build is not followed by another, and the signal is raised'
   expect(raised).toEqual(['SIGINT'])
   expect(s.text()).toContain('/tmp/eft-check-left')
   expect(made.builds).toHaveLength(1)
+})
+
+describe('the copy is built as for production, without downloading fonts', () => {
+  const read = (workspace: object): unknown => {
+    const changed = withoutFontDownload(JSON.stringify(workspace))
+    return changed === null ? null : JSON.parse(changed)
+  }
+  const build = (builder: string, options: object, configurations: object = {}): object => ({
+    projects: { app: { architect: { build: { builder, options, configurations } } } }
+  })
+
+  test('only the fonts are turned off, in the options and where a configuration sets optimization', () => {
+    const builder = '@angular/build:application'
+    const off = { scripts: true, styles: true, fonts: false }
+    expect(
+      read(
+        build(
+          builder,
+          { tsConfig: 't' },
+          {
+            production: { tsConfig: 'p' },
+            small: { optimization: true },
+            kept: { optimization: { scripts: false, fonts: true } },
+            development: { optimization: false }
+          }
+        )
+      )
+    ).toEqual(
+      build(
+        builder,
+        { tsConfig: 't', optimization: off },
+        {
+          production: { tsConfig: 'p' },
+          small: { optimization: off },
+          kept: { optimization: { scripts: false, fonts: false } },
+          development: { optimization: false }
+        }
+      )
+    )
+  })
+
+  test('comments are read, and the older builders and "targets" count', () => {
+    const text = `{ // workspace
+      "projects": { "a": { "targets": { "build": { "builder": "@angular-devkit/build-angular:browser" } } }, } }`
+    expect(withoutFontDownload(text)).toContain('"fonts":false')
+  })
+
+  test('another builder, or nothing to read, is left alone', () => {
+    expect(read(build('@nx/angular:application', {}))).toBeNull()
+    expect(withoutFontDownload('{}')).toBeNull()
+    expect(withoutFontDownload('not json')).toBeNull()
+  })
 })
