@@ -2,7 +2,7 @@
 
 Engineering Foundation Toolkit (EFT) helps developers, tech leads and platform teams inspect an existing JavaScript, TypeScript or Angular workspace. Find out which engineering controls have evidence behind them, where that evidence runs out, and what to investigate next.
 
-**v0.2 Community Edition is a release candidate.** Use a locally supplied tarball identified by its SHA-256 and source revision. No official registry release has been approved. The package offers a CLI and JSON reports. It does not expose a supported JavaScript library API.
+**v0.3 Community Edition is a release candidate.** Use a locally supplied tarball identified by its SHA-256 and source revision. No official registry release has been approved. The package offers a CLI and JSON reports. It does not expose a supported JavaScript library API.
 
 **Contributions are open** to issues and single-author pull requests from forks. Read [Privacy and reporting](PRIVACY.md) before posting. Use synthetic examples and share only your own identifying information. Automated checks on a fork pull request wait for maintainer approval. Submitting does not promise review time or merge. Start with [one control for one ecosystem](docs/community/ECOSYSTEMS.md).
 
@@ -15,7 +15,7 @@ Use Linux with readable procfs and a stable local tree. Node 24.24.0 on x86_64 i
 Set the two paths below. Compare the printed digest with the candidate record obtained through a trusted channel before installing. A digest identifies bytes and does not authenticate their source.
 
 ```sh
-archive=/absolute/path/to/engineering-foundation-0.2.0.tgz
+archive=/absolute/path/to/engineering-foundation-0.3.0.tgz
 target=/absolute/path/to/project
 sha256sum "$archive"
 ```
@@ -136,7 +136,7 @@ This Source Code Form is subject to the terms of the Mozilla Public License, v. 
 
 ## Corresponding source
 
-Obtain the matching MPL-2.0 source at no extra charge in the same delivery bundle as the CLI. Extract `source.zip` next to `engineering-foundation-0.2.0.tgz` and check both archives against `SHA256SUMS` with `sha256sum -c SHA256SUMS` before use. If you received only the executable, request the complete bundle from the distributor. See LICENSE in the source archive for the applicable terms.
+Obtain the matching MPL-2.0 source at no extra charge in the same delivery bundle as the CLI. Extract `source.zip` next to `engineering-foundation-0.3.0.tgz` and check both archives against `SHA256SUMS` with `sha256sum -c SHA256SUMS` before use. If you received only the executable, request the complete bundle from the distributor. See LICENSE in the source archive for the applicable terms.
 
 ## Find your path
 

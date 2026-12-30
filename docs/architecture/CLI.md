@@ -91,7 +91,7 @@ diagnostics and limitations. Policy is required for audit and plan only.
 An example for a readable empty directory follows.
 
 ```json
-{"schemaVersion":"1.0.0","toolVersion":"0.2.0","command":"detect","operationStatus":"completed","target":{"root":"."},"selection":{"execution":"full","presentation":"full"},"result":{"recognition":"unrecognized"},"diagnostics":[],"limitations":["unrecognized-workspace"]}
+{"schemaVersion":"1.0.0","toolVersion":"0.3.0","command":"detect","operationStatus":"completed","target":{"root":"."},"selection":{"execution":"full","presentation":"full"},"result":{"recognition":"unrecognized"},"diagnostics":[],"limitations":["unrecognized-workspace"]}
 ```
 
 Detect includes a workspace only when recognized. Missing version knowledge
@@ -126,7 +126,7 @@ The private tarball stages reachable tsc JavaScript, rewrites internal static
 imports, bundles the pinned runtime graph with licenses and ships both schemas.
 The CLI package version supplies artifact metadata. Build before using the
 development wrapper. See the root README for installation and smoke tests.
-The private 0.2.0 candidate is identified by source revision, Git tree and
+The private 0.3.0 candidate is identified by source revision, Git tree and
 archive SHA-256. Product version, schema IDs (`urn:eft:domain:v1` and
 `urn:eft:report:v1`) and Community version are independent. Pin all three
 when comparing reports. Future incompatible changes require explicit review.
