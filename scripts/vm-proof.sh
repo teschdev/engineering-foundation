@@ -80,10 +80,6 @@ guest 'set -eu
   echo "$PRETTY_NAME, kernel $(uname -r), $(bwrap --version), SELinux $(getenforce)"
   test "$(getenforce)" = Enforcing
   cd work/repo
-  status=0
   env TMPDIR="$HOME/work/tmp" PATH="$HOME/work/node/bin:$PATH" EFT_REQUIRE_SANDBOX=1 EFT_REQUIRE_LIMITS=1 \
     node node_modules/vitest/vitest.mjs run \
-    tests/sandbox.test.ts tests/setup-check.test.ts tests/setup-check-proofs.test.ts || status=$?
-  echo "SELinux denials:"
-  sudo ausearch -m avc -ts boot 2>/dev/null | tail -n 20 || true
-  exit $status'
+    tests/sandbox.test.ts tests/setup-check.test.ts tests/setup-check-proofs.test.ts'

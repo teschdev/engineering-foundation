@@ -40,11 +40,25 @@ turns off Docker's own confinement, so running `check` inside an ordinary contai
 | AlmaLinux 10.3 | 0.10.0 | Tests pass |
 | AlmaLinux 9.9 | 0.6.3 | Refused: bubblewrap too old |
 
-A container uses the kernel of the machine that runs it. So this shows that the programs and the
+A container uses the kernel of the machine that runs it. So the table above shows that the programs and the
 bubblewrap of these distributions work, and says nothing of their kernels, of **SELinux** as Fedora and
 RHEL enforce it, or of their defaults for user namespaces. A container has no systemd user session, so the
 limit on memory and processes was not tried there. RHEL itself was not run: AlmaLinux is rebuilt from its
 sources. openSUSE, Arch and others were not tried.
+
+### Virtual machines with SELinux
+
+The `machines` job starts the official cloud image of each system, with its own kernel and SELinux enforcing,
+and runs the same tests in it over SSH, the limit on memory and processes included.
+
+| System | Kernel | bubblewrap | Result |
+|---|---|---|---|
+| Fedora 45 Cloud | 7.2.11 | 0.13.1 | Tests pass |
+| AlmaLinux 10.3 | 6.12.0 | 0.10.0 | Tests pass |
+
+The tests build with stand-ins, so **no real Angular build ran under SELinux**. The files were in a folder of
+the home directory, on an ext4 disk added for the test: these images use other file systems, on which
+`setup apply` does not write. Other SELinux modes or policies, and users confined by it, were not tried.
 
 ## Power loss
 
