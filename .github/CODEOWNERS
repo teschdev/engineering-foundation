@@ -1,3 +1,29 @@
 # Engineering Foundation Toolkit (EFT)
 # Both owners cover every path, including this file.
 * @diegotesch @naufrago-na-net
+
+# Layer 1 Code and architecture
+/packages/ @diegotesch @naufrago-na-net
+/schemas/ @diegotesch @naufrago-na-net
+/scripts/boundaries.mts @diegotesch @naufrago-na-net
+/scripts/contracts.mts @diegotesch @naufrago-na-net
+
+# Layer 2 Lint, types and tests
+/eslint.config.mjs @diegotesch @naufrago-na-net
+/tsconfig*.json @diegotesch @naufrago-na-net
+/tests/ @diegotesch @naufrago-na-net
+
+# Layer 3 Verification
+/.github/ @diegotesch @naufrago-na-net
+/scripts/ @diegotesch @naufrago-na-net
+/package.json @diegotesch @naufrago-na-net
+/.node-version @diegotesch @naufrago-na-net
+/pnpm-workspace.yaml @diegotesch @naufrago-na-net
+/pnpm-lock.yaml @diegotesch @naufrago-na-net
+/README.md @diegotesch @naufrago-na-net
+/LICENSE @diegotesch @naufrago-na-net
+
+# Layer 4 Text and instructions
+/docs/ @diegotesch @naufrago-na-net
+/*.md @diegotesch @naufrago-na-net
+/.gitignore @diegotesch @naufrago-na-net
