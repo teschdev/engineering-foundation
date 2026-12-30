@@ -24,7 +24,7 @@ On 27 December 2026 the Product Owner, Diego Tesch Gramelich, opened intake for 
 | F | [Supply chain](COMMUNITY-SECURITY-MODEL.md#dependency-review), inventory and reviewed advisory delta |
 | G | [Entry paths](../../README.md#find-your-path), clean tracked links, trace to normative references |
 | H | [Review classes](../../GOVERNANCE.md#review-matrix), apply the highest effect |
-| I | [Rights](../../GOVERNANCE.md#proposals-and-rights), legal decision still required |
+| I | [Rights](../../GOVERNANCE.md#proposals-and-rights), no professional legal opinion, see the accepted risks |
 | J | Separate opening and release gates below |
 | K | [Fault detection](TESTING-GUIDE.md), PR experiments and limitations |
 | L | [Draft issues](BACKLOG.md), triage before publication |
@@ -64,17 +64,19 @@ Use these checks to assess readiness and repeat them after changes to safeguards
 - Intake. The maintainer reports that the private email channels, a test report through private vulnerability reporting and a conflict simulation with the backup reader worked as described. The review session did not observe these tests.
 - Rights. The maintainer confirms that no employment or client agreement gives another party rights over the project code. The one external commit on main has a matching sign-off.
 - Licensing and third party. Code is MPL-2.0, and documents whose header says so are CC BY 4.0. The packaged dependencies are permissive and ship their license files and notices. The conduct text adopts no external text. No marker of copied code was found, which does not prove originality.
-- Acceptance. The Product Owner, Diego Tesch Gramelich, gives final acceptance and accepts the risks below. Independent review is the code owner approval of the pull request that adds this record. Source visibility and the invitation to contribute stay as in the participation decision above.
+- Acceptance. The Product Owner, Diego Tesch Gramelich, gives final acceptance and accepts the risks below. Independent review is the code owner approval of the pull request that adds this record. The Product Owner keeps the repository public. That decision is separate from the invitation to contribute, which stays as in the participation decision above.
+- Revision and review. This record refers to revision b4bd9cb42d47e550c89f07400573967514d172a9. Reconsider it on the triggers listed under the participation decision.
 
 Accepted risks:
 
-1. One person reads the backup inbox and there is no third reviewer, so a case involving both may stall.
+1. One person reads the backup inbox and there is no third reviewer, so a case involving both may stall or expose sender metadata.
 2. The private channels use Gmail, with no specific international transfer instrument.
 3. A pull request can change its own workflow. Code owner review and manual approval of the run are the controls.
 4. The audit did not reach deleted history or cache contents.
-5. Seven early maintainer commits have no matching sign-off and are left as they are.
+5. Ten early commits by the maintainers, three of them merge commits, have no matching sign-off and are left as they are.
 6. No professional legal opinion was obtained.
-7. The approval on #57 was submitted by an AI assistant on the maintainer's instruction, although agents cannot approve under [governance](../../GOVERNANCE.md). This is recorded as an exception. Later approvals are made by a person.
+7. Agents cannot approve under [governance](../../GOVERNANCE.md). The approval on #57 was submitted by an AI assistant on the maintainer's instruction, and the approval on #50 states that it is an automated review and not a human code review. Both are recorded as exceptions. Later approvals are made by a person.
+8. No security backup is designated, so a report may wait while the security contact is unavailable.
 
 ## Before distribution
 
