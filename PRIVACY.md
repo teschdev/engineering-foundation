@@ -19,21 +19,21 @@ Português — O mantenedor está no Brasil. Para verificar e integrar seu pull 
 Use [private vulnerability reporting](SECURITY.md) for security issues. Share the minimum necessary information. Access to reports should be limited to authorized responders and backups. For conduct concerns, see the [conduct policy](CODE_OF_CONDUCT.md).
 
 - Security fallback — eft.security@gmail.com
-- Moderation — eft.privacy+conduct@gmail.com. Messages reach the same inbox as privacy requests. Replies may come from eft.privacy@gmail.com. For concerns involving the primary moderator, follow the replacement procedure below.
-- Backup for conflicts and appeals — the independent route is pending verification. Do not send reports to the backup while this notice applies. Google Forms is paused.
+- Moderation — eft.privacy+conduct@gmail.com. Messages reach the same inbox as privacy requests. Replies may come from eft.privacy@gmail.com. For concerns involving the primary moderator, use the backup below.
+- Backup for conflicts and appeals — eft.talkwithus@gmail.com. Only one person reads this inbox, and it is not the primary moderator. Use it when the primary moderator is involved and for appeals. Google Forms is paused.
 
 ### Conflicts and appeals
 
 Apply these rules before sending details, including in a privacy request that could reveal a report. Nobody may review their own decision. If both responders are involved, follow the replacement procedure below before sharing any details.
 
-- Primary moderator involved — follow the replacement procedure while the backup is unavailable. Avoid both the privacy inbox and its conduct alias.
+- Primary moderator involved — contact only the backup. Avoid both the privacy inbox and its conduct alias. If the backup is unavailable, follow the replacement procedure below.
 - Backup involved — contact only the primary moderator if independent.
 - Both involved or no independent recipient available — do not send case details to either responder. See the replacement procedure below.
-- Otherwise, use the primary channel for initial reports. For appeals, follow the replacement procedure until an independent reviewer is available. Never copy an involved person.
+- Otherwise, use the primary channel for initial reports. Send appeals to the backup. If the backup made or took part in the decision, follow the replacement procedure. Never copy an involved person.
 
 ### Requesting a replacement
 
-There is no verified independent replacement channel or standing third reviewer. The privacy inbox and conduct alias share access. Even a request through an intermediary exposes sender metadata to the primary moderator. Do not use either inbox to request a replacement when the primary moderator is involved.
+The backup is the only independent route and there is no standing third reviewer. The privacy inbox and conduct alias share access. Even a request through an intermediary exposes sender metadata to the primary moderator. Do not use either inbox to request a replacement when the primary moderator is involved.
 
 If the primary moderator is involved, only an independent backup with verified private access may coordinate a replacement. Otherwise the independent primary moderator may coordinate. A coordinator must confirm confidentiality, independence and a private contact before sharing that contact. If neither can act, nobody is authorized to coordinate. Internal review stays pending. Withhold details and do not post publicly. GitHub's [abuse reporting](https://docs.github.com/en/communities/maintaining-your-safety-on-github/reporting-abuse-or-spam) remains available for platform abuse.
 
