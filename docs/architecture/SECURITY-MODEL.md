@@ -66,7 +66,9 @@ Starting it:
 - It is started with an empty environment. Clearing only the build's environment leaves the person's
   variables readable inside the sandbox.
 - The check is refused when EFT runs as root. The sandbox drops every capability, has its own user,
-  network, process and IPC namespaces, and starts a new terminal session.
+  network, process and IPC namespaces, cannot make further user namespaces, and starts a new terminal
+  session.
+- Files left open by whoever called EFT are not passed on to it.
 - A system call filter refuses the kernel keyring calls through every call interface of the machine,
   including the 32-bit ones, and `/proc/keys` is hidden. It exists for x86-64 and arm64; elsewhere nothing
   is built.
@@ -76,7 +78,7 @@ What the build sees:
 - A temporary copy of the project, the system's `/usr` and the Node executable, the last two read-only,
   and an empty home. It does not see the person's files, the original directory or the EFT record. A Node
   installed outside `/usr` exposes nothing else, since its installation can hold registry tokens. The
-  `npmrc` files under `/usr` are hidden.
+  `npmrc` files of Node and npm in their usual places under `/usr` are hidden.
 - A new copy is made for each run and thrown away. Making it never follows a symbolic link and never hard
   links to the original; special files, links that lead outside the project, and a project larger than
   4 GiB or 500,000 entries once copied, stop the check.

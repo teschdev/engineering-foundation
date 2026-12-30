@@ -5,7 +5,16 @@
  * sandbox. The rules are those of the security model, under "Compilation check".
  */
 import { spawn } from 'node:child_process'
-import { closeSync, existsSync, lstatSync, mkdtempSync, openSync, readlinkSync, writeFileSync } from 'node:fs'
+import {
+  closeSync,
+  existsSync,
+  lstatSync,
+  mkdtempSync,
+  openSync,
+  readdirSync,
+  readlinkSync,
+  writeFileSync
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { copyProject, discard } from './copy.js'
@@ -64,11 +73,19 @@ export function sandboxArguments(copy: string, node: string, exists = existsSync
       : ['--ro-bind', path, path]
   })
   // Settings of a Node installed under /usr can hold registry tokens.
-  const hidden = ['/usr/etc/npmrc', '/usr/local/etc/npmrc', '/proc/keys'].flatMap((path) =>
+  const settings = [
+    '/usr/etc/npmrc',
+    '/usr/local/etc/npmrc',
+    '/usr/lib/node_modules/npm/npmrc',
+    '/usr/local/lib/node_modules/npm/npmrc',
+    '/usr/share/nodejs/npm/npmrc'
+  ]
+  const hidden = [...settings, '/proc/keys'].flatMap((path) =>
     exists(path) ? ['--ro-bind', '/dev/null', path] : []
   )
   return [
-    ...['--unshare-all', '--unshare-user', '--cap-drop', 'ALL', '--die-with-parent', '--new-session'],
+    ...['--unshare-all', '--unshare-user', '--disable-userns', '--cap-drop', 'ALL'],
+    ...['--die-with-parent', '--new-session'],
     ...['--clearenv', '--setenv', 'PATH', '/opt/node/bin:/usr/bin:/bin', '--setenv', 'HOME', '/tmp/home'],
     ...['--setenv', 'CI', '1', '--setenv', 'NG_CLI_ANALYTICS', 'false'],
     ...['--ro-bind', '/usr', '/usr', ...system],
@@ -92,10 +109,11 @@ function start(
   limits: Required<Limits>
 ): Promise<Ended> {
   const program = openSync(filter, 'r')
+  const nothing = openSync('/dev/null', 'r+')
   return new Promise<Ended>((resolve, reject) => {
     // An empty environment for bubblewrap itself: the first process inside is bubblewrap, and what
     // it was started with can be read there.
-    const child = spawn(bwrap, [...args], { env: {}, stdio: ['ignore', 'pipe', 'pipe', program] })
+    const child = spawn(bwrap, [...args], { env: {}, stdio: descriptors(program, nothing) })
     let kept = Buffer.alloc(0)
     const keep = (chunk: Buffer): void => {
       kept = Buffer.concat([kept, chunk]).subarray(-limits.outputBytes)
@@ -115,7 +133,25 @@ function start(
       clearTimeout(timer)
       resolve({ code, timedOut, output: printable(kept.toString('utf8')) })
     })
-  }).finally(() => closeSync(program))
+  }).finally(() => {
+    closeSync(program)
+    closeSync(nothing)
+  })
+}
+
+/**
+ * What the sandbox is started with. A shell or an editor can leave files open that this process
+ * inherited and would pass on, so every other open number is pointed at nothing.
+ */
+function descriptors(program: number, nothing: number): ('ignore' | 'pipe' | number)[] {
+  const stdio: ('ignore' | 'pipe' | number)[] = ['ignore', 'pipe', 'pipe', program]
+  for (const name of readdirSync('/proc/self/fd')) {
+    const open = Number(name)
+    if (open <= 3) continue
+    while (stdio.length < open) stdio.push('ignore')
+    stdio[open] = nothing
+  }
+  return stdio
 }
 
 /** What a build prints is its own to choose, so none of it may drive the terminal. */

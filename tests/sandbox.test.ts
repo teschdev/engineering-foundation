@@ -68,7 +68,14 @@ describe('where nothing is run', () => {
 
   test('settings of Node and the list of keys are hidden where they exist', () => {
     const args = sandboxArguments('/copy', '/node', () => true).join(' ')
-    for (const path of ['/usr/etc/npmrc', '/usr/local/etc/npmrc', '/proc/keys'])
+    for (const path of [
+      '/usr/etc/npmrc',
+      '/usr/local/etc/npmrc',
+      '/usr/lib/node_modules/npm/npmrc',
+      '/usr/local/lib/node_modules/npm/npmrc',
+      '/usr/share/nodejs/npm/npmrc',
+      '/proc/keys'
+    ])
       expect(args).toContain('--ro-bind /dev/null ' + path)
   })
 
@@ -78,6 +85,7 @@ describe('where nothing is run', () => {
     for (const flag of [
       '--unshare-all',
       '--unshare-user',
+      '--disable-userns',
       '--cap-drop ALL',
       '--new-session',
       '--die-with-parent'
@@ -278,6 +286,58 @@ describe.skipIf(!isolates)('inside the sandbox', { timeout: 60_000 }, () => {
     const project = temporary()
     symlinkSync('/etc', join(project, 'x'))
     expect(await runIsolated(project, ['-e', ''])).toMatchObject({ reason: 'link-outside-project' })
+  })
+
+  test('a file left open by whoever started EFT does not reach the build', async () => {
+    const outside = temporary({ secret: 'kept', log: 'kept' })
+    const project = temporary({
+      'probe.cjs': `const fs = require('fs')
+      try { console.log('read:' + fs.readFileSync(63, 'utf8')) } catch (e) { console.log(e.code) }
+      try { fs.writeSync(64, 'written') } catch (e) {}`
+    })
+    // Node opens its own files closed to children, so a shell has to leave these open.
+    const source = new URL('../packages/sandbox/src/index.ts', import.meta.url).href
+    const caller = temporary({
+      'call.mjs': `import { registerHooks } from 'node:module'
+      registerHooks({ resolve: (name, context, next) =>
+        next(name.startsWith('.') && name.endsWith('.js') ? name.slice(0, -3) + '.ts' : name, context) })
+      const { runIsolated } = await import(${JSON.stringify(source)})
+      console.log(JSON.stringify(await runIsolated(process.argv[2], ['probe.cjs'])))`
+    })
+    const called = spawnSync(
+      '/bin/bash',
+      [
+        '-c',
+        'exec 63<"$1" 64>>"$2"; exec "$3" "$4" "$5"',
+        'sh',
+        join(outside, 'secret'),
+        join(outside, 'log'),
+        process.execPath,
+        join(caller, 'call.mjs'),
+        project
+      ],
+      { encoding: 'utf8' }
+    )
+    expect(JSON.parse(called.stdout)).toMatchObject({ state: 'passed' })
+    expect(called.stdout).not.toContain('read:kept')
+    expect(readFileSync(join(outside, 'log'), 'utf8')).toBe('kept')
+  })
+
+  test('the build cannot make namespaces of its own', async () => {
+    const output = await probe(
+      `console.log(require('child_process').spawnSync('/usr/bin/unshare', ['-Ur', '/bin/true']).status === 0)`
+    )
+    expect(output).toBe('false\n')
+  })
+
+  test('throwing the copy away follows no link the build left in it', async () => {
+    const outside = temporary({ 'keep.txt': 'kept' })
+    const project = temporary({
+      'probe.cjs': `const fs = require('fs')
+      fs.mkdirSync('closed'); fs.symlinkSync(${JSON.stringify(outside)}, 'closed/out'); fs.chmodSync('closed', 0)`
+    })
+    expect((await runIsolated(project, ['probe.cjs'])).state).toBe('passed')
+    expect(readFileSync(join(outside, 'keep.txt'), 'utf8')).toBe('kept')
   })
 
   test('a bwrap of the project is never the one that runs', async () => {
