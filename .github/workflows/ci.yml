@@ -67,12 +67,18 @@ jobs:
       - run: node scripts/install-proof.mts
         env:
           EFT_DISPOSABLE_MACHINE: '1'
-  # The check on the other Ubuntu releases and on arm64.
+  # The check on the other Ubuntu releases and on arm64. `refused` is the reason it has to give where it
+  # cannot run; `allow` is what the README tells an administrator to do there.
   systems:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-22.04, ubuntu-24.04, ubuntu-22.04-arm, ubuntu-24.04-arm, ubuntu-26.04-arm]
+        include:
+          - { os: ubuntu-22.04, refused: bubblewrap-too-old }
+          - { os: ubuntu-22.04-arm, refused: bubblewrap-too-old }
+          - { os: ubuntu-24.04, refused: user-namespaces-restricted, allow: true }
+          - { os: ubuntu-24.04-arm, refused: user-namespaces-restricted, allow: true }
+          - { os: ubuntu-26.04-arm }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     steps:
@@ -86,10 +92,15 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install --yes bubblewrap keyutils
       - run: sudo loginctl enable-linger "$USER"
       - run: uname -rm && bwrap --version
-      - run: sysctl kernel.apparmor_restrict_unprivileged_userns; ls /etc/apparmor.d | grep -i bwrap; bwrap --unshare-all --unshare-user --ro-bind / / /usr/bin/true; echo exit $?
-        shell: bash {0}
       - run: corepack pnpm install --frozen-lockfile --ignore-scripts
-      - run: corepack pnpm exec vitest run tests/sandbox.test.ts tests/setup-check.test.ts tests/setup-check-proofs.test.ts
+      - if: matrix.refused
+        run: corepack pnpm exec vitest run tests/sandbox.test.ts -t 'says why it cannot run'
+        env:
+          EFT_EXPECT_REASON: ${{ matrix.refused }}
+      - if: matrix.allow
+        run: sudo cp docs/architecture/bwrap.apparmor /etc/apparmor.d/bwrap && sudo apparmor_parser -r /etc/apparmor.d/bwrap
+      - if: ${{ !matrix.refused || matrix.allow }}
+        run: corepack pnpm exec vitest run tests/sandbox.test.ts tests/setup-check.test.ts tests/setup-check-proofs.test.ts
         env:
           EFT_REQUIRE_SANDBOX: '1'
           EFT_REQUIRE_LIMITS: '1'

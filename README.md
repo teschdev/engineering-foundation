@@ -66,6 +66,12 @@ after you agree. See the [rules and limits](docs/architecture/SECURITY-MODEL.md#
 [five-minute walkthrough](docs/SAFE-APPLY-WALKTHROUGH.md), or see it catch a real template error in an
 [Angular project](docs/SAFE-APPLY-ANGULAR.md).
 
+`check` needs bubblewrap 0.8 or later, so Ubuntu 22.04, which ships 0.6, is not enough. Ubuntu 24.04 does
+not let bubblewrap create the sandbox. An administrator who accepts it can allow that with
+[this AppArmor profile](docs/architecture/bwrap.apparmor), which applies to every program that uses
+`/usr/bin/bwrap`: copy it to `/etc/apparmor.d/bwrap` and run
+`sudo apparmor_parser -r /etc/apparmor.d/bwrap`. EFT never changes it.
+
 For automation, capture the exit status before parsing. Keep reports outside the target.
 
 ```sh

@@ -4,7 +4,7 @@
  * that starts a process, and no passive command imports it. There is no way to run without the
  * sandbox. The rules are those of the security model, under "Compilation check".
  */
-import { spawn } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 import {
   closeSync,
   existsSync,
@@ -12,6 +12,7 @@ import {
   mkdtempSync,
   openSync,
   readdirSync,
+  readFileSync,
   readlinkSync,
   writeFileSync
 } from 'node:fs'
@@ -34,6 +35,8 @@ export type Unavailable =
   | 'runs-as-root'
   | 'bubblewrap-missing'
   | 'sandbox-cannot-start'
+  | 'bubblewrap-too-old'
+  | 'user-namespaces-restricted'
   | 'special-file'
   | 'link-outside-project'
   | 'project-too-large'
@@ -73,6 +76,28 @@ export function sandboxProgram(machine: Machine = here()): { bwrap: string } | {
   if (machine.uid <= 0) return { reason: 'runs-as-root' }
   const bwrap = bubblewrapPaths.find((path) => machine.exists(path))
   return bwrap ? { bwrap } : { reason: 'bubblewrap-missing' }
+}
+
+/**
+ * Why a sandbox that did not start did not, as far as it can be told: `version` is what
+ * `bwrap --version` printed, `restricted` what the AppArmor setting for user namespaces holds.
+ */
+export function whyNot(version: string, restricted: string): Unavailable {
+  const found = /(\d+)\.(\d+)/u.exec(version)
+  if (found && Number(found[1]) === 0 && Number(found[2]) < 8) return 'bubblewrap-too-old'
+  if (restricted.trim() === '1') return 'user-namespaces-restricted'
+  return 'sandbox-cannot-start'
+}
+
+function askWhy(bwrap: string): Unavailable {
+  const version = spawnSync(bwrap, ['--version'], { env: {}, encoding: 'utf8', timeout: 10_000 })
+  let restricted = ''
+  try {
+    restricted = readFileSync('/proc/sys/kernel/apparmor_restrict_unprivileged_userns', 'utf8')
+  } catch {
+    // A kernel without the setting.
+  }
+  return whyNot(version.stdout ?? '', restricted)
 }
 
 /** Everything the sandbox is made of. `copy` is the only thing of the person's that is in it. */
@@ -263,7 +288,7 @@ async function inScratch(
   // Nothing of the project runs here, so that a failure is the sandbox's and not the build's.
   const quick = { ...bounded, timeoutMs: Math.min(bounded.timeoutMs, 30_000) }
   const empty = await start(bwrap, [...sandbox, '-e', ''], filter, quick, cap, stop).catch(() => null)
-  if (empty?.code !== 0) return unavailable('sandbox-cannot-start', empty?.output)
+  if (empty?.code !== 0 && !stop.signal) return unavailable(askWhy(bwrap), empty?.output)
   if (stop.signal) return unavailable('interrupted')
   const ended = await start(bwrap, [...sandbox, ...args], filter, bounded, cap, stop)
   if (stop.signal) return unavailable('interrupted')

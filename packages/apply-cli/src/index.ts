@@ -167,6 +167,11 @@ const cannot: Record<string, string> = {
   'bubblewrap-missing': 'bubblewrap is not installed',
   'sandbox-cannot-start':
     'the sandbox did not start; bubblewrap 0.8 or later is needed, and the system has to allow it',
+  'bubblewrap-too-old':
+    'the bubblewrap installed is older than 0.8, the oldest that works; Ubuntu 22.04 ships 0.6',
+  'user-namespaces-restricted':
+    'this system restricts user namespaces with AppArmor, as Ubuntu 24.04 does, so bubblewrap cannot ' +
+    'make the sandbox; the README says what an administrator can do',
   'special-file': 'the project holds something that is not a file, a folder or a link',
   'link-outside-project': 'the project holds a link that leads outside it',
   'project-too-large': 'the project is too large to copy',

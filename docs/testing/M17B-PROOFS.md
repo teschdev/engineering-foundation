@@ -12,3 +12,16 @@ On the `ubuntu-26.04` runner image, bubblewrap 0.11.1 was installed and the stan
 
 Not tried: `dnf`, `zypper` and `pacman`, a `sudo` that asks for a password, and a package manager that
 stops to ask before installing.
+
+## Other Ubuntu releases and arm64
+
+The `systems` job of CI runs on GitHub runners.
+
+| Runner | Kernel | bubblewrap | Result |
+|---|---|---|---|
+| `ubuntu-26.04`, x86-64 (`verify`) | 7.0 | 0.11.1 | Works |
+| `ubuntu-26.04-arm` | 7.0 | 0.11.1 | Works |
+| `ubuntu-24.04`, x86-64 and arm64 | 7.0 | 0.9.0 | Refused: AppArmor restricts user namespaces. Works with the profile |
+| `ubuntu-22.04`, x86-64 and arm64 | 6.8 | 0.6.1 | Refused: bubblewrap too old |
+
+Not tried: other distributions, and 32-bit systems, where nothing is built.

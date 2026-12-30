@@ -28,6 +28,7 @@ import {
   runIsolated,
   sandboxArguments,
   sandboxProgram,
+  whyNot,
   type Machine
 } from '../packages/sandbox/src/index.js'
 import { system } from '../packages/apply-cli/src/check.js'
@@ -660,5 +661,22 @@ describe.skipIf(!limits)('under the limit', { timeout: 60_000 }, () => {
     const run = await system.run(project, [], plain, small)
     expect(run.state).not.toBe('passed')
     expect(run.output).not.toContain('took it all')
+  })
+})
+
+test('a sandbox that does not start is explained by the version first, then by the restriction', () => {
+  expect(whyNot('bubblewrap 0.6.1\n', '1\n')).toBe('bubblewrap-too-old')
+  expect(whyNot('bubblewrap 0.9.0\n', '1\n')).toBe('user-namespaces-restricted')
+  expect(whyNot('bubblewrap 0.9.0\n', '0\n')).toBe('sandbox-cannot-start')
+  expect(whyNot('bubblewrap 1.0\n', '')).toBe('sandbox-cannot-start')
+  expect(whyNot('', '')).toBe('sandbox-cannot-start')
+})
+
+// Set by CI on a system where the sandbox is known not to start: the reason has to be the true one.
+const expected = process.env['EFT_EXPECT_REASON']
+test.skipIf(!expected)('on this system the check says why it cannot run', async () => {
+  expect(await runIsolated(temporary(), ['-e', ''])).toMatchObject({
+    state: 'unavailable',
+    reason: expected
   })
 })

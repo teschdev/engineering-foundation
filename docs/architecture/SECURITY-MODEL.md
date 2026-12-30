@@ -122,7 +122,11 @@ What remains:
 - The build can read everything in the copy, including secrets kept in the project, and whatever else is
   under `/usr`, such as programs installed in `/usr/local` and their settings.
 - Installing bubblewrap changes the system and usually needs administrator rights.
-- bubblewrap 0.8 or later is needed. With an older one the sandbox does not start.
+- bubblewrap 0.8 or later is needed. With an older one, such as the 0.6 of Ubuntu 22.04, the sandbox does
+  not start, and the answer says so.
+- Where AppArmor restricts user namespaces, as on Ubuntu 24.04, the sandbox does not start and the answer
+  says so. An administrator can allow it with [this profile](bwrap.apparmor), which loosens that protection
+  for every program that uses `/usr/bin/bwrap`. EFT never changes it.
 - Interrupted with Ctrl-C or asked to end, EFT ends the build and deletes the copy. Killed outright, it
   leaves the copy in the temporary directory.
 - Fonts are not inlined, so what only that step would report is not seen. With a builder that is not
