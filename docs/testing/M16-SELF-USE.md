@@ -72,7 +72,7 @@ of row 8 were changed in code afterwards.
 | 9 | A newer Angular or TypeScript gets no answer, even when the option is on | Already planned | M18, not yet in the public roadmap |
 | 10 | A killed apply can leave a `.staged` file after restore | Corrected | No such file is made |
 | 11 | A stop between setting aside and publishing leaves the file missing, with the original beside it | Corrected | The file is never absent |
-| 12 | Nothing checks that the project still compiles after a change | A milestone of its own, before M18 | Not planned in detail, not authorized |
+| 12 | Nothing checks that the project still compiles after a change | A milestone of its own, before M18 | Experimental `setup check`, see [the M17A trials](M17A-TRIALS.md) |
 | 13 | A trailing comma, or another cause not analyzed, makes `setup` propose nothing | Trailing commas corrected | Other causes stay on the safe side |
 
 Writing in place also brought costs that the owner accepted: a stop during the write leaves the file half

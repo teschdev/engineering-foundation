@@ -271,6 +271,11 @@ async function compile(command: Command, io: Terminal): Promise<ExitCode> {
     io.out(
       'A build that needs the network, or files outside the project, fails here even if it works for you.'
     )
+  io.out(
+    builder.hasProduction(root)
+      ? 'Built for production, without downloading fonts.'
+      : 'No production configuration was found in angular.json: this was the default build.'
+  )
   io.out(line)
   if (earlier.attempt)
     try {

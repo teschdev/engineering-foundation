@@ -389,12 +389,40 @@ describe.skipIf(!isolates)('inside the sandbox', { timeout: 60_000 }, () => {
     })
   })
 
+  test('production is built where the project has it, whatever its default is', async () => {
+    const workspace = JSON.stringify({
+      projects: { app: { architect: { build: { configurations: { production: {} } } } } }
+    })
+    const project = temporary({ 'angular.json': workspace })
+    mkdirSync(join(project, 'node_modules/@angular/cli/bin'), { recursive: true })
+    writeFileSync(
+      join(project, 'node_modules/@angular/cli/bin/ng.js'),
+      `console.log(...process.argv.slice(2))`
+    )
+    expect((await system.run(project, [])).output).toBe('build --configuration=production\n')
+  })
+
+  test('the Angular build does not download fonts, and the project keeps its setting', async () => {
+    const workspace = JSON.stringify({
+      projects: { app: { architect: { build: { builder: '@angular/build:application' } } } }
+    })
+    const project = temporary({ 'angular.json': workspace })
+    mkdirSync(join(project, 'node_modules/@angular/cli/bin'), { recursive: true })
+    writeFileSync(
+      join(project, 'node_modules/@angular/cli/bin/ng.js'),
+      `console.log(require('fs').readFileSync('angular.json', 'utf8'))`
+    )
+    const run = await system.run(project, [])
+    expect(run.output).toContain('"fonts":false')
+    expect(readFileSync(join(project, 'angular.json'), 'utf8')).toBe(workspace)
+  })
+
   test('the Angular build sees the replaced content, and the project keeps its own', async () => {
     const project = temporary({ 'tsconfig.json': 'as it is' })
     mkdirSync(join(project, 'node_modules/@angular/cli/bin'), { recursive: true })
     writeFileSync(
       join(project, 'node_modules/@angular/cli/bin/ng.js'),
-      `console.log(process.argv[2], require('fs').readFileSync('tsconfig.json', 'utf8'))`
+      `console.log(...process.argv.slice(2), require('fs').readFileSync('tsconfig.json', 'utf8'))`
     )
     const content = new TextEncoder().encode('as it was')
     const run = await system.run(project, [{ path: 'tsconfig.json', content }])
