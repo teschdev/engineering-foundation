@@ -67,3 +67,27 @@ jobs:
       - run: node scripts/install-proof.mts
         env:
           EFT_DISPOSABLE_MACHINE: '1'
+  # The check on the other Ubuntu releases and on arm64.
+  systems:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, ubuntu-24.04, ubuntu-22.04-arm, ubuntu-24.04-arm, ubuntu-26.04-arm]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - run: sudo apt-get update && sudo apt-get install --yes bubblewrap keyutils
+      - run: sudo loginctl enable-linger "$USER"
+      - run: uname -rm && bwrap --version
+      - run: corepack pnpm install --frozen-lockfile --ignore-scripts
+      - run: corepack pnpm exec vitest run tests/sandbox.test.ts tests/setup-check.test.ts tests/setup-check-proofs.test.ts
+        env:
+          EFT_REQUIRE_SANDBOX: '1'
+          EFT_REQUIRE_LIMITS: '1'
