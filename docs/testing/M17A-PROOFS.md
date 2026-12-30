@@ -7,12 +7,13 @@ stop. The rules are in the [security model](../architecture/SECURITY-MODEL.md#co
 ## Proved by test
 
 In [`tests/setup-check-proofs.test.ts`](../../tests/setup-check-proofs.test.ts) the whole command runs,
-with the real sandbox, against a file that stands in for the Angular CLI.
+with the real sandbox, against a file that stands in for the Angular CLI. The change to compare is
+written straight into the record, as `apply` leaves it.
 
 | A build that | What happens |
 |---|---|
-| lists, writes or deletes in the project, the record folder or another folder, or opens a connection | None of it works. The only new file is the answer, beside the attempt in the record |
-| never ends | It is ended at the time limit. The answer is "could not check" and nothing is kept |
+| lists, reads, writes or deletes in the project, the record folder or a folder under `/var/tmp`, or connects to a service of the machine | None of it works. In those three places the only new file is the answer, beside the attempt |
+| never ends | It is ended at the time limit, which the test shortens; the command's is ten minutes. The answer is "could not check" and nothing is kept |
 | prints terminal sequences, a great deal of text, or a copy of the verdict | Control characters are replaced, only the last 30 lines are shown, each marked, and the verdict comes last |
 | leaves files behind or deletes them | The next build gets a new copy, and the project is untouched |
 
@@ -21,8 +22,8 @@ variables, capabilities, network, keyring or inherited files; no process survive
 files and size are limited when copying; the copy is deleted, also after Ctrl-C. The command's questions,
 refusals and comparison are in [`tests/setup-check.test.ts`](../../tests/setup-check.test.ts).
 
-CI runs these on Linux x86-64 with bubblewrap. Where the sandbox cannot start, such as for root, the
-tests that need it are skipped, except in CI, where they must run.
+CI runs these on Linux x86-64 with bubblewrap, and requires them: there, a machine that cannot run them
+fails. Elsewhere, such as for root, the tests that need the sandbox are skipped.
 
 ## Not stopped
 
