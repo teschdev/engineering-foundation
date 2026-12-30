@@ -30,7 +30,7 @@ An agent may prepare a contribution. The same rules, checks and review apply.
 
 Read [Privacy and reporting](PRIVACY.md) before sharing information. Confirm permission from employers, clients and other rights holders when relevant. Disclose material AI assistance, check its output yourself and keep confidential inputs private.
 
-Submit your work under [MPL-2.0](LICENSE). Read the [Developer Certificate of Origin 1.1](https://developercertificate.org/) and sign off each commit with `git commit -s` only if you can make that certification. No separate CLA is required. Retain third-party notices and identify the origin and license of reused material.
+Submit your work under [MPL-2.0](LICENSE). Documents whose SPDX header says `CC-BY-4.0` are the exception: submit changes to them under [CC BY 4.0](LICENSES/CC-BY-4.0.txt) and keep the header. Read the [Developer Certificate of Origin 1.1](https://developercertificate.org/) and sign off each commit with `git commit -s` only if you can make that certification. No separate CLA is required. Retain third-party notices and identify the origin and license of reused material.
 
 Your sign-off publishes your name and email in Git history. Before committing, check `git var GIT_AUTHOR_IDENT` and `git var GIT_COMMITTER_IDENT`. You can use your GitHub-provided noreply address. For your own latest unsigned commit use `git commit --amend --no-edit -s` before pushing. Never sign for someone else.
 
