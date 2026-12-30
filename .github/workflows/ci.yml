@@ -38,6 +38,10 @@ jobs:
           git show -s --format='commit=%H tree=%T parents=%P' HEAD
           git diff --check "$BASE" HEAD
           node scripts/community-check.mts "$BASE"
+      # The sandbox tests have to run here: without it they fail instead of being skipped.
+      - run: sudo apt-get update && sudo apt-get install --yes bubblewrap keyutils
       - run: corepack pnpm install --frozen-lockfile --ignore-scripts
       - run: corepack pnpm verify
+        env:
+          EFT_REQUIRE_SANDBOX: '1'
       - run: corepack pnpm package:check
