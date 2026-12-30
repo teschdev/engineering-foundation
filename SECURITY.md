@@ -4,7 +4,7 @@ Use [Report a vulnerability](https://github.com/teschdev/engineering-foundation/
 
 Once a confidential route is confirmed, report the EFT revision, environment, affected operation, impact, minimal synthetic reproduction and safe contact preference. Remove identifying paths, credentials and target reports. Do not test other people's systems.
 
-The security lead and designated backup handle confidential reports. See [Privacy and reporting](PRIVACY.md). No response time is guaranteed.
+The security contact, eft.security@gmail.com, handles confidential reports. No backup is designated. See [Privacy and reporting](PRIVACY.md). No response time is guaranteed.
 
 ## Response
 

@@ -45,11 +45,19 @@ The indexed link check resolves simple inline paths only. Its change list is adv
 Use these checks to assess readiness and repeat them after changes to safeguards or ownership.
 
 - [ ] Confirm private security intake, moderation and alternate contacts. Test reporting and conflicts. Complete contributor rights, conduct licensing and third-party review.
-- [ ] Appoint real eligible human owners. Prepare .github/CODEOWNERS with a general fallback first and more specific paths last for all four layers including itself. Verify syntax, access and path resolution. No assignments are assumed.
-- [ ] Resolve GOV-001. Verify effective branch protection and ruleset details on the destination. Keep the seven [human controls](../../GOVERNANCE.md). Require updated PRs, eligible independent and owner approvals, stale dismissal, review of the latest push, resolved conversations and required checks bound to trusted sources. Disallow bypass, direct or forced pushes and deletion. Demonstrate rejection of missing checks, stale approvals and unauthorized paths in an authorized environment.
-- [ ] Verify isolated fork execution and trusted policy enforcement. Record inaccessible controls separately. Test the path without secrets or elevated permissions.
-- [ ] Review all available refs, deleted history where accessible, tags, submodules, LFS, binaries, fixtures, reports, commercial references, logs, caches, artifacts, releases, issues, PRs and attachments. Check privacy, provenance, credentials and notices. Use only approved offline tools with synthetic controls and redacted results. Record versions, coverage, gaps and remediation. Never send private content to a scanner.
+- [x] Appoint real eligible human owners. Prepare .github/CODEOWNERS with a general fallback first and more specific paths last for all four layers including itself. Verify syntax, access and path resolution. No assignments are assumed.
+- [x] Resolve GOV-001. Verify effective branch protection and ruleset details on the destination. Keep the seven [human controls](../../GOVERNANCE.md). Require updated PRs, eligible independent and owner approvals, stale dismissal, review of the latest push, resolved conversations and required checks bound to trusted sources. Disallow bypass, direct or forced pushes and deletion. Demonstrate rejection of missing checks, stale approvals and unauthorized paths in an authorized environment.
+- [x] Verify isolated fork execution and trusted policy enforcement. Record inaccessible controls separately. Test the path without secrets or elevated permissions.
+- [x] Review all available refs, deleted history where accessible, tags, submodules, LFS, binaries, fixtures, reports, commercial references, logs, caches, artifacts, releases, issues, PRs and attachments. Check privacy, provenance, credentials and notices. Use only approved offline tools with synthetic controls and redacted results. Record versions, coverage, gaps and remediation. Never send private content to a scanner.
 - [ ] Obtain explicit risk disposition, independent review, final PO acceptance and separate visibility and invitation decisions.
+
+### Evidence, 30 December 2026
+
+- Owners. CODEOWNERS has a general fallback followed by paths for the four layers, with two owners.
+- Branch protection. The main ruleset is active with no bypass actor. It requires a pull request, code owner approval, approval of the latest push, stale dismissal, resolved conversations, verify, dco and CodeQL, and blocks deletion and forced pushes. Rejection was observed for a failing verify (#4), an unsigned commit (#75) and a direct push to main. On #78, a new commit dismissed an existing approval and the pull request returned to blocked.
+- Fork execution. The first external pull request (#57) waited for maintainer approval and ran with a read-only token and no secrets. The maintainer confirmed the Actions settings, which the review session could not read. A pull request can still change its own workflow, so code owner review remains the control.
+- History and records. Gitleaks 8.30.1, run offline after detecting a synthetic control, scanned all fetched refs, issue and pull request text, CI logs and the two CodeQL artifacts. The two findings are synthetic canaries in tests. No tags, releases, submodules, symlinks, binary files, attachments or company references were found. Commit metadata holds maintainer, contributor and platform addresses.
+- Gaps. Deleted history was not accessible. Caches were listed by the maintainer as CodeQL only and their contents were not inspected. The one CodeQL result, in the TypeScript adapter graph, was judged a false positive.
 
 ## Before distribution
 

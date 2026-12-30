@@ -1,6 +1,6 @@
 # External contribution threat model
 
-Protect source, user data, engineering evidence and human authority. This is a review model. Required evidence below describes what reviewers must obtain. A missing critical proof blocks the affected operation. Severity is prospective. H means high, C critical, M moderate. P denotes the owner, R independent review, Mnt authorized maintenance and S a security contact pending appointment. Escalate uncovered roles to the owner. Stop for newly identified high or critical risks.
+Protect source, user data, engineering evidence and human authority. This is a review model. Required evidence below describes what reviewers must obtain. A missing critical proof blocks the affected operation. Severity is prospective. H means high, C critical, M moderate. P denotes the owner, R independent review, Mnt authorized maintenance and S the security contact. Escalate uncovered roles to the owner. Stop for newly identified high or critical risks.
 
 | Asset and boundary | Scenario and impact | Severity and owner | Prevention | Detection and evidence | Residual and stop condition |
 |---|---|---|---|---|---|
