@@ -62,7 +62,8 @@ jobs:
           package-manager-cache: false
       - run: corepack pnpm install --frozen-lockfile --ignore-scripts
       - run: corepack pnpm package:build
-      - run: sudo apt-get update && sudo apt-get remove --yes bubblewrap
+      # Only this package is taken away: with apt, what depends on it on the runner would go too.
+      - run: sudo apt-get update && { ! test -e /usr/bin/bwrap || sudo dpkg --remove --force-depends bubblewrap; }
       - run: node scripts/install-proof.mts
         env:
           EFT_DISPOSABLE_MACHINE: '1'
