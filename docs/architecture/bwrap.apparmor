@@ -1,9 +1,0 @@
-# Lets bubblewrap create user namespaces where AppArmor restricts them, such as Ubuntu 24.04.
-# It applies to every program that runs /usr/bin/bwrap, not only to EFT.
-abi <abi/4.0>,
-include <tunables/global>
-
-profile bwrap /usr/bin/bwrap flags=(unconfined) {
-  userns,
-  include if exists <local/bwrap>
-}

@@ -67,10 +67,18 @@ after you agree. See the [rules and limits](docs/architecture/SECURITY-MODEL.md#
 [Angular project](docs/SAFE-APPLY-ANGULAR.md).
 
 `check` needs bubblewrap 0.8 or later, so Ubuntu 22.04, which ships 0.6, is not enough. Ubuntu 24.04 does
-not let bubblewrap create the sandbox. An administrator who accepts it can allow that with
-[this AppArmor profile](docs/architecture/bwrap.apparmor), which applies to every program that uses
-`/usr/bin/bwrap`: copy it to `/etc/apparmor.d/bwrap` and run
-`sudo apparmor_parser -r /etc/apparmor.d/bwrap`. EFT never changes it.
+not let bubblewrap create the sandbox. Ubuntu has a profile for that, `bwrap-userns-restrict`, which lets
+bubblewrap create it and takes the privileges away from what runs inside. It still loosens a protection
+of the system, for anything that uses `/usr/bin/bwrap`, so it is an administrator's decision; EFT never
+does it:
+
+```sh
+sudo apt-get install apparmor-profiles
+sudo cp --no-clobber /usr/share/apparmor/extra-profiles/bwrap-userns-restrict /etc/apparmor.d/
+sudo apparmor_parser -r /etc/apparmor.d/bwrap-userns-restrict
+```
+
+To undo it: `sudo apparmor_parser -R /etc/apparmor.d/bwrap-userns-restrict`, then delete that file.
 
 For automation, capture the exit status before parsing. Keep reports outside the target.
 

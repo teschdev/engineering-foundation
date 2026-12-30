@@ -93,12 +93,19 @@ jobs:
       - run: sudo loginctl enable-linger "$USER"
       - run: uname -rm && bwrap --version
       - run: corepack pnpm install --frozen-lockfile --ignore-scripts
+      # The output is read, because a step where the test was skipped would pass too.
       - if: matrix.refused
-        run: corepack pnpm exec vitest run tests/sandbox.test.ts -t 'says why it cannot run'
+        shell: bash
+        run: |
+          corepack pnpm exec vitest run tests/sandbox.test.ts -t 'says why it cannot run' | tee refused.log
+          grep -q '1 passed' refused.log
         env:
           EFT_EXPECT_REASON: ${{ matrix.refused }}
       - if: matrix.allow
-        run: sudo cp docs/architecture/bwrap.apparmor /etc/apparmor.d/bwrap && sudo apparmor_parser -r /etc/apparmor.d/bwrap
+        run: |
+          sudo apt-get install --yes apparmor-profiles
+          sudo cp /usr/share/apparmor/extra-profiles/bwrap-userns-restrict /etc/apparmor.d/
+          sudo apparmor_parser -r /etc/apparmor.d/bwrap-userns-restrict
       - if: ${{ !matrix.refused || matrix.allow }}
         run: corepack pnpm exec vitest run tests/sandbox.test.ts tests/setup-check.test.ts tests/setup-check-proofs.test.ts
         env:

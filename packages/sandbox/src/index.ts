@@ -80,16 +80,19 @@ export function sandboxProgram(machine: Machine = here()): { bwrap: string } | {
 
 /**
  * Why a sandbox that did not start did not, as far as it can be told: `version` is what
- * `bwrap --version` printed, `restricted` what the AppArmor setting for user namespaces holds.
+ * `bwrap --version` printed, `restricted` what the AppArmor setting for user namespaces holds, and
+ * `said` what bubblewrap printed. The setting stays on where a profile lets bubblewrap through, so the
+ * restriction is blamed only when a permission was refused.
  */
-export function whyNot(version: string, restricted: string): Unavailable {
+export function whyNot(version: string, restricted: string, said: string): Unavailable {
   const found = /^bubblewrap (\d{1,4})\.(\d{1,4})/u.exec(version)
   if (found && Number(found[1]) === 0 && Number(found[2]) < 8) return 'bubblewrap-too-old'
-  if (restricted.trim() === '1') return 'user-namespaces-restricted'
+  if (restricted.trim() === '1' && /^bwrap: .*(?:not permitted|Permission denied)/mu.test(said))
+    return 'user-namespaces-restricted'
   return 'sandbox-cannot-start'
 }
 
-function askWhy(bwrap: string): Unavailable {
+function askWhy(bwrap: string, said: string): Unavailable {
   const version = spawnSync(bwrap, ['--version'], { env: {}, encoding: 'utf8', timeout: 10_000 })
   let restricted = ''
   try {
@@ -97,7 +100,7 @@ function askWhy(bwrap: string): Unavailable {
   } catch {
     // A kernel without the setting.
   }
-  return whyNot(version.stdout ?? '', restricted)
+  return whyNot(version.stdout ?? '', restricted, said)
 }
 
 /** Everything the sandbox is made of. `copy` is the only thing of the person's that is in it. */
@@ -288,7 +291,7 @@ async function inScratch(
   // Nothing of the project runs here, so that a failure is the sandbox's and not the build's.
   const quick = { ...bounded, timeoutMs: Math.min(bounded.timeoutMs, 30_000) }
   const empty = await start(bwrap, [...sandbox, '-e', ''], filter, quick, cap, stop).catch(() => null)
-  if (empty?.code !== 0 && !stop.signal) return unavailable(askWhy(bwrap), empty?.output)
+  if (empty?.code !== 0 && !stop.signal) return unavailable(askWhy(bwrap, empty?.output ?? ''), empty?.output)
   if (stop.signal) return unavailable('interrupted')
   const ended = await start(bwrap, [...sandbox, ...args], filter, bounded, cap, stop)
   if (stop.signal) return unavailable('interrupted')

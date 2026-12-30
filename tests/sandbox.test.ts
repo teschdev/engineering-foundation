@@ -665,11 +665,16 @@ describe.skipIf(!limits)('under the limit', { timeout: 60_000 }, () => {
 })
 
 test('a sandbox that does not start is explained by the version first, then by the restriction', () => {
-  expect(whyNot('bubblewrap 0.6.1\n', '1\n')).toBe('bubblewrap-too-old')
-  expect(whyNot('bubblewrap 0.9.0\n', '1\n')).toBe('user-namespaces-restricted')
-  expect(whyNot('bubblewrap 0.9.0\n', '0\n')).toBe('sandbox-cannot-start')
-  expect(whyNot('bubblewrap 1.0\n', '')).toBe('sandbox-cannot-start')
-  expect(whyNot('', '')).toBe('sandbox-cannot-start')
+  const refused = 'bwrap: loopback: Failed RTM_NEWADDR: Operation not permitted\n'
+  expect(whyNot('bubblewrap 0.6.1\n', '1\n', refused)).toBe('bubblewrap-too-old')
+  expect(whyNot('bubblewrap 0.9.0\n', '1\n', refused)).toBe('user-namespaces-restricted')
+  expect(whyNot('bubblewrap 0.9.0\n', '1\n', 'bwrap: setting up uid map: Permission denied\n')).toBe(
+    'user-namespaces-restricted'
+  )
+  // The setting stays on where a profile lets bubblewrap through: another failure is not blamed on it.
+  expect(whyNot('bubblewrap 0.11.1\n', '1\n', '')).toBe('sandbox-cannot-start')
+  expect(whyNot('bubblewrap 0.9.0\n', '0\n', refused)).toBe('sandbox-cannot-start')
+  expect(whyNot('', '', '')).toBe('sandbox-cannot-start')
 })
 
 // Set by CI on a system where the sandbox is known not to start: the reason has to be the true one.
