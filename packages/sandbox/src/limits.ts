@@ -18,7 +18,7 @@ export interface Cap {
 }
 
 const gib = 1024 ** 3
-/** Half of the machine, and no less than what an Angular build commonly needs. */
+/** Half of the machine, or 2 GiB if that is more, which an Angular build commonly needs. */
 export const buildCap = (total = totalmem()): Cap => ({
   memoryBytes: Math.max(2 * gib, Math.floor(total / 2 / gib) * gib),
   processes: 1024
@@ -58,9 +58,10 @@ export function capped(
   }
 }
 
-/** What the group of the shell that reads it allows. */
+/** What the group of the shell that reads it allows. Without swap accounting the last file is not there. */
 const readGroup =
-  'group=/sys/fs/cgroup$(cut -d: -f3 /proc/self/cgroup); cat "$group/memory.max" "$group/pids.max"'
+  'group=/sys/fs/cgroup$(cut -d: -f3 /proc/self/cgroup)\n' +
+  'cat "$group/memory.max" "$group/pids.max" "$group/memory.swap.max"'
 
 /**
  * The cap, when this machine applies it, or null. A systemd that accepts a property can still not
@@ -76,5 +77,5 @@ export async function availableCap(cap: Cap = buildCap()): Promise<Cap | null> {
     child.on('error', () => resolve(''))
     child.on('close', (code) => resolve(code === 0 ? text : ''))
   })
-  return output === `${cap.memoryBytes}\n${cap.processes}\n` ? cap : null
+  return output === `${cap.memoryBytes}\n${cap.processes}\n0\n` ? cap : null
 }

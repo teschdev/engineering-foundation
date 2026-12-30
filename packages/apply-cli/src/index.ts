@@ -247,8 +247,8 @@ async function compile(command: Command, io: Terminal): Promise<ExitCode> {
       '  - it gets a temporary copy, with no network and none of your files outside it;',
       cap
         ? `  - it can use at most ${limit}. Processors are not limited.`
-        : '  - memory and processes are not limited here, for lack of a systemd user session, so a hostile ' +
-          'build can slow or stop the machine.'
+        : '  - memory and processes are not limited here, as no limit could be set (it takes a systemd user ' +
+          'session), so a hostile build can slow or stop the machine.'
     ].join('\n')
   )
   if ((await io.ask('Type "check" to continue: ')) !== 'check') {
@@ -301,11 +301,11 @@ async function compile(command: Command, io: Terminal): Promise<ExitCode> {
           ? 'Stopped building: it builds without the changes and not with them. Fix the code, or run restore.'
           : 'Did not build before the changes, and does not with them.'
     if (!builds) for (const row of after.output.trimEnd().split('\n').slice(-30)) io.out('  | ' + row)
+    // Said even when it built without the changes: the limit can be what stopped it with them.
+    if (!builds && cap) io.out(`The build had at most ${limit}: one that needs more fails here.`)
     if (!builds && before?.state !== 'passed')
       io.out(
-        'A build that needs the network, or files outside the project' +
-          (cap ? `, or more than ${limit},` : ',') +
-          ' fails here even if it works for you.'
+        'A build that needs the network, or files outside the project, fails here even if it works for you.'
       )
     io.out(
       of +
