@@ -1,7 +1,16 @@
 // SPDX-License-Identifier: MPL-2.0
 import { existsSync, lstatSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { install, installCommand, runIsolated, sandboxProgram, type Limits, type Run } from '@eft/sandbox'
+import {
+  availableCap,
+  type Cap,
+  install,
+  installCommand,
+  runIsolated,
+  sandboxProgram,
+  type Limits,
+  type Run
+} from '@eft/sandbox'
 import { parse } from 'jsonc-parser'
 
 /** The Angular CLI as the project installed it. Nothing else of the project is started. */
@@ -113,9 +122,16 @@ export interface Builder {
   projects(root: string): Workspace
   /** Why no build can be run on this machine, or null. */
   unavailable(): string | null
+  /** The limit on memory and processes this machine applies to a build, or null. */
+  cap(): Promise<Cap | null>
   installCommand(): string[] | null
   install(command: readonly string[]): boolean
-  run(root: string, replace: NonNullable<Limits['replace']>, application: Application): Promise<Run>
+  run(
+    root: string,
+    replace: NonNullable<Limits['replace']>,
+    application: Application,
+    cap: Cap | null
+  ): Promise<Run>
   /** Ends this process with the signal that interrupted a build. */
   raise(signal: NodeJS.Signals): void
 }
@@ -127,16 +143,17 @@ export const system: Builder = {
     const found = sandboxProgram()
     return 'reason' in found ? found.reason : null
   },
+  cap: () => availableCap(),
   installCommand: () => installCommand(),
   install,
-  run: (root, replace, { name, production }) => {
+  run: (root, replace, { name, production }, cap) => {
     // As a bare word, `help` is read as a request for help, which succeeds. As `--project=`, a name such as
     // `123` is read as a number, which matches no project.
     const args = [
       name === 'help' ? '--project=help' : name,
       ...(production ? ['--configuration=production'] : [])
     ]
-    return runIsolated(root, [ng, 'build', ...args], { replace: offline(root, replace) })
+    return runIsolated(root, [ng, 'build', ...args], { replace: offline(root, replace), cap })
   },
   raise: (signal) => void process.kill(process.pid, signal)
 }
@@ -148,13 +165,14 @@ export async function build(
   root: string,
   replace: NonNullable<Limits['replace']>,
   application: Application,
+  cap: Cap | null,
   /** Said before the line, to tell the applications of a workspace apart. */
   of: string
 ): Promise<Run> {
   io.out(
     of + (replace.length ? 'Building without the changes of EFT...' : 'Building the project as it is...')
   )
-  const result = await builder.run(root, replace, application)
+  const result = await builder.run(root, replace, application, cap)
   if (result.leftover)
     io.out(`A copy of the project could not be deleted. Delete it yourself: ${result.leftover}`)
   if (result.signal) builder.raise(result.signal)
