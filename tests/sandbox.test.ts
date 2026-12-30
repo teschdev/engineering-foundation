@@ -349,6 +349,38 @@ describe.skipIf(!isolates)('inside the sandbox', { timeout: 60_000 }, () => {
     }
   })
 
+  test('Ctrl-C at the terminal does not stop the deletion half way', async () => {
+    const project = temporary({
+      'probe.cjs': `const fs = require('fs')
+      for (let i = 0; i < 40000; i++) fs.writeFileSync('f' + i, '')`
+    })
+    const scratch = temporary()
+    const source = new URL('../packages/sandbox/src/index.ts', import.meta.url).href
+    const caller = temporary({
+      'call.mjs': `import { registerHooks } from 'node:module'
+      registerHooks({ resolve: (name, context, next) =>
+        next(name.startsWith('.') && name.endsWith('.js') ? name.slice(0, -3) + '.ts' : name, context) })
+      const { runIsolated } = await import(${JSON.stringify(source)})
+      const run = await runIsolated(process.argv[2], ['probe.cjs'])
+      console.log(run.reason + ' ' + run.signal + ' ' + run.leftover)`
+    })
+    // A group of its own, so that the signal reaches it as from a terminal and reaches nothing else.
+    const child = spawn(process.execPath, [join(caller, 'call.mjs'), project], {
+      detached: true,
+      env: { ...process.env, TMPDIR: scratch }
+    })
+    let out = ''
+    child.stdout.on('data', (data: Buffer) => (out += data.toString()))
+    const ended = new Promise((done) => child.on('close', done))
+    const copy = (): string => join(scratch, readdirSync(scratch)[0] ?? '', 'copy')
+    while (!existsSync(join(copy(), 'f39999'))) await new Promise((done) => setTimeout(done, 1))
+    while (existsSync(join(copy(), 'f0'))) await new Promise((done) => setTimeout(done, 1))
+    process.kill(-child.pid!, 'SIGINT')
+    await ended
+    expect(out).toBe('interrupted SIGINT undefined\n')
+    expect(readdirSync(scratch)).toEqual([])
+  })
+
   test('a build that the system ends is not a build that failed', async () => {
     const project = temporary({ 'probe.cjs': `process.kill(process.pid, 'SIGKILL')` })
     expect(await runIsolated(project, ['probe.cjs'])).toMatchObject({
