@@ -67,3 +67,77 @@ jobs:
       - run: node scripts/install-proof.mts
         env:
           EFT_DISPOSABLE_MACHINE: '1'
+  # The check on the other Ubuntu releases and on arm64. `refused` is the reason it has to give where it
+  # cannot run; `allow` is what the README tells an administrator to do there.
+  systems:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-22.04, refused: bubblewrap-too-old }
+          - { os: ubuntu-22.04-arm, refused: bubblewrap-too-old }
+          - { os: ubuntu-24.04, refused: user-namespaces-restricted, allow: true }
+          - { os: ubuntu-24.04-arm, refused: user-namespaces-restricted, allow: true }
+          - { os: ubuntu-26.04-arm }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - run: sudo apt-get update && sudo apt-get install --yes bubblewrap keyutils
+      - run: sudo loginctl enable-linger "$USER"
+      - run: uname -rm && bwrap --version
+      - run: corepack pnpm install --frozen-lockfile --ignore-scripts
+      # The output is read, because a step where the test was skipped would pass too.
+      - if: matrix.refused
+        shell: bash
+        run: |
+          corepack pnpm exec vitest run tests/sandbox.test.ts -t 'says why it cannot run' | tee refused.log
+          grep -q '1 passed' refused.log
+        env:
+          EFT_EXPECT_REASON: ${{ matrix.refused }}
+      - if: matrix.allow
+        run: |
+          sudo apt-get install --yes apparmor-profiles
+          sudo cp /usr/share/apparmor/extra-profiles/bwrap-userns-restrict /etc/apparmor.d/
+          sudo apparmor_parser -r /etc/apparmor.d/bwrap-userns-restrict
+      - if: ${{ !matrix.refused || matrix.allow }}
+        run: corepack pnpm exec vitest run tests/sandbox.test.ts tests/setup-check.test.ts tests/setup-check-proofs.test.ts
+        env:
+          EFT_REQUIRE_SANDBOX: '1'
+          EFT_REQUIRE_LIMITS: '1'
+  # The check in other distributions. These are containers on the kernel of the runner, so they show
+  # their bubblewrap and programs, not their kernel or their SELinux.
+  distributions:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { image: 'fedora:latest' }
+          - { image: 'debian:13' }
+          - { image: 'debian:12' }
+          - { image: 'almalinux:10' }
+          - { image: 'almalinux:9', refused: bubblewrap-too-old }
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - run: corepack pnpm install --frozen-lockfile --ignore-scripts
+      # The restriction of the runner's Ubuntu is not one of the distribution in the container.
+      - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - run: mkdir "$RUNNER_TEMP/work"
+      - run: >-
+          docker run --rm --privileged -v "$PWD:/repo:ro" -v "$RUNNER_TEMP/work:/work"
+          -v "$(dirname "$(dirname "$(command -v node)")"):/node:ro"
+          "${{ matrix.image }}" sh /repo/scripts/distro-proof.sh "${{ matrix.refused }}"

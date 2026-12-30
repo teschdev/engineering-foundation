@@ -66,6 +66,22 @@ after you agree. See the [rules and limits](docs/architecture/SECURITY-MODEL.md#
 [five-minute walkthrough](docs/SAFE-APPLY-WALKTHROUGH.md), or see it catch a real template error in an
 [Angular project](docs/SAFE-APPLY-ANGULAR.md).
 
+`check` needs bubblewrap 0.8 or later, so Ubuntu 22.04 and RHEL 9 and its rebuilds, which ship 0.6, are not
+enough. Its tests pass on Ubuntu 26.04, and in privileged containers of Fedora, Debian 12 and 13 and AlmaLinux 10;
+[what was tried](docs/testing/M17B-PROOFS.md#other-distributions) says what that leaves out. Ubuntu 24.04 does
+not let bubblewrap create the sandbox. Ubuntu has a profile for that, `bwrap-userns-restrict`, which lets
+bubblewrap create it and takes the privileges away from what runs inside. It still loosens a protection
+of the system, for anything that uses `/usr/bin/bwrap`, and the profile itself warns that it can break
+some uses of bubblewrap, so it is an administrator's decision; EFT never does it:
+
+```sh
+sudo apt-get install apparmor-profiles
+sudo cp --no-clobber /usr/share/apparmor/extra-profiles/bwrap-userns-restrict /etc/apparmor.d/
+sudo apparmor_parser -r /etc/apparmor.d/bwrap-userns-restrict
+```
+
+To undo it: `sudo apparmor_parser -R /etc/apparmor.d/bwrap-userns-restrict`, then delete that file. Undo only what you added: if the file was already there, leave it.
+
 For automation, capture the exit status before parsing. Keep reports outside the target.
 
 ```sh

@@ -61,6 +61,22 @@ project names and whether each build passed, or why it was not run. It is the on
 The sandbox is [bubblewrap](https://github.com/containers/bubblewrap), from the Linux distribution. Each
 rule below is required, and the implementation needs a test that fails without it.
 
+### Why bubblewrap, and what was not chosen
+
+bubblewrap starts without a service and without administrator rights once installed, is packaged by the
+distributions, and does only what its arguments say. The alternatives were weighed again on 2026-12-30,
+when Ubuntu 24.04 turned out not to let it start:
+
+| Alternative | Why not |
+|---|---|
+| Docker | Needs a service with administrator rights, and whoever can use it has them in practice |
+| Podman without root | Relies on the user namespaces that Ubuntu restricts; not tried there |
+| A virtual machine | Isolates more, and is far heavier to install and keep |
+| Run without isolation where it cannot start | Rejected by ADR-030 |
+
+The Product Owner kept bubblewrap, with the restriction of Ubuntu 24.04 left to the person's administrator
+and documented. Another kind of sandbox would be a milestone of its own.
+
 Starting it:
 
 - `bwrap`, and the programs used to install it, are run from fixed system paths, never found through
@@ -122,7 +138,12 @@ What remains:
 - The build can read everything in the copy, including secrets kept in the project, and whatever else is
   under `/usr`, such as programs installed in `/usr/local` and their settings.
 - Installing bubblewrap changes the system and usually needs administrator rights.
-- bubblewrap 0.8 or later is needed. With an older one the sandbox does not start.
+- bubblewrap 0.8 or later is needed. With an older one, such as the 0.6 of Ubuntu 22.04 and of RHEL 9, the
+  sandbox does not start, and the answer says so.
+- Where AppArmor restricts user namespaces, as on Ubuntu 24.04, the sandbox does not start and the answer
+  says so. An administrator can allow it with the `bwrap-userns-restrict` profile that Ubuntu ships, which
+  lets any local program get a user namespace through `/usr/bin/bwrap`, without privileges inside it. That
+  weakens the protection of the system. The README says how to do and undo it. EFT never changes it.
 - Interrupted with Ctrl-C or asked to end, EFT ends the build and deletes the copy. Killed outright, it
   leaves the copy in the temporary directory.
 - Fonts are not inlined, so what only that step would report is not seen. With a builder that is not
