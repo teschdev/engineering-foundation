@@ -45,3 +45,34 @@ bubblewrap of these distributions work, and says nothing of their kernels, of **
 RHEL enforce it, or of their defaults for user namespaces. A container has no systemd user session, so the
 limit on memory and processes was not tried there. RHEL itself was not run: AlmaLinux is rebuilt from its
 sources. openSUSE, Arch and others were not tried.
+
+## Power loss
+
+`scripts/power-loss.mts`, the `power` job of CI, starts a virtual machine with an ext4 disk, runs
+`setup apply` or `setup restore` through the same code the command uses, and kills the emulator at a chosen
+moment. It then starts the machine again, looks at the file and the record, removes the lock as a person
+would, and restores.
+
+| Cut | The file holds | Record | Restoring gives back the original |
+|---|---|---|---|
+| `apply`, before the first byte | The original | One unfinished attempt | Yes |
+| `apply`, half written | The original, or half written | One unfinished attempt | Yes |
+| `apply`, half written and already on disk | Half written | One unfinished attempt | Yes |
+| `apply`, written and flushed | The new content | One unfinished attempt | Yes |
+| `apply`, finished | The new content | Closed | Yes |
+| `restore`, before the first byte | The changed content | Unfinished | Yes |
+| `restore`, half written and already on disk | Half written | Unfinished | Yes |
+| `restore`, written and flushed | The original | Unfinished | Already there |
+| `restore`, finished | The original | Closed | Already there |
+
+Tried by hand on 2026-12-30, each of these removals makes the job fail: the `fsync` of the written file
+(the new content is gone after the cut), the `fsync` of the record files (the record cannot be read) and the
+`fsync` of the record folders (a step is lost, and restoring says it left the file as it is). Other removals
+were not tried.
+
+The cut stops the machine: what its system had not sent to the virtual disk is lost. Everything the disk had
+received is kept, whether or not the system asked it to be made permanent. So the job shows that the data
+left the system's memory, **not that a drive with a cache of its own keeps it**: it would not notice a
+missing order to empty that cache. A real computer was not tried. Also not tried: cuts between these
+moments, restoring a file that had been deleted, `setup clean`, `setup check`, a file system mounted with
+other options than the defaults, and whether the lock file survives (a person removes it either way).

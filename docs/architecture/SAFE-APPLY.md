@@ -77,7 +77,9 @@ writing. A missing file is created again, readable by its owner alone.
   is.
 - Case-insensitive filesystems are not covered.
 - A digest detects damage, not deliberate tampering by someone with access to the record.
-- Durability is requested with `fsync`; power loss was not exercised.
+- Durability is requested with `fsync`. A virtual machine has its power cut while `apply` and `restore`
+  write, which is [what was tried and what was not](../testing/M17B-PROOFS.md#power-loss). A drive that loses
+  its own cache was not.
 
 ## Cleaning the record
 
