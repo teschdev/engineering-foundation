@@ -1,0 +1,164 @@
+// SPDX-License-Identifier: MPL-2.0
+/**
+ * Runs code of a project inside bubblewrap, on a copy that is thrown away. It is the only module
+ * that starts a process, and no passive command imports it. There is no way to run without the
+ * sandbox. The rules are those of the security model, under "Compilation check".
+ */
+import { spawn } from 'node:child_process'
+import { closeSync, existsSync, lstatSync, mkdtempSync, openSync, readlinkSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { copyProject, discard } from './copy.js'
+import { hasFilter, keyringFilter } from './filter.js'
+
+export { copyProject, keyringFilter }
+
+/** Never found through `PATH`: a project can put its own program there. */
+export const bubblewrapPaths = ['/usr/bin/bwrap', '/bin/bwrap'] as const
+
+export type Unavailable =
+  | 'unsupported-platform'
+  | 'unsupported-architecture'
+  | 'runs-as-root'
+  | 'bubblewrap-missing'
+  | 'sandbox-cannot-start'
+  | 'special-file'
+  | 'link-outside-project'
+  | 'timed-out'
+
+export type Run =
+  | { readonly state: 'passed' | 'failed'; readonly output: string }
+  /** Nothing is known about the build. */
+  | { readonly state: 'unavailable'; readonly reason: Unavailable; readonly output: string }
+
+export interface Machine {
+  readonly platform: string
+  readonly arch: string
+  readonly uid: number
+  exists(path: string): boolean
+}
+const here = (): Machine => ({
+  platform: process.platform,
+  arch: process.arch,
+  uid: process.getuid?.() ?? -1,
+  exists: existsSync
+})
+
+/** Why nothing can be run on this machine, or the program that would run it. */
+export function sandboxProgram(machine: Machine = here()): { bwrap: string } | { reason: Unavailable } {
+  if (machine.platform !== 'linux') return { reason: 'unsupported-platform' }
+  if (!hasFilter(machine.arch)) return { reason: 'unsupported-architecture' }
+  // As root the read-only directories are not a protection worth relying on.
+  if (machine.uid <= 0) return { reason: 'runs-as-root' }
+  const bwrap = bubblewrapPaths.find((path) => machine.exists(path))
+  return bwrap ? { bwrap } : { reason: 'bubblewrap-missing' }
+}
+
+/** Everything the sandbox is made of. `copy` is the only thing of the person's that is in it. */
+export function sandboxArguments(copy: string, node: string, exists = existsSync): string[] {
+  const system = ['/bin', '/sbin', '/lib', '/lib32', '/lib64'].flatMap((path) => {
+    if (!existsSync(path)) return []
+    return lstatSync(path).isSymbolicLink()
+      ? ['--symlink', readlinkSync(path), path]
+      : ['--ro-bind', path, path]
+  })
+  // Settings of a Node installed under /usr can hold registry tokens.
+  const hidden = ['/usr/etc/npmrc', '/usr/local/etc/npmrc', '/proc/keys'].flatMap((path) =>
+    exists(path) ? ['--ro-bind', '/dev/null', path] : []
+  )
+  return [
+    ...['--unshare-all', '--unshare-user', '--cap-drop', 'ALL', '--die-with-parent', '--new-session'],
+    ...['--clearenv', '--setenv', 'PATH', '/opt/node/bin:/usr/bin:/bin', '--setenv', 'HOME', '/tmp/home'],
+    ...['--setenv', 'CI', '1', '--setenv', 'NG_CLI_ANALYTICS', 'false'],
+    ...['--ro-bind', '/usr', '/usr', ...system],
+    ...['--proc', '/proc', '--dev', '/dev', '--tmpfs', '/tmp', '--dir', '/tmp/home'],
+    ...hidden,
+    ...['--ro-bind', node, '/opt/node/bin/node', '--bind', copy, '/work', '--chdir', '/work'],
+    ...['--seccomp', '3', '/opt/node/bin/node']
+  ]
+}
+
+interface Ended {
+  readonly code: number | null
+  readonly timedOut: boolean
+  readonly output: string
+}
+
+function start(
+  bwrap: string,
+  args: readonly string[],
+  filter: string,
+  limits: Required<Limits>
+): Promise<Ended> {
+  const program = openSync(filter, 'r')
+  return new Promise<Ended>((resolve, reject) => {
+    // An empty environment for bubblewrap itself: the first process inside is bubblewrap, and what
+    // it was started with can be read there.
+    const child = spawn(bwrap, [...args], { env: {}, stdio: ['ignore', 'pipe', 'pipe', program] })
+    let kept = Buffer.alloc(0)
+    const keep = (chunk: Buffer): void => {
+      kept = Buffer.concat([kept, chunk]).subarray(-limits.outputBytes)
+    }
+    child.stdout!.on('data', keep)
+    child.stderr!.on('data', keep)
+    let timedOut = false
+    const timer = setTimeout(() => {
+      timedOut = true
+      child.kill('SIGKILL')
+    }, limits.timeoutMs)
+    child.on('error', (error) => {
+      clearTimeout(timer)
+      reject(error)
+    })
+    child.on('close', (code) => {
+      clearTimeout(timer)
+      resolve({ code, timedOut, output: printable(kept.toString('utf8')) })
+    })
+  }).finally(() => closeSync(program))
+}
+
+/** What a build prints is its own to choose, so none of it may drive the terminal. */
+const printable = (text: string): string => text.replace(/(?![\n\t])[\p{Cc}\p{Cf}]/gu, '?')
+
+export interface Limits {
+  readonly timeoutMs?: number
+  /** Only the end of what is printed is kept. */
+  readonly outputBytes?: number
+}
+
+/**
+ * Runs `node <args>` in a new copy of the project. A link or special file that could not be copied
+ * safely, or a sandbox that does not start, means that nothing of the project is run.
+ */
+export async function runIsolated(
+  project: string,
+  args: readonly string[],
+  limits: Limits = {}
+): Promise<Run> {
+  const unavailable = (reason: Unavailable, output = ''): Run => ({ state: 'unavailable', reason, output })
+  const found = sandboxProgram()
+  if ('reason' in found) return unavailable(found.reason)
+  const bounded = { timeoutMs: 600_000, outputBytes: 64 * 1024, ...limits }
+  const scratch = mkdtempSync(join(tmpdir(), 'eft-check-'))
+  try {
+    const filter = join(scratch, 'filter')
+    writeFileSync(filter, keyringFilter(process.arch as 'x64' | 'arm64'))
+    const copy = join(scratch, 'copy')
+    try {
+      copyProject(project, copy)
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : ''
+      if (reason !== 'special-file' && reason !== 'link-outside-project') throw error
+      return unavailable(reason)
+    }
+    const sandbox = sandboxArguments(copy, process.execPath)
+    // Nothing of the project runs here, so that a failure is the sandbox's and not the build's.
+    const empty = await start(found.bwrap, [...sandbox, '-e', ''], filter, bounded)
+    if (empty.code !== 0) return unavailable('sandbox-cannot-start', empty.output)
+    const ended = await start(found.bwrap, [...sandbox, ...args], filter, bounded)
+    if (ended.timedOut) return unavailable('timed-out', ended.output)
+    return { state: ended.code === 0 ? 'passed' : 'failed', output: ended.output }
+  } finally {
+    discard(scratch)
+  }
+}

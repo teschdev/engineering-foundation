@@ -1,0 +1,266 @@
+// SPDX-License-Identifier: MPL-2.0
+import { spawnSync } from 'node:child_process'
+import {
+  chmodSync,
+  existsSync,
+  linkSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+  writeFileSync
+} from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, describe, expect, test } from 'vitest'
+import {
+  copyProject,
+  keyringFilter,
+  runIsolated,
+  sandboxArguments,
+  sandboxProgram,
+  type Machine
+} from '../packages/sandbox/src/index.js'
+
+const created: string[] = []
+afterEach(() => {
+  for (const directory of created.splice(0)) rmSync(directory, { recursive: true, force: true })
+})
+function temporary(files: Record<string, string> = {}): string {
+  const directory = mkdtempSync(join(tmpdir(), 'eft-box-'))
+  created.push(directory)
+  for (const [name, content] of Object.entries(files)) writeFileSync(join(directory, name), content)
+  return directory
+}
+/** Host processes whose command line holds the word. */
+const running = (word: string): string[] =>
+  readdirSync('/proc')
+    .filter((id) => /^\d+$/.test(id))
+    .filter((id) => {
+      try {
+        return readFileSync(`/proc/${id}/cmdline`, 'utf8').includes(word)
+      } catch {
+        return false
+      }
+    })
+
+const machine: Machine = { platform: 'linux', arch: 'x64', uid: 1000, exists: () => true }
+
+describe('where nothing is run', () => {
+  test.each([
+    [{ platform: 'darwin' }, 'unsupported-platform'],
+    [{ arch: 'ia32' }, 'unsupported-architecture'],
+    [{ uid: 0 }, 'runs-as-root'],
+    [{ exists: (): boolean => false }, 'bubblewrap-missing']
+  ])('%o is refused', (change, reason) => {
+    expect(sandboxProgram({ ...machine, ...change })).toEqual({ reason })
+  })
+
+  test('bubblewrap is taken from a system path only', () => {
+    const asked: string[] = []
+    sandboxProgram({ ...machine, exists: (path) => (asked.push(path), false) })
+    expect(asked).toEqual(['/usr/bin/bwrap', '/bin/bwrap'])
+  })
+
+  test('settings of Node and the list of keys are hidden where they exist', () => {
+    const args = sandboxArguments('/copy', '/node', () => true).join(' ')
+    for (const path of ['/usr/etc/npmrc', '/usr/local/etc/npmrc', '/proc/keys'])
+      expect(args).toContain('--ro-bind /dev/null ' + path)
+  })
+
+  test('the sandbox is asked for all its separations', () => {
+    const args = sandboxArguments('/copy', '/node', () => false).join(' ')
+    // Some of these change nothing a probe can see for an ordinary user, and are asked for anyway.
+    for (const flag of ['--unshare-all', '--unshare-user', '--cap-drop ALL', '--new-session', '--die-with-parent'])
+      expect(args).toContain(flag)
+    expect(args).toContain('--clearenv')
+    expect(args).toContain('--seccomp 3')
+  })
+
+  test('the filter refuses the three keyring calls and ends other call interfaces', () => {
+    const bytes = Buffer.from(keyringFilter('x64'))
+    const program = Array.from({ length: bytes.length / 8 }, (_, at) => [
+      bytes.readUInt16LE(at * 8),
+      bytes[at * 8 + 2]!,
+      bytes[at * 8 + 3]!,
+      bytes.readUInt32LE(at * 8 + 4)
+    ])
+    const decide = (arch: number, call: number): number => {
+      let value = 0
+      for (let at = 0; ; at++) {
+        const [code, yes, no, operand] = program[at]!
+        if (code === 0x20) value = operand === 4 ? arch : call
+        else if (code === 0x15) at += value === operand ? yes! : no!
+        else if (code === 0x35) at += value >= operand! ? yes! : no!
+        else return operand!
+      }
+    }
+    for (const call of [248, 249, 250]) expect(decide(0xc000003e, call)).toBe(0x00050001)
+    for (const call of [0, 1, 59, 247, 251]) expect(decide(0xc000003e, call)).toBe(0x7fff0000)
+    // The 32-bit interface, and x32.
+    expect(decide(0x40000003, 4)).toBe(0x80000000)
+    expect(decide(0xc000003e, 0x40000000 + 250)).toBe(0x80000000)
+  })
+})
+
+describe('the copy', () => {
+  test('shares no file with the original, and keeps links that stay inside', () => {
+    const project = temporary({ 'a.txt': 'a' })
+    linkSync(join(project, 'a.txt'), join(project, 'b.txt'))
+    symlinkSync('a.txt', join(project, 'c.txt'))
+    chmodSync(join(project, 'a.txt'), 0o755)
+    const copy = join(temporary(), 'copy')
+    copyProject(project, copy)
+    for (const name of ['a.txt', 'b.txt'])
+      expect(statSync(join(copy, name)).ino).not.toBe(statSync(join(project, name)).ino)
+    expect(statSync(join(copy, 'a.txt')).mode & 0o777).toBe(0o755)
+    writeFileSync(join(copy, 'c.txt'), 'changed')
+    expect(readFileSync(join(project, 'a.txt'), 'utf8')).toBe('a')
+  })
+
+  test.each([
+    ['an absolute link', (project: string): void => symlinkSync('/etc/passwd', join(project, 'x'))],
+    ['a link that climbs out', (project: string): void => symlinkSync('../secret', join(project, 'x'))],
+    [
+      'a link that climbs out through another link',
+      (project: string): void => {
+        mkdirSync(join(project, 'deep'))
+        symlinkSync('.', join(project, 'deep/here'))
+        symlinkSync('deep/here/here/../..', join(project, 'x'))
+      }
+    ]
+  ])('stops at %s', (_, make) => {
+    const project = temporary()
+    make(project)
+    expect(() => copyProject(project, join(temporary(), 'copy'))).toThrow('link-outside-project')
+  })
+
+  // It would point at the original, not at the copy.
+  test('stops at an absolute link that stays inside', () => {
+    const project = temporary({ 'a.txt': 'a' })
+    symlinkSync(join(project, 'a.txt'), join(project, 'x'))
+    expect(() => copyProject(project, join(temporary(), 'copy'))).toThrow('link-outside-project')
+  })
+
+  test('stops at a special file', () => {
+    const project = temporary()
+    expect(spawnSync('mkfifo', [join(project, 'pipe')]).status).toBe(0)
+    expect(() => copyProject(project, join(temporary(), 'copy'))).toThrow('special-file')
+  })
+})
+
+// CI has to run these: there a machine that cannot isolate is a failure, not a reason to skip.
+const isolates =
+  process.env['EFT_REQUIRE_SANDBOX'] === '1' ||
+  ('bwrap' in sandboxProgram() && (await runIsolated(temporary(), ['-e', ''])).state === 'passed')
+
+describe.skipIf(!isolates)('inside the sandbox', { timeout: 60_000 }, () => {
+  const probe = async (script: string, files: Record<string, string> = {}): Promise<string> => {
+    const project = temporary({ ...files, 'probe.cjs': script })
+    const run = await runIsolated(project, ['probe.cjs'])
+    expect(run).toMatchObject({ state: 'passed' })
+    return run.output
+  }
+
+  test('the answer is how the build ended', async () => {
+    const project = temporary()
+    expect((await runIsolated(project, ['-e', ''])).state).toBe('passed')
+    expect((await runIsolated(project, ['-e', 'process.exit(1)'])).state).toBe('failed')
+  })
+
+  test('nothing outside the copy is seen or changed, and the original stays', async () => {
+    const outside = temporary({ secret: 'kept' })
+    const project = temporary({ 'keep.txt': 'kept' })
+    writeFileSync(
+      join(project, 'probe.cjs'),
+      `const fs = require('fs')
+      console.log(fs.existsSync(${JSON.stringify(join(outside, 'secret'))}), fs.existsSync(${JSON.stringify(project)}))
+      fs.writeFileSync('keep.txt', 'changed'); fs.writeFileSync('new.txt', '')
+      try { fs.writeFileSync('/usr/eft-probe', '') } catch (e) { console.log(e.code) }`
+    )
+    const run = await runIsolated(project, ['probe.cjs'])
+    expect(run.output).toBe('false false\nEROFS\n')
+    expect(readFileSync(join(project, 'keep.txt'), 'utf8')).toBe('kept')
+    expect(readdirSync(project).sort()).toEqual(['keep.txt', 'probe.cjs'])
+  })
+
+  test('no variable of the person is there, not even in the first process', async () => {
+    process.env['EFT_PROBE_TOKEN'] = 'token-of-the-person'
+    try {
+      const output = await probe(
+        `const fs = require('fs')
+        console.log(Object.keys(process.env).sort().join())
+        console.log(fs.readFileSync('/proc/1/environ', 'utf8').includes('token-of-the-person'))`
+      )
+      expect(output).toBe('CI,HOME,NG_CLI_ANALYTICS,PATH,PWD\nfalse\n')
+    } finally {
+      delete process.env['EFT_PROBE_TOKEN']
+    }
+  })
+
+  test('there is no capability, no network and no list of keys', async () => {
+    const output = await probe(
+      `const fs = require('fs')
+      console.log(/CapEff:\\s*(\\S+)/.exec(fs.readFileSync('/proc/self/status', 'utf8'))[1])
+      try { console.log(fs.readFileSync('/proc/keys', 'utf8').length) } catch (e) { console.log(e.code) }
+      console.log(Object.keys(require('os').networkInterfaces()).filter((n) => n !== 'lo').length)`
+    )
+    expect(output).toMatch(/^0{16}\n(0|EACCES|EPERM)\n0\n$/)
+  })
+
+  // Needs keyutils, which CI installs. Node has no way to make the call itself.
+  test.skipIf(!existsSync('/usr/bin/keyctl'))('the keyring calls are refused', async () => {
+    const output = await probe(
+      `const { spawnSync } = require('child_process')
+      for (const args of [['show', '@s'], ['add', 'user', 'n', 'v', '@s']])
+        console.log(spawnSync('/usr/bin/keyctl', args).status === 0)`
+    )
+    expect(output).toBe('false\nfalse\n')
+  })
+
+  test.each([
+    ['that ends', ''],
+    ['that does not end', 'setInterval(() => {}, 1000)']
+  ])('no process of a build %s outlives it', async (_, stay) => {
+    const word = 'eft-left-behind-' + process.pid + stay.length
+    const project = temporary({
+      'probe.cjs': `require('child_process').spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60000)', ${JSON.stringify(word)}], { detached: true, stdio: 'ignore' }).unref()
+      ${stay}`
+    })
+    const run = await runIsolated(project, ['probe.cjs'], { timeoutMs: 3000 })
+    expect(run).toMatchObject(stay ? { state: 'unavailable', reason: 'timed-out' } : { state: 'passed' })
+    await new Promise((done) => setTimeout(done, 200))
+    expect(running(word)).toEqual([])
+  })
+
+  test('only the end of the output is kept, without what drives a terminal', async () => {
+    const project = temporary({
+      'probe.cjs': `process.stdout.write('a'.repeat(5000) + '\\u001b]0;title\\u0007\\rend\\n')`
+    })
+    const run = await runIsolated(project, ['probe.cjs'], { outputBytes: 64 })
+    expect(run.output.length).toBeLessThanOrEqual(64)
+    expect(run.output.endsWith('?]0;title??end\n')).toBe(true)
+  })
+
+  test('a project that cannot be copied safely is not run', async () => {
+    const project = temporary()
+    symlinkSync('/etc', join(project, 'x'))
+    expect(await runIsolated(project, ['-e', ''])).toMatchObject({ reason: 'link-outside-project' })
+  })
+
+  test('a bwrap of the project is never the one that runs', async () => {
+    const trap = temporary({ bwrap: '#!/bin/sh\ntouch "$0.ran"\n' })
+    chmodSync(join(trap, 'bwrap'), 0o755)
+    const path = process.env['PATH']
+    process.env['PATH'] = trap + ':' + path
+    try {
+      expect((await runIsolated(trap, ['-e', ''])).state).toBe('passed')
+      expect(existsSync(join(trap, 'bwrap.ran'))).toBe(false)
+    } finally {
+      process.env['PATH'] = path
+    }
+  })
+})
