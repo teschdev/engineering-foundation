@@ -9,6 +9,7 @@ It needs Node 24.24 or a later 24.
 ```sh
 npm install --global engineering-foundation@beta
 engineering-foundation --help
+eft=engineering-foundation # the commands below call it "$eft"
 ```
 
 The [release notes](docs/RELEASE-NOTES.md) say what was tried and what was not. The source of the published package is in [this repository](https://github.com/teschdev/engineering-foundation), under MPL-2.0. To install from an archive you were given, see [first inspection](#first-inspection).
