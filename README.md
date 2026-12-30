@@ -69,8 +69,8 @@ after you agree. See the [rules and limits](docs/architecture/SECURITY-MODEL.md#
 `check` needs bubblewrap 0.8 or later, so Ubuntu 22.04, which ships 0.6, is not enough. Ubuntu 24.04 does
 not let bubblewrap create the sandbox. Ubuntu has a profile for that, `bwrap-userns-restrict`, which lets
 bubblewrap create it and takes the privileges away from what runs inside. It still loosens a protection
-of the system, for anything that uses `/usr/bin/bwrap`, so it is an administrator's decision; EFT never
-does it:
+of the system, for anything that uses `/usr/bin/bwrap`, and the profile itself warns that it can break
+some uses of bubblewrap, so it is an administrator's decision; EFT never does it:
 
 ```sh
 sudo apt-get install apparmor-profiles
@@ -78,7 +78,7 @@ sudo cp --no-clobber /usr/share/apparmor/extra-profiles/bwrap-userns-restrict /e
 sudo apparmor_parser -r /etc/apparmor.d/bwrap-userns-restrict
 ```
 
-To undo it: `sudo apparmor_parser -R /etc/apparmor.d/bwrap-userns-restrict`, then delete that file.
+To undo it: `sudo apparmor_parser -R /etc/apparmor.d/bwrap-userns-restrict`, then delete that file. Undo only what you added: if the file was already there, leave it.
 
 For automation, capture the exit status before parsing. Keep reports outside the target.
 
