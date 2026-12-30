@@ -402,8 +402,19 @@ describe.skipIf(!isolates)('inside the sandbox', { timeout: 60_000 }, () => {
     )
     const [application] = system.projects(project).built
     expect((await system.run(project, [], application!)).output).toBe(
-      'build --project=app --configuration=production\n'
+      'build app --configuration=production\n'
     )
+  })
+
+  test('a project named help is not given as a bare word, which the CLI reads as asking for help', async () => {
+    const project = temporary({})
+    mkdirSync(join(project, 'node_modules/@angular/cli/bin'), { recursive: true })
+    writeFileSync(
+      join(project, 'node_modules/@angular/cli/bin/ng.js'),
+      `console.log(...process.argv.slice(2))`
+    )
+    const run = await system.run(project, [], { name: 'help', production: false })
+    expect(run.output).toBe('build --project=help\n')
   })
 
   test('the Angular build does not download fonts, and the project keeps its setting', async () => {
@@ -430,7 +441,7 @@ describe.skipIf(!isolates)('inside the sandbox', { timeout: 60_000 }, () => {
     )
     const content = new TextEncoder().encode('as it was')
     const run = await system.run(project, [{ path: 'tsconfig.json', content }], plain)
-    expect(run).toMatchObject({ state: 'passed', output: 'build --project=app as it was\n' })
+    expect(run).toMatchObject({ state: 'passed', output: 'build app as it was\n' })
     expect(readFileSync(join(project, 'tsconfig.json'), 'utf8')).toBe('as it is')
   })
 

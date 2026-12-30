@@ -130,8 +130,12 @@ export const system: Builder = {
   installCommand: () => installCommand(),
   install,
   run: (root, replace, { name, production }) => {
-    // Not as a bare word: the CLI would read a project named `help` as a request for help, and succeed.
-    const args = [`--project=${name}`, ...(production ? ['--configuration=production'] : [])]
+    // As a bare word, `help` is read as a request for help, which succeeds. As `--project=`, a name such as
+    // `123` is read as a number, which matches no project.
+    const args = [
+      name === 'help' ? '--project=help' : name,
+      ...(production ? ['--configuration=production'] : [])
+    ]
     return runIsolated(root, [ng, 'build', ...args], { replace: offline(root, replace) })
   },
   raise: (signal) => void process.kill(process.pid, signal)

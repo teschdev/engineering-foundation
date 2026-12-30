@@ -89,7 +89,7 @@ What the build sees:
 What EFT does with it:
 
 - Only `ng build`, with the Angular CLI installed in the project, is run: once for each project of
-  `angular.json` that has a build target, libraries included, with `--project=` and with
+  `angular.json` that has a build target, libraries included, by name, with
   `--configuration=production` when it has one, and otherwise as its default. Projects with no build
   target are named as not built. Each is built in its own copy, so one that imports a library of the
   workspace uses the built files the library has in the folder. A name that would read as an option is
