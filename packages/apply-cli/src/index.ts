@@ -171,6 +171,8 @@ const cannot: Record<string, string> = {
   'project-too-large': 'the project is too large to copy',
   'timed-out': 'the build did not finish in time',
   'unusual-name': 'its name cannot be given to the Angular CLI',
+  'nothing-to-build':
+    'no project with a build target was read from angular.json, which has to be a plain file of at most 1 MiB',
   interrupted: 'it was interrupted',
   'build-killed': 'the build was ended by the system, for instance for lack of memory',
   'no-angular-build': 'no Angular build was found here; run npm install, and check for angular.json'
@@ -222,20 +224,25 @@ async function compile(command: Command, io: Terminal): Promise<ExitCode> {
   if (missing === 'bubblewrap-missing') {
     if (!(await installBubblewrap(builder, io))) return 1
   } else if (missing) return unknown(missing)
-  const applications = builder.applications(root)
+  const { built: applications, without } = builder.projects(root)
+  if (!applications.length) return unknown('nothing-to-build')
   const several = applications.length > 1
+  // The sandbox warnings come last, so that a long list does not push them off the screen.
   io.out(
     [
       `Directory: ${printable(root)}`,
-      'This runs the Angular build of the project, which is code of the project, inside a sandbox:',
-      '  - it gets a temporary copy, with no network and none of your files outside it;',
-      '  - memory and processors are not limited, so a hostile build can slow or stop the machine.',
       ...(several
         ? [
-            `${applications.length} applications are built one after the other: ` +
-              applications.map(({ name }) => printable(name ?? '')).join(', ')
+            `${applications.length} projects are built one after the other: ` +
+              `${listed(applications.map(({ name }) => name))}.`,
+            'Each is built by itself: one that imports a library of the workspace uses the built files the ' +
+              'library has in the folder.'
           ]
-        : [])
+        : []),
+      ...(without.length ? [`Not built, having no build target: ${listed(without)}.`] : []),
+      'This runs the Angular build of the project, which is code of the project, inside a sandbox:',
+      '  - it gets a temporary copy, with no network and none of your files outside it;',
+      '  - memory and processors are not limited, so a hostile build can slow or stop the machine.'
     ].join('\n')
   )
   if ((await io.ask('Type "check" to continue: ')) !== 'check') {
@@ -246,15 +253,16 @@ async function compile(command: Command, io: Terminal): Promise<ExitCode> {
   const earlier = await earlierState(root, record!)
   const same = (state: Earlier): string => JSON.stringify([state.files, state.edited])
   const answers: Answered[] = []
-  for (const application of applications) {
-    const of = several ? `${printable(application.name ?? '')}: ` : ''
+  for (const [index, application] of applications.entries()) {
+    const name = shown(application.name)
+    const of = several ? `${name}: ` : ''
+    if (several) io.out(`(${index + 1} of ${applications.length}) ${name}`)
     const answer = await compare(builder, io, root, earlier, application, of)
-    if ('reason' in answer) {
+    if ('reason' in answer)
       io.out(`${of}Could not check: ${cannot[answer.reason] ?? printable(answer.reason)}.`)
-      // What stops one application for reasons of the machine or the project stops them all.
-      if (!ofOneBuild.includes(answer.reason)) return 3
-    }
     answers.push({ application, of, answer })
+    // What stops one for reasons of the machine or the project stops them all. The answers stay.
+    if ('reason' in answer && !ofOneBuild.includes(answer.reason)) break
   }
   if (same(await earlierState(root, record!)) !== same(earlier)) {
     io.out('Could not check: a file EFT changed was edited while the project was being built. Run it again.')
@@ -304,11 +312,12 @@ async function compile(command: Command, io: Terminal): Promise<ExitCode> {
       earlier.keep(
         JSON.stringify({
           eftVersion: io.version,
-          applications: answered.map(({ application, before, after }) => ({
-            name: application.name,
-            before: before?.state ?? null,
-            after: after.state
-          }))
+          applications: applications.map(({ name }, index) => {
+            const answer = answers[index]?.answer
+            if (!answer) return { name, reason: 'not-run' }
+            if ('reason' in answer) return { name, reason: answer.reason }
+            return { name, before: answer.before?.state ?? null, after: answer.after.state }
+          })
         })
       )
     } catch {
@@ -326,6 +335,11 @@ interface Answered {
 }
 const ofOneBuild: readonly string[] = ['timed-out', 'build-killed', 'unusual-name']
 
+/** A name that is not a plain one is quoted, so that it does not read as the words of EFT. */
+const shown = (name: string): string => (usableName(name) ? name : JSON.stringify(printable(name)))
+const listed = (names: readonly string[]): string =>
+  names.slice(0, 20).map(shown).join(', ') + (names.length > 20 ? ` and ${names.length - 20} more` : '')
+
 /** One application, without the changes of EFT when there are any to compare, and with them. */
 async function compare(
   builder: Builder,
@@ -335,7 +349,7 @@ async function compare(
   application: Application,
   of: string
 ): Promise<Comparison> {
-  if (application.name !== null && !usableName(application.name)) return { reason: 'unusual-name' }
+  if (!usableName(application.name)) return { reason: 'unusual-name' }
   const comparable = earlier.files.length > 0 && !earlier.edited.length
   const before = comparable ? await build(builder, io, root, earlier.files, application, of) : null
   if (before && before.state === 'unavailable') return { reason: before.reason }

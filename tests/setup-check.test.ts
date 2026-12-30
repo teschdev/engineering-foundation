@@ -5,12 +5,12 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, test } from 'vitest'
 import {
-  applications,
   system,
   usableName,
   withoutFontDownload,
-  type Application,
-  type Builder
+  workspaceProjects,
+  type Builder,
+  type Workspace
 } from '../packages/apply-cli/src/check.js'
 import { run, type Terminal } from '../packages/apply-cli/src/index.js'
 import { earlierState } from '../packages/apply/src/index.js'
@@ -59,7 +59,7 @@ function fake(states: ('passed' | 'failed')[], options: { missing?: string; inst
     installs,
     builder: {
       hasBuild: () => true,
-      applications: () => [{ name: 'app', production: true }],
+      projects: () => ({ built: [{ name: 'app', production: true }], without: [] }),
       unavailable: () => missing,
       installCommand: () => ['/usr/bin/sudo', '/usr/bin/apt-get', 'install', 'bubblewrap'],
       install: (command): boolean => {
@@ -437,7 +437,7 @@ describe('the copy is built as for production, without downloading fonts', () =>
     expect(withoutFontDownload(text)).toContain('"fonts":false')
   })
 
-  test('each application is named, with production only where it has it, and libraries are left out', () => {
+  test('every project with a build target is listed, libraries included, and the others are named', () => {
     const target = (configurations: object): object => ({ architect: { build: { configurations } } })
     const workspace = JSON.stringify({
       projects: {
@@ -447,11 +447,15 @@ describe('the copy is built as for production, without downloading fonts', () =>
         docs: { projectType: 'application' }
       }
     })
-    expect(applications(workspace)).toEqual([
-      { name: 'web', production: true },
-      { name: 'admin', production: false }
-    ])
-    expect(applications('{}')).toEqual([{ name: null, production: false }])
+    expect(workspaceProjects(workspace)).toEqual({
+      built: [
+        { name: 'web', production: true },
+        { name: 'admin', production: false },
+        { name: 'ui', production: true }
+      ],
+      without: ['docs']
+    })
+    expect(workspaceProjects('{}')).toEqual({ built: [], without: [] })
   })
 
   test('a name that would read as an option is not given to the CLI', () => {
@@ -466,10 +470,10 @@ describe('the copy is built as for production, without downloading fonts', () =>
       { projects: { a: { architect: { build: { builder, options: 'text' } } } } },
       build(builder, {}, { x: null })
     ])
-      expect(() => [read(workspace), applications(JSON.stringify(workspace))]).not.toThrow()
+      expect(() => [read(workspace), workspaceProjects(JSON.stringify(workspace))]).not.toThrow()
     const deep = `{"projects":{"a":{"architect":{"build":{"builder":"${builder}","x":${'['.repeat(400_000)}`
     expect(withoutFontDownload(deep)).toBeNull()
-    expect(() => applications(deep)).not.toThrow()
+    expect(() => workspaceProjects(deep)).not.toThrow()
   })
 
   test('another builder, or nothing to read, is left alone', () => {
@@ -483,7 +487,7 @@ test('without a production configuration the answer does not claim one', async (
   const made = fake(['passed'])
   const builder = {
     ...made.builder,
-    applications: (): Application[] => [{ name: null, production: false }]
+    projects: (): Workspace => ({ built: [{ name: 'app', production: false }], without: [] })
   }
   const s = session(builder, ['check'])
   expect(await check(copy(), record(), s.io)).toBe(0)
@@ -497,13 +501,17 @@ describe('a workspace with several applications', () => {
     { name: 'admin', production: true }
   ]
   /** Answers by application, whatever the order. */
-  function workspace(answers: Record<string, Run>, names = two): { builder: Builder; built: string[] } {
+  function workspace(
+    answers: Record<string, Run>,
+    names = two,
+    without: string[] = []
+  ): { builder: Builder; built: string[] } {
     const built: string[] = []
     return {
       built,
       builder: {
         ...fake([]).builder,
-        applications: (): Application[] => names,
+        projects: (): Workspace => ({ built: names, without }),
         run: async (_, __, { name }): Promise<Run> => {
           built.push(name!)
           return answers[name!]!
@@ -517,7 +525,7 @@ describe('a workspace with several applications', () => {
     const made = workspace({ web: passed, admin: { state: 'failed', output: 'TS2322 here' } })
     const s = session(made.builder, ['check'])
     expect(await check(copy(), record(), s.io)).toBe(3)
-    expect(s.text()).toContain('2 applications are built one after the other: web, admin')
+    expect(s.text()).toContain('2 projects are built one after the other: web, admin.')
     expect(s.text()).toContain('web: The project builds.')
     expect(s.text()).toContain('admin: The project does not build.')
     expect(made.built).toEqual(['web', 'admin'])
@@ -529,6 +537,35 @@ describe('a workspace with several applications', () => {
     expect(await check(copy(), record(), s.io)).toBe(3)
     expect(s.text()).toContain('web: Could not check: the build did not finish in time.')
     expect(s.text()).toContain('admin: The project builds.')
+  })
+
+  test('a build that was killed does not stop the others', async () => {
+    const made = workspace({
+      web: { state: 'unavailable', reason: 'build-killed', output: '' },
+      admin: passed
+    })
+    expect(await check(copy(), record(), session(made.builder, ['check']).io)).toBe(3)
+    expect(made.built).toEqual(['web', 'admin'])
+  })
+
+  test('a failure already found is said when the sandbox stops starting', async () => {
+    const made = workspace({
+      web: { state: 'failed', output: 'TS2322 here' },
+      admin: { state: 'unavailable', reason: 'sandbox-cannot-start', output: '' }
+    })
+    const s = session(made.builder, ['check'])
+    expect(await check(copy(), record(), s.io)).toBe(3)
+    expect(s.text()).toContain('web: The project does not build.')
+  })
+
+  test('projects that are not built are named, and nothing to build is not a success', async () => {
+    const made = workspace({ web: passed, admin: passed }, two, ['e2e', 'a b'])
+    const s = session(made.builder, ['check'])
+    await check(copy(), record(), s.io)
+    expect(s.text()).toContain('Not built, having no build target: e2e, "a b".')
+    const none = session(workspace({}, []).builder, ['check'])
+    expect(await check(copy(), record(), none.io)).toBe(3)
+    expect(none.text()).toContain('no project with a build target')
   })
 
   test('a sandbox that does not start ends the run', async () => {
@@ -560,4 +597,29 @@ describe('a workspace with several applications', () => {
       }
     ])
   })
+})
+
+test.skipIf(!writable)('the record keeps the ones that were not answered too', async () => {
+  const { root, folder } = await applied()
+  const made = fake(['passed', 'passed'])
+  const builder: Builder = {
+    ...made.builder,
+    projects: () => ({
+      built: [
+        { name: 'web', production: true },
+        { name: '-x', production: true }
+      ],
+      without: []
+    })
+  }
+  expect(await check(root, folder, session(builder, ['check']).io)).toBe(3)
+  expect(kept(folder)).toEqual([
+    {
+      eftVersion: '0.0.0',
+      applications: [
+        { name: 'web', before: 'passed', after: 'passed' },
+        { name: '-x', reason: 'unusual-name' }
+      ]
+    }
+  ])
 })

@@ -46,7 +46,10 @@ async function project(script: string): Promise<{ root: string; record: string }
   )
   writeFileSync(join(root, 'tsconfig.json'), '{\n  "compilerOptions": {\n    "target": "es2022"\n  }\n}\n')
   writeFileSync(join(root, '.eft-disposable-copy'), '')
-  writeFileSync(join(root, 'angular.json'), '{}')
+  writeFileSync(
+    join(root, 'angular.json'),
+    JSON.stringify({ projects: { app: { architect: { build: {} } } } })
+  )
   mkdirSync(join(root, 'node_modules/@angular/cli/bin'), { recursive: true })
   writeFileSync(
     join(root, ng),

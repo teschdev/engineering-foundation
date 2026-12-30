@@ -14,37 +14,41 @@ type Fields = Record<string, unknown>
 const fields = (value: unknown): Fields | null =>
   typeof value === 'object' && value !== null && !Array.isArray(value) ? (value as Fields) : null
 
-/** The projects of a workspace that have a build target, with their names. */
-function targets(workspace: unknown): { name: string; library: boolean; build: Fields }[] {
-  return Object.entries(fields(fields(workspace)?.['projects']) ?? {}).flatMap(([name, value]) => {
+/** The projects of a workspace, each with its build target when it has one. */
+function projects(workspace: unknown): { name: string; build: Fields | null }[] {
+  return Object.entries(fields(fields(workspace)?.['projects']) ?? {}).map(([name, value]) => {
     const project = fields(value)
-    const build = fields(fields(project?.['architect'] ?? project?.['targets'])?.['build'])
-    return build ? [{ name, library: project?.['projectType'] === 'library', build }] : []
+    return { name, build: fields(fields(project?.['architect'] ?? project?.['targets'])?.['build']) }
   })
 }
 const read = (content: string): unknown => parse(content, [], { allowTrailingComma: true })
 
-/** One thing to build. A null name leaves it to the Angular CLI. */
 export interface Application {
-  readonly name: string | null
+  readonly name: string
   /** `ng build` alone is production only when the project says so, so it is asked for by name. */
   readonly production: boolean
 }
 
-/** Libraries are left out: they are built when an application imports them. */
-export function applications(content: string): Application[] {
-  let found: Application[] = []
+export interface Workspace {
+  /** Every project with a build target, libraries included: their source is compiled nowhere else. */
+  readonly built: readonly Application[]
+  /** Projects with no build target. */
+  readonly without: readonly string[]
+}
+
+export function workspaceProjects(content: string): Workspace {
   try {
-    found = targets(read(content))
-      .filter((target) => !target.library)
-      .map(({ name, build }) => ({
-        name,
-        production: fields(fields(build['configurations'])?.['production']) !== null
-      }))
+    const all = projects(read(content))
+    return {
+      built: all.flatMap(({ name, build }) =>
+        build ? [{ name, production: fields(fields(build['configurations'])?.['production']) !== null }] : []
+      ),
+      without: all.filter(({ build }) => !build).map(({ name }) => name)
+    }
   } catch {
     // Such as a file nested too deeply.
+    return { built: [], without: [] }
   }
-  return found.length ? found : [{ name: null, production: false }]
 }
 
 /** A name is given to the Angular CLI, so it must not read as an option. */
@@ -64,8 +68,8 @@ export function withoutFontDownload(content: string): string | null {
   try {
     const workspace = read(content)
     let changed = false
-    for (const { build: target } of targets(workspace)) {
-      if (!takesFonts.test(String(target['builder']))) continue
+    for (const { build: target } of projects(workspace)) {
+      if (!target || !takesFonts.test(String(target['builder']))) continue
       // What a configuration does not set, it takes from the options.
       const options = fields((target['options'] ??= {}))
       if (!options) continue
@@ -106,7 +110,7 @@ function offline(root: string, replace: NonNullable<Limits['replace']>): NonNull
 export interface Builder {
   hasBuild(root: string): boolean
   /** What there is to build, read from angular.json. */
-  applications(root: string): Application[]
+  projects(root: string): Workspace
   /** Why no build can be run on this machine, or null. */
   unavailable(): string | null
   installCommand(): string[] | null
@@ -118,7 +122,7 @@ export interface Builder {
 
 export const system: Builder = {
   hasBuild: (root) => existsSync(join(root, 'angular.json')) && existsSync(join(root, ng)),
-  applications: (root) => applications(workspaceText(root) ?? ''),
+  projects: (root) => workspaceProjects(workspaceText(root) ?? ''),
   unavailable: () => {
     const found = sandboxProgram()
     return 'reason' in found ? found.reason : null
@@ -126,7 +130,8 @@ export const system: Builder = {
   installCommand: () => installCommand(),
   install,
   run: (root, replace, { name, production }) => {
-    const args = [...(name ? [name] : []), ...(production ? ['--configuration=production'] : [])]
+    // Not as a bare word: the CLI would read a project named `help` as a request for help, and succeed.
+    const args = [`--project=${name}`, ...(production ? ['--configuration=production'] : [])]
     return runIsolated(root, [ng, 'build', ...args], { replace: offline(root, replace) })
   },
   raise: (signal) => void process.kill(process.pid, signal)

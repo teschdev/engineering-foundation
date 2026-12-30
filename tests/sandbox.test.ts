@@ -29,7 +29,7 @@ import {
 } from '../packages/sandbox/src/index.js'
 import { system } from '../packages/apply-cli/src/check.js'
 
-const plain = { name: null, production: false }
+const plain = { name: 'app', production: false }
 const created: string[] = []
 afterEach(() => {
   for (const directory of created.splice(0)) rmSync(directory, { recursive: true, force: true })
@@ -400,9 +400,9 @@ describe.skipIf(!isolates)('inside the sandbox', { timeout: 60_000 }, () => {
       join(project, 'node_modules/@angular/cli/bin/ng.js'),
       `console.log(...process.argv.slice(2))`
     )
-    const [application] = system.applications(project)
+    const [application] = system.projects(project).built
     expect((await system.run(project, [], application!)).output).toBe(
-      'build app --configuration=production\n'
+      'build --project=app --configuration=production\n'
     )
   })
 
@@ -430,7 +430,7 @@ describe.skipIf(!isolates)('inside the sandbox', { timeout: 60_000 }, () => {
     )
     const content = new TextEncoder().encode('as it was')
     const run = await system.run(project, [{ path: 'tsconfig.json', content }], plain)
-    expect(run).toMatchObject({ state: 'passed', output: 'build as it was\n' })
+    expect(run).toMatchObject({ state: 'passed', output: 'build --project=app as it was\n' })
     expect(readFileSync(join(project, 'tsconfig.json'), 'utf8')).toBe('as it is')
   })
 

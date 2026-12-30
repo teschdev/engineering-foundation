@@ -54,8 +54,8 @@ release decision. Registry publication also requires approval of that channel.
 Decided in [ADR-030](../adr/DECISION-REGISTER.md). `setup check`, experimental, runs the Angular build of
 the project inside an isolated sandbox, on a copy marked as disposable. When EFT has changes in the project,
 it builds twice, without them and with them, taking the originals from the record. If a file EFT changed
-was edited since, it builds only the project as it is. The record keeps only
-whether each build passed. It is the only command that executes anything from a project. `detect`, `audit`, `plan`,
+was edited since, it builds only the project as it is. The record keeps only the
+project names and whether each build passed, or why it was not run. It is the only command that executes anything from a project. `detect`, `audit`, `plan`,
 `report` and the other `setup` commands keep executing nothing.
 
 The sandbox is [bubblewrap](https://github.com/containers/bubblewrap), from the Linux distribution. Each
@@ -88,9 +88,12 @@ What the build sees:
 
 What EFT does with it:
 
-- Only `ng build`, with the Angular CLI installed in the project, is run: once for each application of
-  `angular.json`, by name, with `--configuration=production` when it has one, and otherwise as its default.
-  A name that would read as an option is not passed. Each build is asked and answered separately. In the
+- Only `ng build`, with the Angular CLI installed in the project, is run: once for each project of
+  `angular.json` that has a build target, libraries included, with `--project=` and with
+  `--configuration=production` when it has one, and otherwise as its default. Projects with no build
+  target are named as not built. Each is built in its own copy, so one that imports a library of the
+  workspace uses the built files the library has in the folder. A name that would read as an option is
+  not passed, and an `angular.json` that is a link or over 1 MiB is not read, so nothing is checked. In the
   copy, `angular.json` is changed so that it does not download fonts. No script of `package.json`, and nothing is installed
   in the project.
 - The build's output is capped, treated as untrusted text and not written raw to the terminal. EFT reads
@@ -117,8 +120,7 @@ What remains:
 - Interrupted with Ctrl-C or asked to end, EFT ends the build and deletes the copy. Killed outright, it
   leaves the copy in the temporary directory.
 - Fonts are not inlined, so what only that step would report is not seen. With a builder that is not
-  Angular's, or an `angular.json` that is a link or over 1 MiB, the file is left as it is, and a build
-  that downloads fonts fails.
+  Angular's, the file is left as it is, and a build that downloads fonts fails.
 - A build that needs the network, or files outside the project, such as packages linked from a shared
   store, fails here whatever it does on the person's machine. A build the system ends, for instance for
   lack of memory, is answered as not checked.

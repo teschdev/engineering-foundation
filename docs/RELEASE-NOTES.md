@@ -30,7 +30,7 @@ Changes on the main branch after the 0.2.0 candidate. They are not part of that 
 
 ## Added
 
-- **Experimental** `setup check`: says whether an Angular project still builds with the changes EFT made. It asks for a typed confirmation, then runs `ng build` for each application, without downloading fonts, on a temporary copy of a disposable copy, inside [bubblewrap](https://github.com/containers/bubblewrap) 0.8 or later, with no network and none of the person's files. If bubblewrap is missing, it shows the install command and runs it only after a yes, never in CI.
+- **Experimental** `setup check`: says whether an Angular project still builds with the changes EFT made. It asks for a typed confirmation, then runs `ng build` for each project of the workspace that has a build target, without downloading fonts, on a temporary copy of a disposable copy, inside [bubblewrap](https://github.com/containers/bubblewrap) 0.8 or later, with no network and none of the person's files. If bubblewrap is missing, it shows the install command and runs it only after a yes, never in CI.
 
 ## Security
 
