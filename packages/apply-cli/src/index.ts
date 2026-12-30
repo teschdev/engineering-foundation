@@ -175,7 +175,7 @@ const cannot: Record<string, string> = {
   'nothing-to-build':
     'no project with a build target was read from angular.json, which has to be a plain file of at most 1 MiB',
   interrupted: 'it was interrupted',
-  'build-killed': 'the build was ended by the system, for instance for lack of memory',
+  'build-killed': 'the build was ended by the system, for instance for lack of memory or for reaching its limit',
   'no-angular-build': 'no Angular build was found here; run npm install, and check for angular.json'
 }
 

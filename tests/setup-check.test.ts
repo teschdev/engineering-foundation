@@ -649,3 +649,16 @@ test('without one, the answer says the build is not limited', async () => {
   await check(copy(), record(), s.io)
   expect(s.text()).toContain('memory and processes are not limited here')
 })
+
+test.skipIf(!writable)(
+  'a failure under a limit names it, also when it built without the changes',
+  async () => {
+    const cap = { memoryBytes: 4 * 1024 ** 3, processes: 1024 }
+    const { root, folder } = await applied()
+    const builder: Builder = { ...fake(['passed', 'failed']).builder, cap: async () => cap }
+    const s = session(builder, ['check'])
+    expect(await check(root, folder, s.io)).toBe(3)
+    expect(s.text()).toContain('Stopped building')
+    expect(s.text()).toContain('The build had at most 4 GiB of memory and 1024 processes')
+  }
+)

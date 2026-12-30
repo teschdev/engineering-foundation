@@ -100,9 +100,9 @@ What EFT does with it:
   nothing from the copy after the build.
 - A time limit ends the sandbox and every process in it.
 - Where a systemd user session is running, the build is in a control group of its own, made by
-  `systemd-run`, with at most half of the machine's memory, never less than 2 GiB, no swap, and 1024
-  processes and threads. EFT reads the group back before it promises the limit. Elsewhere it says, before
-  asking, that the build is not limited.
+  `systemd-run`, with at most half of the machine's memory, or 2 GiB if that is more, no swap, and 1024
+  processes and threads. EFT reads all three back before it promises the limit. Elsewhere it says, before
+  asking, that the build is not limited. On a machine with little memory, 2 GiB protects little.
 - The copy is deleted afterwards, whatever the build made of it. If it cannot be, the person is told
   where it is.
 
@@ -117,7 +117,8 @@ What remains:
 - A fault in bubblewrap or in the kernel could let the build out.
 - Processors and disk are not limited. Without a systemd user session, as in many containers, neither are
   memory and processes: a hostile build can then exhaust the machine while it runs.
-- A build that needs more memory than the limit fails, and can be answered as not building.
+- A build that needs more than the limit fails. It can be answered as not building, or as stopped by the
+  changes when only the stricter build goes over, so the answer names the limit.
 - The build can read everything in the copy, including secrets kept in the project, and whatever else is
   under `/usr`, such as programs installed in `/usr/local` and their settings.
 - Installing bubblewrap changes the system and usually needs administrator rights.

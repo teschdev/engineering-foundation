@@ -612,6 +612,7 @@ describe.skipIf(!limits)('under the limit', { timeout: 60_000 }, () => {
     const project = temporary({ 'greedy.cjs': script })
     expect((await runIsolated(project, ['greedy.cjs'])).state).toBe('passed')
     const run = await runIsolated(project, ['greedy.cjs'], { cap: small })
+    expect(run).not.toHaveProperty('reason', 'sandbox-cannot-start')
     expect(run.state).not.toBe('passed')
     expect(run.output).not.toContain('took it all')
   })
@@ -640,6 +641,24 @@ describe.skipIf(!limits)('under the limit', { timeout: 60_000 }, () => {
     const script = `const fs = require('fs')
       console.log(JSON.stringify([Object.keys(process.env), fs.readFileSync('/proc/1/environ', 'utf8')]))`
     const run = await runIsolated(temporary({ 'env.cjs': script }), ['env.cjs'], { cap: small })
+    expect(run.state).toBe('passed')
+    expect(run.output).toContain('PATH')
     expect(run.output).not.toMatch(/XDG|DBUS|INVOCATION/u)
+  })
+
+  test('the command finds the limit of this machine, and its build is under the one it is given', async () => {
+    expect(await system.cap()).toEqual(buildCap())
+    const project = temporary({})
+    mkdirSync(join(project, 'node_modules/@angular/cli/bin'), { recursive: true })
+    writeFileSync(
+      join(project, 'node_modules/@angular/cli/bin/ng.js'),
+      `const kept = []
+      for (let i = 0; i < 64; i++) kept.push(Buffer.alloc(16 * 1024 * 1024, 1))
+      console.log('took it all')`
+    )
+    expect((await system.run(project, [], plain, null)).state).toBe('passed')
+    const run = await system.run(project, [], plain, small)
+    expect(run.state).not.toBe('passed')
+    expect(run.output).not.toContain('took it all')
   })
 })
