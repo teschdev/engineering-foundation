@@ -19,7 +19,7 @@ Português — O mantenedor está no Brasil. Para verificar e integrar seu pull 
 Use [private vulnerability reporting](SECURITY.md) for security issues. Share the minimum necessary information. Access to reports should be limited to authorized responders and backups. For conduct concerns, see the [conduct policy](CODE_OF_CONDUCT.md).
 
 - Security fallback — eft.security@gmail.com
-- Moderation — eft.privacy+conduct@gmail.com. Messages reach the same inbox as privacy requests. Replies may come from eft.privacy@gmail.com. For concerns involving the primary moderator, follow the replacement procedure below.
+- Moderation — eft.privacy+conduct@gmail.com. Messages reach the same inbox as privacy requests. Replies may come from eft.privacy@gmail.com. For concerns involving the primary moderator, use the backup below.
 - Backup for conflicts and appeals — eft.talkwithus@gmail.com. Only one person reads this inbox, and it is not the primary moderator. Use it when the primary moderator is involved and for appeals. Google Forms is paused.
 
 ### Conflicts and appeals
