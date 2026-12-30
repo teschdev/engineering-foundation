@@ -52,33 +52,40 @@ release decision. Registry publication also requires approval of that channel.
 ## Compilation check
 
 Decided in [ADR-030](../adr/DECISION-REGISTER.md), not implemented yet. A new `setup check` command will
-run the Angular build of the project, so that a person can compare it before and after a change. It is the
-only command that executes anything from a project. `detect`, `audit`, `plan`, `report` and the other
-`setup` commands keep executing nothing.
+run the Angular build of the project inside an isolated sandbox, so that a person can compare it before and
+after a change. It is the only command that executes anything from a project. `detect`, `audit`, `plan`,
+`report` and the other `setup` commands keep executing nothing.
 
-Its limits:
+The sandbox is [bubblewrap](https://github.com/containers/bubblewrap), from the Linux distribution:
 
-- Only in a directory marked as a disposable copy, at a terminal, after a question. Refused in CI. The
-  marker is a file and CI is recognized by environment variables, so both stop accidents and neither is a
-  boundary: EFT does not check that the directory is a copy, and a project can ship the marker.
-- Only `ng build` as installed in the project. No script of `package.json` is run and nothing is installed.
-- A time limit ends a build that does not finish.
-- A build that fails after a change is reported. The person fixes the code or runs `setup restore`.
+- The build sees a temporary copy of the project, thrown away afterwards, the system's `/usr` and the Node
+  installation, both read-only, and an empty home. It does not see the person's files, the original
+  directory or the EFT record.
+- It has no network, an empty environment apart from a few fixed variables, and no process of its own
+  outlives the sandbox. A time limit ends it.
+- Only `ng build` as installed in the project is run. No script of `package.json`, and nothing is installed
+  in the project.
+- What the build prints is untrusted text and is not written raw to the terminal.
+- There is no fallback without isolation. If bubblewrap is missing, the command says so, shows the command
+  that installs it and runs it only after a yes, at a terminal and never in CI. If the sandbox cannot start,
+  nothing is built and the answer is that it could not be checked.
 
-What it cannot do: the Angular CLI, its builders, plugins and configuration are project code and run with
-the rights of the caller. There is no isolation. They can:
+What remains:
 
-- read and change anything that person can, including SSH keys, tokens, environment variables, other
-  directories and the original project the copy was made from;
-- read, change or delete the EFT record folder, which holds the original files. After a check, the record
-  and `setup restore` are only as trustworthy as the project;
-- open connections and start processes, which can go on after the build and past the time limit.
+- A fault in bubblewrap or in the kernel could let the build out.
+- Memory, processors and disk are not limited, only time.
+- The build can read everything in the copy, including secrets kept in the project, and whatever is under
+  `/usr`.
+- Installing bubblewrap changes the system and usually needs administrator rights.
+- A build that needs the network, or files outside the project, such as packages linked from a shared
+  store, cannot be checked.
 
-`setup restore` puts back only the files EFT wrote. Whatever the build created or changed stays. Run the
-check only on a project whose build you would run yourself.
+A trial with a new Angular 21 project on Linux 6.18, as an ordinary user, built inside the sandbox and
+reported a template error after `strictTemplates`. A probe script run inside as root could not reach a
+record folder or a home outside the copy, or the network, and its detached process did not survive.
+Distributions that restrict user namespaces were not tried.
 
-The product owner approved this residual risk on 2026-12-29. It is an exception, for this command alone, to
-the rules above that block delivery, for what the build of the project does.
+The product owner approved this design on 2026-12-30, after rejecting a build without isolation.
 
 ## Physical read protocol
 

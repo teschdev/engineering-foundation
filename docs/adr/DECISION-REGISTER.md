@@ -44,9 +44,10 @@ and [CLI behavior](../architecture/CLI.md). Keep historical records intact.
 | ADR-027 (J5) Scope of consent | Prefer an exact single-session plan or rederived subset over reusable approvals | Prevents implicit expansion and replay. No unattended CI apply | ADR-017, 018 |
 | ADR-028 (J6) Publication and recovery | Require qualified per-file publication, durable journal and conditional manual recovery over direct writes or assumed transactions | Limits damage but requires private storage. Some changes may be infeasible in the current runtime | ADR-014, 017, 018, 021 |
 | ADR-029 (J7) Installation and active verification | Choose configuration guidance and manual installation (A) with automation deferred (D). Reject manifest-only editing (B) and isolated installation (C) for v0.2 | Avoids stale lockfiles, network, lifecycle scripts and transitive execution. Setup may need human work and tool results stay unknown | ADR-014, 015, 017 |
-| ADR-030 Compilation check (risk 12) | Choose running the project's own Angular build, with consent, over only warning (checks nothing) or type-checking with EFT's TypeScript (misses templates and may differ from the project's version) | EFT executes project code for the first time, with the caller's rights. For this check alone it lifts the deferral of active verification in ADR-029 and the isolation that the technical architecture requires of an active mode. See [the security model](../architecture/SECURITY-MODEL.md#compilation-check) | ADR-017, 021, 027, 029 |
+| ADR-030 Compilation check (risk 12) | Choose running the project's Angular build inside a sandbox (bubblewrap), with consent, over running it without isolation (rejected: it reaches the person's files and the EFT record), only warning (checks nothing) or type-checking with EFT's TypeScript (misses templates) | EFT executes project code for the first time, only inside the sandbox, and gains a system dependency it installs only after a yes. See [the security model](../architecture/SECURITY-MODEL.md#compilation-check) | ADR-017, 021, 027, 029 |
 
-The Product Owner approved ADR-030 on 2026-12-29. It is not implemented yet.
+The Product Owner approved ADR-030 on 2026-12-30. It is not implemented yet. For this check alone it lifts
+the deferral of active verification in ADR-029.
 
 J8 confirms the existing Open Core direction in the Community safety commitments below.
 Edition-dependent safety would weaken Community guarantees. Retain all
