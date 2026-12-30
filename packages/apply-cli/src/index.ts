@@ -14,6 +14,7 @@ import {
   surveyRecord,
   verify,
   type ApplyReport,
+  type Earlier,
   type Restorable,
   type Verification
 } from '@eft/apply'
@@ -169,6 +170,8 @@ const cannot: Record<string, string> = {
   'link-outside-project': 'the project holds a link that leads outside it',
   'project-too-large': 'the project is too large to copy',
   'timed-out': 'the build did not finish in time',
+  interrupted: 'it was interrupted',
+  'build-killed': 'the build was ended by the system, for instance for lack of memory',
   'no-angular-build': 'no Angular build was found here; run npm install, and check for angular.json'
 }
 
@@ -212,11 +215,12 @@ async function compile(command: Command, io: Terminal): Promise<ExitCode> {
     return 3
   }
   if (!builder.hasBuild(root)) return unknown('no-angular-build')
+  // Read before anything is installed, so that a record that is refused is refused first.
+  await earlierState(root, record!)
   const missing = builder.unavailable()
   if (missing === 'bubblewrap-missing') {
     if (!(await installBubblewrap(builder, io))) return 1
   } else if (missing) return unknown(missing)
-  const earlier = await earlierState(root, record!)
   io.out(
     [
       `Directory: ${printable(root)}`,
@@ -229,20 +233,28 @@ async function compile(command: Command, io: Terminal): Promise<ExitCode> {
     io.out('Nothing was run.')
     return 1
   }
+  // Read after the answer: the person may have edited a file while the question was open.
+  const earlier = await earlierState(root, record!)
   const comparable = earlier.files.length > 0 && !earlier.edited.length
   const before = comparable ? await build(builder, io, root, earlier.files) : null
   if (before && before.state === 'unavailable') return unknown(before.reason)
   const after = await build(builder, io, root, [])
   if (after.state === 'unavailable') return unknown(after.reason)
+  const same = (state: Earlier): string => JSON.stringify([state.files, state.edited])
+  if (same(await earlierState(root, record!)) !== same(earlier)) {
+    io.out('Could not check: a file EFT changed was edited while the project was being built. Run it again.')
+    return 3
+  }
   for (const path of earlier.edited)
     io.out(`Not compared: ${printable(path)} was edited after EFT changed it.`)
   const builds = after.state === 'passed'
   let line: string
-  if (!earlier.files.length && !earlier.edited.length)
+  if (!earlier.files.length && !earlier.edited.length) {
+    io.out(`No change by EFT to this project is recorded in ${printable(record!)}: nothing to compare.`)
     line = builds
       ? 'The project builds. Run check again after apply to compare.'
       : 'The project does not build.'
-  else if (!before)
+  } else if (!before)
     line = builds ? 'The project builds as it is now.' : 'The project does not build as it is now.'
   else if (builds)
     line =
@@ -255,6 +267,10 @@ async function compile(command: Command, io: Terminal): Promise<ExitCode> {
         ? 'Stopped building: it builds without the changes and not with them. Fix the code, or run restore.'
         : 'Did not build before the changes, and does not with them.'
   if (!builds) for (const row of after.output.trimEnd().split('\n').slice(-30)) io.out('  | ' + row)
+  if (!builds && before?.state !== 'passed')
+    io.out(
+      'A build that needs the network, or files outside the project, fails here even if it works for you.'
+    )
   io.out(line)
   if (earlier.attempt)
     try {

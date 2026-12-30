@@ -37,6 +37,7 @@ export type Unavailable =
   | 'project-too-large'
   | 'timed-out'
   | 'interrupted'
+  | 'build-killed'
 
 export type Run = (
   | { readonly state: 'passed' | 'failed'; readonly output: string }
@@ -45,6 +46,8 @@ export type Run = (
 ) & {
   /** A folder with a copy of the project that could not be deleted and needs a person. */
   readonly leftover?: string
+  /** The signal that interrupted the run. The caller ends the process with it. */
+  readonly signal?: NodeJS.Signals
 }
 
 export interface Machine {
@@ -194,10 +197,7 @@ export async function runIsolated(
   if ('reason' in found) return unavailable(found.reason)
   const { replace = [], ...given } = limits
   const bounded = { timeoutMs: 600_000, outputBytes: 64 * 1024, ...given }
-  const scratch = mkdtempSync(join(tmpdir(), 'eft-check-'))
-  let result: Run | undefined
-  let leftover: string | undefined
-  // Interrupted, the build is ended and the copy still goes. The signal is then raised again.
+  // Listened to until the copy is gone: interrupted, the build is ended and the copy still goes.
   const stop: Stop = {}
   const signals = ['SIGINT', 'SIGTERM', 'SIGHUP'] as const
   const interrupted = (signal: NodeJS.Signals): void => {
@@ -205,18 +205,26 @@ export async function runIsolated(
     stop.end?.()
   }
   for (const signal of signals) process.on(signal, interrupted)
+  let result: Run | undefined
+  let leftover: string | undefined
   try {
-    result = await inScratch(scratch, found.bwrap, project, args, replace, bounded, stop)
-  } finally {
-    // A copy that stays is said, and does not take the place of the answer.
+    const scratch = mkdtempSync(join(tmpdir(), 'eft-check-'))
     try {
-      discard(scratch)
-    } catch {
-      leftover = scratch
+      result = await inScratch(scratch, found.bwrap, project, args, replace, bounded, stop)
+    } finally {
+      // A copy that stays is said, and does not take the place of the answer.
+      try {
+        await discard(scratch)
+      } catch {
+        leftover = scratch
+      }
     }
+  } finally {
+    // A signal that has arrived is only delivered on a later turn of the event loop.
+    await new Promise((done) => setTimeout(done, 10))
     for (const signal of signals) process.removeListener(signal, interrupted)
-    if (stop.signal) process.kill(process.pid, stop.signal)
   }
+  if (stop.signal) result = { ...unavailable('interrupted', result.output), signal: stop.signal }
   return leftover ? { ...result, leftover } : result
 }
 
@@ -250,5 +258,7 @@ async function inScratch(
   const ended = await start(bwrap, [...sandbox, ...args], filter, bounded, stop)
   if (stop.signal) return unavailable('interrupted')
   if (ended.timedOut) return unavailable('timed-out', ended.output)
+  // bubblewrap answers 128 and the number of the signal when the build was ended by one.
+  if (ended.code === null || ended.code > 128) return unavailable('build-killed', ended.output)
   return { state: ended.code === 0 ? 'passed' : 'failed', output: ended.output }
 }

@@ -15,16 +15,19 @@ import {
   writeFileSync
 } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import { afterEach, describe, expect, test } from 'vitest'
 import {
   copyProject,
+  install,
   keyringFilter,
+  replaceInCopy,
   runIsolated,
   sandboxArguments,
   sandboxProgram,
   type Machine
 } from '../packages/sandbox/src/index.js'
+import { system } from '../packages/apply-cli/src/check.js'
 
 const created: string[] = []
 afterEach(() => {
@@ -297,8 +300,8 @@ describe.skipIf(!isolates)('inside the sandbox', { timeout: 60_000 }, () => {
       registerHooks({ resolve: (name, context, next) =>
         next(name.startsWith('.') && name.endsWith('.js') ? name.slice(0, -3) + '.ts' : name, context) })
       const { runIsolated } = await import(${JSON.stringify(source)})
-      await runIsolated(process.argv[2], ['probe.cjs'])
-      console.log('went on')`
+      const run = await runIsolated(process.argv[2], ['probe.cjs'])
+      console.log(run.reason + ' ' + run.signal)`
     })
     const child = spawn(process.execPath, [join(caller, 'call.mjs'), project], {
       env: { ...process.env, TMPDIR: scratch }
@@ -310,9 +313,61 @@ describe.skipIf(!isolates)('inside the sandbox', { timeout: 60_000 }, () => {
     while (!readdirSync(scratch).length) await new Promise((done) => setTimeout(done, 20))
     await new Promise((done) => setTimeout(done, 1500))
     child.kill('SIGINT')
-    expect(await ended).toBe('SIGINT')
-    expect(out).not.toContain('went on')
+    // More than once: a person who sees nothing happen presses again.
+    child.kill('SIGINT')
+    await ended
+    expect(out).toBe('interrupted SIGINT\n')
     expect(readdirSync(scratch)).toEqual([])
+  })
+
+  test('a signal that arrives while the copy is being deleted is not lost', async () => {
+    // Much to delete, so that the signal can be sent while that goes on.
+    const project = temporary({
+      'probe.cjs': `const fs = require('fs')
+      for (let i = 0; i < 40000; i++) fs.writeFileSync('f' + i, '')
+      console.log('written')`
+    })
+    const scratch = temporary()
+    const running = process.env['TMPDIR']
+    process.env['TMPDIR'] = scratch
+    let seen = 0
+    const listener = (): void => void seen++
+    process.on('SIGHUP', listener)
+    try {
+      const result = runIsolated(project, ['probe.cjs'])
+      const copy = (): string => join(scratch, readdirSync(scratch)[0] ?? '', 'copy')
+      while (!existsSync(join(copy(), 'f39999'))) await new Promise((done) => setTimeout(done, 1))
+      // The build has written it all, so what takes the files away now is the deletion.
+      while (existsSync(join(copy(), 'f0'))) await new Promise((done) => setTimeout(done, 1))
+      process.kill(process.pid, 'SIGHUP')
+      expect(await result).toMatchObject({ reason: 'interrupted', signal: 'SIGHUP' })
+      expect(readdirSync(scratch)).toEqual([])
+    } finally {
+      process.removeListener('SIGHUP', listener)
+      if (running === undefined) delete process.env['TMPDIR']
+      else process.env['TMPDIR'] = running
+    }
+  })
+
+  test('a build that the system ends is not a build that failed', async () => {
+    const project = temporary({ 'probe.cjs': `process.kill(process.pid, 'SIGKILL')` })
+    expect(await runIsolated(project, ['probe.cjs'])).toMatchObject({
+      state: 'unavailable',
+      reason: 'build-killed'
+    })
+  })
+
+  test('the Angular build sees the replaced content, and the project keeps its own', async () => {
+    const project = temporary({ 'tsconfig.json': 'as it is' })
+    mkdirSync(join(project, 'node_modules/@angular/cli/bin'), { recursive: true })
+    writeFileSync(
+      join(project, 'node_modules/@angular/cli/bin/ng.js'),
+      `console.log(process.argv[2], require('fs').readFileSync('tsconfig.json', 'utf8'))`
+    )
+    const content = new TextEncoder().encode('as it was')
+    const run = await system.run(project, [{ path: 'tsconfig.json', content }])
+    expect(run).toMatchObject({ state: 'passed', output: 'build as it was\n' })
+    expect(readFileSync(join(project, 'tsconfig.json'), 'utf8')).toBe('as it is')
   })
 
   test('a file left open by whoever started EFT does not reach the build', async () => {
@@ -404,4 +459,33 @@ describe.skipIf(!isolates)('inside the sandbox', { timeout: 60_000 }, () => {
       process.env['PATH'] = path
     }
   })
+})
+
+describe('replacing files of a copy', () => {
+  const content = new TextEncoder().encode('new')
+
+  test('writes only a plain file inside it, through no link', () => {
+    const outside = temporary({ kept: 'kept' })
+    const copy = temporary({ plain: 'a longer old content' })
+    symlinkSync(join(outside, 'kept'), join(copy, 'out'))
+    symlinkSync('plain', join(copy, 'in'))
+    symlinkSync(outside, join(copy, 'folder'))
+    for (const path of ['out', 'in', 'folder/kept', `../${basename(outside)}/kept`])
+      expect(() => replaceInCopy(copy, [{ path, content }])).toThrow()
+    expect(readFileSync(join(outside, 'kept'), 'utf8')).toBe('kept')
+    expect(readFileSync(join(copy, 'plain'), 'utf8')).toBe('a longer old content')
+    replaceInCopy(copy, [{ path: 'plain', content }])
+    expect(readFileSync(join(copy, 'plain'), 'utf8')).toBe('new')
+  })
+})
+
+test('the installation gets none of the variables of the person', () => {
+  process.env['EFT_TEST_SECRET'] = 'secret'
+  try {
+    const script = 'test -z "$EFT_TEST_SECRET$HOME" && test "$PATH" = /usr/sbin:/usr/bin:/sbin:/bin'
+    expect(install(['/bin/sh', '-c', script])).toBe(true)
+    expect(install(['/bin/sh', '-c', 'exit 1'])).toBe(false)
+  } finally {
+    delete process.env['EFT_TEST_SECRET']
+  }
 })

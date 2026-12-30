@@ -53,7 +53,8 @@ release decision. Registry publication also requires approval of that channel.
 
 Decided in [ADR-030](../adr/DECISION-REGISTER.md). `setup check`, experimental, runs the Angular build of
 the project inside an isolated sandbox, on a copy marked as disposable. When EFT has changes in the project,
-it builds twice, without them and with them, taking the originals from the record. The record keeps only
+it builds twice, without them and with them, taking the originals from the record. If a file EFT changed
+was edited since, it builds only the project as it is. The record keeps only
 whether each build passed. It is the only command that executes anything from a project. `detect`, `audit`, `plan`,
 `report` and the other `setup` commands keep executing nothing.
 
@@ -113,7 +114,8 @@ What remains:
 - Interrupted with Ctrl-C or asked to end, EFT ends the build and deletes the copy. Killed outright, it
   leaves the copy in the temporary directory.
 - A build that needs the network, or files outside the project, such as packages linked from a shared
-  store, cannot be checked.
+  store, fails here whatever it does on the person's machine. A build the system ends, for instance for
+  lack of memory, is answered as not checked.
 
 A trial on Linux 6.18, x86-64, built a new Angular 21 project with these flags as an unprivileged user,
 and reported a template error after `strictTemplates`. Probes, as root and as an unprivileged user, showed

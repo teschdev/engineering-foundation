@@ -13,6 +13,8 @@ export interface Builder {
   installCommand(): string[] | null
   install(command: readonly string[]): boolean
   run(root: string, replace: NonNullable<Limits['replace']>): Promise<Run>
+  /** Ends this process with the signal that interrupted a build. */
+  raise(signal: NodeJS.Signals): void
 }
 
 export const system: Builder = {
@@ -23,7 +25,8 @@ export const system: Builder = {
   },
   installCommand: () => installCommand(),
   install,
-  run: (root, replace) => runIsolated(root, [ng, 'build'], { replace })
+  run: (root, replace) => runIsolated(root, [ng, 'build'], { replace }),
+  raise: (signal) => void process.kill(process.pid, signal)
 }
 
 /** One build, saying when a copy of the project was left on disk. */
@@ -37,5 +40,6 @@ export async function build(
   const result = await builder.run(root, replace)
   if (result.leftover)
     io.out(`A copy of the project could not be deleted. Delete it yourself: ${result.leftover}`)
+  if (result.signal) builder.raise(result.signal)
   return result
 }

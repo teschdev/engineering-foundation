@@ -61,7 +61,7 @@ The record folder is outside the copy.
 `check` answers whether an Angular project still builds. It is the only command that runs code of the
 project: after a typed confirmation, it builds a temporary copy inside
 [bubblewrap](https://github.com/containers/bubblewrap), with no network and none of your files, without the
-changes EFT made and with them. If bubblewrap is missing, it shows the install command and runs it only
+changes EFT made and with them, or only as it is when a file EFT changed was edited since. If bubblewrap is missing, it shows the install command and runs it only
 after you agree. See the [rules and limits](docs/architecture/SECURITY-MODEL.md#compilation-check). From a checkout, follow the
 [five-minute walkthrough](docs/SAFE-APPLY-WALKTHROUGH.md), or see it catch a real template error in an
 [Angular project](docs/SAFE-APPLY-ANGULAR.md).

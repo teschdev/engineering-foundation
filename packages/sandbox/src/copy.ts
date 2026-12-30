@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-import { spawnSync } from 'node:child_process'
+import { spawn } from 'node:child_process'
 import {
   closeSync,
   constants,
@@ -124,11 +124,16 @@ export function replaceInCopy(
 /**
  * Deletes a tree a build had its hands on: it may have taken its own permissions away, used names
  * that are not text, or gone deeper than a path can name. The system's tools walk it folder by
- * folder, follow no link and cope with all three. Fails if anything is left.
+ * folder, follow no link and cope with all three. They run in their own process group, so that a
+ * Ctrl-C at the terminal does not stop them half way. Fails if anything is left.
  */
-export function discard(path: string): void {
-  const run = (program: string, args: string[]): number | null =>
-    spawnSync(program, args, { env: {}, stdio: 'ignore' }).status
-  run('/bin/chmod', ['-R', 'u+rwX', '--', path])
-  if (run('/bin/rm', ['-rf', '--', path]) !== 0) throw Error('copy-not-deleted')
+export async function discard(path: string): Promise<void> {
+  const run = (program: string, args: string[]): Promise<number | null> =>
+    new Promise((done) => {
+      const child = spawn(program, args, { env: {}, stdio: 'ignore', detached: true })
+      child.on('error', () => done(null))
+      child.on('close', done)
+    })
+  await run('/bin/chmod', ['-R', 'u+rwX', '--', path])
+  if ((await run('/bin/rm', ['-rf', '--', path])) !== 0) throw Error('copy-not-deleted')
 }

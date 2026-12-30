@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: MPL-2.0
+import { createHash } from 'node:crypto'
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, test } from 'vitest'
 import { system, type Builder } from '../packages/apply-cli/src/check.js'
 import { run, type Terminal } from '../packages/apply-cli/src/index.js'
+import { earlierState } from '../packages/apply/src/index.js'
 import { installCommand, type Run } from '../packages/sandbox/src/index.js'
+import { openJournal } from '../packages/infrastructure/src/journal.js'
 import { checkFilesystem } from '../packages/infrastructure/src/writer.js'
 
 const created: string[] = []
@@ -56,6 +59,7 @@ function fake(states: ('passed' | 'failed')[], options: { missing?: string; inst
         if (options.installs !== false) missing = null
         return options.installs !== false
       },
+      raise: (): void => {},
       async run(_, replace): Promise<Run> {
         builds.push(replace.length ? new TextDecoder().decode(replace[0]!.content) : null)
         return { state: states[builds.length - 1]!, output: 'TS2532 somewhere' }
@@ -263,4 +267,116 @@ describe('the answer compares the build without the changes and with them', () =
     await check(copy(), record(), s.io)
     expect(s.text()).toContain('/tmp/eft-check-left')
   })
+})
+
+/** A record as apply leaves it, made directly, so that files can be changed more than once. */
+async function change(root: string, folder: string, path: string, content: string): Promise<void> {
+  const original = new Uint8Array(readFileSync(join(root, path)))
+  const intended = new TextEncoder().encode(content)
+  const digest = (bytes: Uint8Array): string => 'sha256:' + createHash('sha256').update(bytes).digest('hex')
+  const attempt = await openJournal(folder, root).begin('plan', [
+    {
+      id: path,
+      path,
+      original,
+      intended,
+      beforeDigest: digest(original),
+      afterDigest: digest(intended)
+    }
+  ])
+  writeFileSync(join(root, path), content)
+  attempt.mark(path, 'completed')
+  // Attempts are ordered by the time their record was written.
+  await new Promise((done) => setTimeout(done, 20))
+}
+function project(): string {
+  const root = copy()
+  writeFileSync(join(root, 'a'), 'a0')
+  writeFileSync(join(root, 'b'), 'b0')
+  return root
+}
+
+describe.skipIf(!writable)('what the record says was there before', () => {
+  test('stacked changes to one file are undone to the first content', async () => {
+    const root = project()
+    const folder = record()
+    await change(root, folder, 'a', 'a1')
+    await change(root, folder, 'a', 'a2')
+    const earlier = await earlierState(root, folder)
+    expect(earlier.files.map((f) => [f.path, new TextDecoder().decode(f.content)])).toEqual([['a', 'a0']])
+    expect(earlier.edited).toEqual([])
+  })
+
+  test('one edited file stops the comparison, though another could be undone', async () => {
+    const root = project()
+    const folder = record()
+    await change(root, folder, 'a', 'a1')
+    await change(root, folder, 'b', 'b1')
+    writeFileSync(join(root, 'b'), 'mine')
+    const made = fake(['passed'])
+    expect(await check(root, folder, session(made.builder, ['check']).io)).toBe(0)
+    expect(made.builds).toEqual([null])
+  })
+
+  test('an unfinished attempt is refused, before anything is installed', async () => {
+    const root = project()
+    const folder = record()
+    await openJournal(folder, root).begin('plan', [{ id: 'a', path: 'a', afterDigest: 'sha256:0' }])
+    const made = fake(['passed'], { missing: 'bubblewrap-missing' })
+    const s = session(made.builder, ['install', 'check'])
+    expect(await check(root, folder, s.io)).toBe(1)
+    expect(s.text()).toContain('unresolved')
+    expect(made.installs).toEqual([])
+    expect(made.builds).toEqual([])
+  })
+
+  test('a file edited during the builds voids the answer', async () => {
+    const root = project()
+    const folder = record()
+    await change(root, folder, 'a', 'a1')
+    const made = fake(['passed', 'failed'])
+    const builder: Builder = {
+      ...made.builder,
+      run: async (where, replace) => {
+        writeFileSync(join(root, 'a'), 'mine')
+        return made.builder.run(where, replace)
+      }
+    }
+    const s = session(builder, ['check'])
+    expect(await check(root, folder, s.io)).toBe(3)
+    expect(s.text()).toContain('was edited while')
+    expect(s.text()).not.toContain('Stopped building')
+  })
+
+  test('a record with nothing of this project is said', async () => {
+    const made = fake(['passed'])
+    const folder = record()
+    const s = session(made.builder, ['check'])
+    await check(copy(), folder, s.io)
+    expect(s.text()).toContain(`is recorded in ${folder}: nothing to compare`)
+  })
+})
+
+test('an interrupted build is not followed by another, and the signal is raised', async () => {
+  const raised: string[] = []
+  const made = fake(['passed'])
+  const builder: Builder = {
+    ...made.builder,
+    raise: (signal) => void raised.push(signal),
+    run: async (where, replace) => {
+      await made.builder.run(where, replace)
+      return {
+        state: 'unavailable',
+        reason: 'interrupted',
+        output: '',
+        signal: 'SIGINT',
+        leftover: '/tmp/eft-check-left'
+      }
+    }
+  }
+  const s = session(builder, ['check'])
+  expect(await check(copy(), record(), s.io)).toBe(3)
+  expect(raised).toEqual(['SIGINT'])
+  expect(s.text()).toContain('/tmp/eft-check-left')
+  expect(made.builds).toHaveLength(1)
 })
