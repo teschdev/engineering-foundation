@@ -83,7 +83,7 @@ export function sandboxProgram(machine: Machine = here()): { bwrap: string } | {
  * `bwrap --version` printed, `restricted` what the AppArmor setting for user namespaces holds.
  */
 export function whyNot(version: string, restricted: string): Unavailable {
-  const found = /(\d+)\.(\d+)/u.exec(version)
+  const found = /^bubblewrap (\d{1,4})\.(\d{1,4})/u.exec(version)
   if (found && Number(found[1]) === 0 && Number(found[2]) < 8) return 'bubblewrap-too-old'
   if (restricted.trim() === '1') return 'user-namespaces-restricted'
   return 'sandbox-cannot-start'
