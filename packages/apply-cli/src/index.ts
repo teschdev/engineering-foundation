@@ -20,7 +20,7 @@ import {
 } from '@eft/apply'
 import { createBaselines, createChangePlanner, type ChangePlanner } from '@eft/assessment'
 import { createConsentDesk, createRestoreDesk, type ChangePlan } from '@eft/core'
-import { build, system, type Builder } from './check.js'
+import { build, system, usableName, type Application, type Builder } from './check.js'
 import { planDocument, verifyDocument } from './json.js'
 
 export interface Terminal {
@@ -170,6 +170,9 @@ const cannot: Record<string, string> = {
   'link-outside-project': 'the project holds a link that leads outside it',
   'project-too-large': 'the project is too large to copy',
   'timed-out': 'the build did not finish in time',
+  'unusual-name': 'its name cannot be given to the Angular CLI',
+  'nothing-to-build':
+    'no project with a build target was read from angular.json, which has to be a plain file of at most 1 MiB',
   interrupted: 'it was interrupted',
   'build-killed': 'the build was ended by the system, for instance for lack of memory',
   'no-angular-build': 'no Angular build was found here; run npm install, and check for angular.json'
@@ -221,9 +224,22 @@ async function compile(command: Command, io: Terminal): Promise<ExitCode> {
   if (missing === 'bubblewrap-missing') {
     if (!(await installBubblewrap(builder, io))) return 1
   } else if (missing) return unknown(missing)
+  const { built: applications, without } = builder.projects(root)
+  if (!applications.length) return unknown('nothing-to-build')
+  const several = applications.length > 1
+  // The sandbox warnings come last, so that a long list does not push them off the screen.
   io.out(
     [
       `Directory: ${printable(root)}`,
+      ...(several
+        ? [
+            `${applications.length} projects are built one after the other: ` +
+              `${listed(applications.map(({ name }) => name))}.`,
+            'Each is built by itself: one that imports a library of the workspace uses the built files the ' +
+              'library has in the folder.'
+          ]
+        : []),
+      ...(without.length ? [`Not built, having no build target: ${listed(without)}.`] : []),
       'This runs the Angular build of the project, which is code of the project, inside a sandbox:',
       '  - it gets a temporary copy, with no network and none of your files outside it;',
       '  - memory and processors are not limited, so a hostile build can slow or stop the machine.'
@@ -235,57 +251,111 @@ async function compile(command: Command, io: Terminal): Promise<ExitCode> {
   }
   // Read after the answer: the person may have edited a file while the question was open.
   const earlier = await earlierState(root, record!)
-  const comparable = earlier.files.length > 0 && !earlier.edited.length
-  const before = comparable ? await build(builder, io, root, earlier.files) : null
-  if (before && before.state === 'unavailable') return unknown(before.reason)
-  const after = await build(builder, io, root, [])
-  if (after.state === 'unavailable') return unknown(after.reason)
   const same = (state: Earlier): string => JSON.stringify([state.files, state.edited])
+  const answers: Answered[] = []
+  for (const [index, application] of applications.entries()) {
+    const name = shown(application.name)
+    const of = several ? `${name}: ` : ''
+    if (several) io.out(`(${index + 1} of ${applications.length}) ${name}`)
+    const answer = await compare(builder, io, root, earlier, application, of)
+    if ('reason' in answer)
+      io.out(`${of}Could not check: ${cannot[answer.reason] ?? printable(answer.reason)}.`)
+    answers.push({ application, of, answer })
+    // What stops one for reasons of the machine or the project stops them all. The answers stay.
+    if ('reason' in answer && !ofOneBuild.includes(answer.reason)) break
+  }
   if (same(await earlierState(root, record!)) !== same(earlier)) {
     io.out('Could not check: a file EFT changed was edited while the project was being built. Run it again.')
     return 3
   }
   for (const path of earlier.edited)
     io.out(`Not compared: ${printable(path)} was edited after EFT changed it.`)
-  const builds = after.state === 'passed'
-  let line: string
-  if (!earlier.files.length && !earlier.edited.length) {
-    io.out(`No change by EFT to this project is recorded in ${printable(record!)}: nothing to compare.`)
-    line = builds
-      ? 'The project builds. Run check again after apply to compare.'
-      : 'The project does not build.'
-  } else if (!before)
-    line = builds ? 'The project builds as it is now.' : 'The project does not build as it is now.'
-  else if (builds)
-    line =
-      before.state === 'passed'
-        ? 'Still builds: with and without the changes.'
-        : 'Builds with the changes, and did not without them.'
-  else
-    line =
-      before.state === 'passed'
-        ? 'Stopped building: it builds without the changes and not with them. Fix the code, or run restore.'
-        : 'Did not build before the changes, and does not with them.'
-  if (!builds) for (const row of after.output.trimEnd().split('\n').slice(-30)) io.out('  | ' + row)
-  if (!builds && before?.state !== 'passed')
-    io.out(
-      'A build that needs the network, or files outside the project, fails here even if it works for you.'
-    )
-  io.out(
-    builder.hasProduction(root)
-      ? 'Built for production, without downloading fonts.'
-      : 'No production configuration was found in angular.json: this was the default build.'
+  const answered = answers.flatMap(({ application, of, answer }) =>
+    'reason' in answer ? [] : [{ application, of, ...answer }]
   )
-  io.out(line)
-  if (earlier.attempt)
+  if (answered.length && !earlier.files.length && !earlier.edited.length)
+    io.out(`No change by EFT to this project is recorded in ${printable(record!)}: nothing to compare.`)
+  for (const { application, of, before, after } of answered) {
+    const builds = after.state === 'passed'
+    let line: string
+    if (!earlier.files.length && !earlier.edited.length)
+      line = builds
+        ? 'The project builds. Run check again after apply to compare.'
+        : 'The project does not build.'
+    else if (!before)
+      line = builds ? 'The project builds as it is now.' : 'The project does not build as it is now.'
+    else if (builds)
+      line =
+        before.state === 'passed'
+          ? 'Still builds: with and without the changes.'
+          : 'Builds with the changes, and did not without them.'
+    else
+      line =
+        before.state === 'passed'
+          ? 'Stopped building: it builds without the changes and not with them. Fix the code, or run restore.'
+          : 'Did not build before the changes, and does not with them.'
+    if (!builds) for (const row of after.output.trimEnd().split('\n').slice(-30)) io.out('  | ' + row)
+    if (!builds && before?.state !== 'passed')
+      io.out(
+        'A build that needs the network, or files outside the project, fails here even if it works for you.'
+      )
+    io.out(
+      of +
+        (application.production
+          ? 'Built for production, without downloading fonts.'
+          : 'No production configuration was found in angular.json: this was the default build.')
+    )
+    io.out(of + line)
+  }
+  if (earlier.attempt && answered.length)
     try {
       earlier.keep(
-        JSON.stringify({ eftVersion: io.version, before: before?.state ?? null, after: after.state })
+        JSON.stringify({
+          eftVersion: io.version,
+          applications: applications.map(({ name }, index) => {
+            const answer = answers[index]?.answer
+            if (!answer) return { name, reason: 'not-run' }
+            if ('reason' in answer) return { name, reason: answer.reason }
+            return { name, before: answer.before?.state ?? null, after: answer.after.state }
+          })
+        })
       )
     } catch {
       io.out('The answer could not be kept in the record folder.')
     }
-  return builds ? 0 : 3
+  return answered.length === applications.length && answered.every((a) => a.after.state === 'passed') ? 0 : 3
+}
+
+type Built = Awaited<ReturnType<typeof build>>
+type Comparison = { before: Built | null; after: Built } | { reason: string }
+interface Answered {
+  readonly application: Application
+  readonly of: string
+  readonly answer: Comparison
+}
+const ofOneBuild: readonly string[] = ['timed-out', 'build-killed', 'unusual-name']
+
+/** A name that is not a plain one is quoted, so that it does not read as the words of EFT. */
+const shown = (name: string): string => (usableName(name) ? name : JSON.stringify(printable(name)))
+const listed = (names: readonly string[]): string =>
+  names.slice(0, 20).map(shown).join(', ') + (names.length > 20 ? ` and ${names.length - 20} more` : '')
+
+/** One application, without the changes of EFT when there are any to compare, and with them. */
+async function compare(
+  builder: Builder,
+  io: Terminal,
+  root: string,
+  earlier: Earlier,
+  application: Application,
+  of: string
+): Promise<Comparison> {
+  if (!usableName(application.name)) return { reason: 'unusual-name' }
+  const comparable = earlier.files.length > 0 && !earlier.edited.length
+  const before = comparable ? await build(builder, io, root, earlier.files, application, of) : null
+  if (before && before.state === 'unavailable') return { reason: before.reason }
+  const after = await build(builder, io, root, [], application, of)
+  if (after.state === 'unavailable') return { reason: after.reason }
+  return { before, after }
 }
 
 /** Zero only when every file is recorded as completed, holds its change and meets its policy. */
