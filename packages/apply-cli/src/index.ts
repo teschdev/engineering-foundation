@@ -20,6 +20,7 @@ import {
 } from '@eft/apply'
 import { createBaselines, createChangePlanner, type ChangePlanner } from '@eft/assessment'
 import { createConsentDesk, createRestoreDesk, type ChangePlan } from '@eft/core'
+import type { Cap } from '@eft/sandbox'
 import { build, system, usableName, type Application, type Builder } from './check.js'
 import { planDocument, verifyDocument } from './json.js'
 
@@ -227,6 +228,8 @@ async function compile(command: Command, io: Terminal): Promise<ExitCode> {
   const { built: applications, without } = builder.projects(root)
   if (!applications.length) return unknown('nothing-to-build')
   const several = applications.length > 1
+  const cap = await builder.cap()
+  const limit = cap ? `${cap.memoryBytes / 1024 ** 3} GiB of memory and ${cap.processes} processes` : ''
   // The sandbox warnings come last, so that a long list does not push them off the screen.
   io.out(
     [
@@ -242,7 +245,10 @@ async function compile(command: Command, io: Terminal): Promise<ExitCode> {
       ...(without.length ? [`Not built, having no build target: ${listed(without)}.`] : []),
       'This runs the Angular build of the project, which is code of the project, inside a sandbox:',
       '  - it gets a temporary copy, with no network and none of your files outside it;',
-      '  - memory and processors are not limited, so a hostile build can slow or stop the machine.'
+      cap
+        ? `  - it can use at most ${limit}. Processors are not limited.`
+        : '  - memory and processes are not limited here, for lack of a systemd user session, so a hostile ' +
+          'build can slow or stop the machine.'
     ].join('\n')
   )
   if ((await io.ask('Type "check" to continue: ')) !== 'check') {
@@ -257,7 +263,7 @@ async function compile(command: Command, io: Terminal): Promise<ExitCode> {
     const name = shown(application.name)
     const of = several ? `${name}: ` : ''
     if (several) io.out(`(${index + 1} of ${applications.length}) ${name}`)
-    const answer = await compare(builder, io, root, earlier, application, of)
+    const answer = await compare(builder, io, root, earlier, application, cap, of)
     if ('reason' in answer)
       io.out(`${of}Could not check: ${cannot[answer.reason] ?? printable(answer.reason)}.`)
     answers.push({ application, of, answer })
@@ -297,7 +303,9 @@ async function compile(command: Command, io: Terminal): Promise<ExitCode> {
     if (!builds) for (const row of after.output.trimEnd().split('\n').slice(-30)) io.out('  | ' + row)
     if (!builds && before?.state !== 'passed')
       io.out(
-        'A build that needs the network, or files outside the project, fails here even if it works for you.'
+        'A build that needs the network, or files outside the project' +
+          (cap ? `, or more than ${limit},` : ',') +
+          ' fails here even if it works for you.'
       )
     io.out(
       of +
@@ -347,13 +355,14 @@ async function compare(
   root: string,
   earlier: Earlier,
   application: Application,
+  cap: Cap | null,
   of: string
 ): Promise<Comparison> {
   if (!usableName(application.name)) return { reason: 'unusual-name' }
   const comparable = earlier.files.length > 0 && !earlier.edited.length
-  const before = comparable ? await build(builder, io, root, earlier.files, application, of) : null
+  const before = comparable ? await build(builder, io, root, earlier.files, application, cap, of) : null
   if (before && before.state === 'unavailable') return { reason: before.reason }
-  const after = await build(builder, io, root, [], application, of)
+  const after = await build(builder, io, root, [], application, cap, of)
   if (after.state === 'unavailable') return { reason: after.reason }
   return { before, after }
 }

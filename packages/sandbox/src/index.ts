@@ -19,8 +19,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { copyProject, discard, replaceInCopy } from './copy.js'
 import { hasFilter, keyringFilter } from './filter.js'
+import { availableCap, buildCap, capped, type Cap } from './limits.js'
 
 export { copyProject, keyringFilter, replaceInCopy }
+export { availableCap, buildCap, capped, type Cap }
 export { install, installCommand } from './install.js'
 
 /** Never found through `PATH`: a project can put its own program there. */
@@ -116,6 +118,7 @@ function start(
   args: readonly string[],
   filter: string,
   limits: Bounds,
+  cap: Cap | null,
   stop: Stop
 ): Promise<Ended> {
   const program = openSync(filter, 'r')
@@ -123,7 +126,11 @@ function start(
   return new Promise<Ended>((resolve, reject) => {
     // An empty environment for bubblewrap itself: the first process inside is bubblewrap, and what
     // it was started with can be read there.
-    const child = spawn(bwrap, [...args], { env: {}, stdio: descriptors(program, nothing) })
+    const started = capped(cap, bwrap, args)
+    const child = spawn(started.program, [...started.args], {
+      env: started.env,
+      stdio: descriptors(program, nothing)
+    })
     stop.end = (): void => void child.kill('SIGKILL')
     let kept = Buffer.alloc(0)
     const keep = (chunk: Buffer): void => {
@@ -174,8 +181,10 @@ export interface Limits {
   readonly outputBytes?: number
   /** Files of the copy that hold something else than in the project. */
   readonly replace?: readonly { readonly path: string; readonly content: Uint8Array }[]
+  /** Memory and processes of the build, as `availableCap` found the machine to apply them. */
+  readonly cap?: Cap | null
 }
-type Bounds = Required<Omit<Limits, 'replace'>>
+type Bounds = Required<Omit<Limits, 'replace' | 'cap'>>
 /** How a signal reaches the build that is running. */
 interface Stop {
   signal?: NodeJS.Signals
@@ -195,7 +204,7 @@ export async function runIsolated(
 ): Promise<Run> {
   const found = sandboxProgram()
   if ('reason' in found) return unavailable(found.reason)
-  const { replace = [], ...given } = limits
+  const { replace = [], cap = null, ...given } = limits
   const bounded = { timeoutMs: 600_000, outputBytes: 64 * 1024, ...given }
   // Listened to until the copy is gone: interrupted, the build is ended and the copy still goes.
   const stop: Stop = {}
@@ -210,7 +219,7 @@ export async function runIsolated(
   try {
     const scratch = mkdtempSync(join(tmpdir(), 'eft-check-'))
     try {
-      result = await inScratch(scratch, found.bwrap, project, args, replace, bounded, stop)
+      result = await inScratch(scratch, found.bwrap, project, args, replace, bounded, cap, stop)
     } finally {
       // A copy that stays is said, and does not take the place of the answer.
       try {
@@ -235,6 +244,7 @@ async function inScratch(
   args: readonly string[],
   replace: NonNullable<Limits['replace']>,
   bounded: Bounds,
+  cap: Cap | null,
   stop: Stop
 ): Promise<Run> {
   const filter = join(scratch, 'filter')
@@ -252,10 +262,10 @@ async function inScratch(
   const sandbox = sandboxArguments(copy, process.execPath)
   // Nothing of the project runs here, so that a failure is the sandbox's and not the build's.
   const quick = { ...bounded, timeoutMs: Math.min(bounded.timeoutMs, 30_000) }
-  const empty = await start(bwrap, [...sandbox, '-e', ''], filter, quick, stop).catch(() => null)
+  const empty = await start(bwrap, [...sandbox, '-e', ''], filter, quick, cap, stop).catch(() => null)
   if (empty?.code !== 0) return unavailable('sandbox-cannot-start', empty?.output)
   if (stop.signal) return unavailable('interrupted')
-  const ended = await start(bwrap, [...sandbox, ...args], filter, bounded, stop)
+  const ended = await start(bwrap, [...sandbox, ...args], filter, bounded, cap, stop)
   if (stop.signal) return unavailable('interrupted')
   if (ended.timedOut) return unavailable('timed-out', ended.output)
   // bubblewrap answers 128 and the number of the signal when the build was ended by one.

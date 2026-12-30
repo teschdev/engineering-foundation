@@ -61,6 +61,7 @@ function fake(states: ('passed' | 'failed')[], options: { missing?: string; inst
       hasBuild: () => true,
       projects: () => ({ built: [{ name: 'app', production: true }], without: [] }),
       unavailable: () => missing,
+      cap: async () => null,
       installCommand: () => ['/usr/bin/sudo', '/usr/bin/apt-get', 'install', 'bubblewrap'],
       install: (command): boolean => {
         installs.push(command)
@@ -348,9 +349,9 @@ describe.skipIf(!writable)('what the record says was there before', () => {
     const made = fake(['passed', 'failed'])
     const builder: Builder = {
       ...made.builder,
-      run: async (where, replace, application) => {
+      run: async (where, replace, application, cap) => {
         writeFileSync(join(root, 'a'), 'mine')
-        return made.builder.run(where, replace, application)
+        return made.builder.run(where, replace, application, cap)
       }
     }
     const s = session(builder, ['check'])
@@ -374,8 +375,8 @@ test('an interrupted build is not followed by another, and the signal is raised'
   const builder: Builder = {
     ...made.builder,
     raise: (signal) => void raised.push(signal),
-    run: async (where, replace, application) => {
-      await made.builder.run(where, replace, application)
+    run: async (where, replace, application, cap) => {
+      await made.builder.run(where, replace, application, cap)
       return {
         state: 'unavailable',
         reason: 'interrupted',
@@ -622,4 +623,29 @@ test.skipIf(!writable)('the record keeps the ones that were not answered too', a
       ]
     }
   ])
+})
+
+test('the limit is said when the machine applies one, and is the one the build gets', async () => {
+  const cap = { memoryBytes: 4 * 1024 ** 3, processes: 1024 }
+  const given: unknown[] = []
+  const made = fake(['passed'])
+  const builder: Builder = {
+    ...made.builder,
+    cap: async () => cap,
+    run: async (where, replace, application, got) => {
+      given.push(got)
+      return made.builder.run(where, replace, application, got)
+    }
+  }
+  const s = session(builder, ['check'])
+  expect(await check(copy(), record(), s.io)).toBe(0)
+  expect(s.text()).toContain('it can use at most 4 GiB of memory and 1024 processes')
+  expect(s.text()).not.toContain('are not limited here')
+  expect(given).toEqual([cap])
+})
+
+test('without one, the answer says the build is not limited', async () => {
+  const s = session(fake(['passed']).builder, ['check'])
+  await check(copy(), record(), s.io)
+  expect(s.text()).toContain('memory and processes are not limited here')
 })

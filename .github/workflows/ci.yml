@@ -40,8 +40,11 @@ jobs:
           node scripts/community-check.mts "$BASE"
       # The sandbox tests have to run here: without it they fail instead of being skipped.
       - run: sudo apt-get update && sudo apt-get install --yes bubblewrap keyutils
+      # The limit on memory and processes needs the systemd user session of the runner.
+      - run: sudo loginctl enable-linger "$USER"
       - run: corepack pnpm install --frozen-lockfile --ignore-scripts
       - run: corepack pnpm verify
         env:
           EFT_REQUIRE_SANDBOX: '1'
+          EFT_REQUIRE_LIMITS: '1'
       - run: corepack pnpm package:check

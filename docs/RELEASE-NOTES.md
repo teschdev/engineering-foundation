@@ -34,7 +34,7 @@ Changes on the main branch after the 0.2.0 candidate. They are not part of that 
 
 ## Security
 
-`setup check` is the only command that runs code of a project. `detect`, `audit`, `plan`, `report` and the other `setup` commands still run none. See the [rules and what remains](architecture/SECURITY-MODEL.md#compilation-check): memory, processors and processes are not limited.
+`setup check` is the only command that runs code of a project. `detect`, `audit`, `plan`, `report` and the other `setup` commands still run none. See the [rules and what remains](architecture/SECURITY-MODEL.md#compilation-check): memory and processes are limited only where a systemd user session is running, and processors and disk are not limited.
 
 # 0.1.0
 

@@ -18,6 +18,9 @@ import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 import { afterEach, describe, expect, test } from 'vitest'
 import {
+  availableCap,
+  buildCap,
+  capped,
   copyProject,
   install,
   keyringFilter,
@@ -401,7 +404,7 @@ describe.skipIf(!isolates)('inside the sandbox', { timeout: 60_000 }, () => {
       `console.log(...process.argv.slice(2))`
     )
     const [application] = system.projects(project).built
-    expect((await system.run(project, [], application!)).output).toBe(
+    expect((await system.run(project, [], application!, null)).output).toBe(
       'build app --configuration=production\n'
     )
   })
@@ -413,7 +416,7 @@ describe.skipIf(!isolates)('inside the sandbox', { timeout: 60_000 }, () => {
       join(project, 'node_modules/@angular/cli/bin/ng.js'),
       `console.log(...process.argv.slice(2))`
     )
-    const run = await system.run(project, [], { name: 'help', production: false })
+    const run = await system.run(project, [], { name: 'help', production: false }, null)
     expect(run.output).toBe('build --project=help\n')
   })
 
@@ -427,7 +430,7 @@ describe.skipIf(!isolates)('inside the sandbox', { timeout: 60_000 }, () => {
       join(project, 'node_modules/@angular/cli/bin/ng.js'),
       `console.log(require('fs').readFileSync('angular.json', 'utf8'))`
     )
-    const run = await system.run(project, [], plain)
+    const run = await system.run(project, [], plain, null)
     expect(run.output).toContain('"fonts":false')
     expect(readFileSync(join(project, 'angular.json'), 'utf8')).toBe(workspace)
   })
@@ -440,7 +443,7 @@ describe.skipIf(!isolates)('inside the sandbox', { timeout: 60_000 }, () => {
       `console.log(...process.argv.slice(2), require('fs').readFileSync('tsconfig.json', 'utf8'))`
     )
     const content = new TextEncoder().encode('as it was')
-    const run = await system.run(project, [{ path: 'tsconfig.json', content }], plain)
+    const run = await system.run(project, [{ path: 'tsconfig.json', content }], plain, null)
     expect(run).toMatchObject({ state: 'passed', output: 'build app as it was\n' })
     expect(readFileSync(join(project, 'tsconfig.json'), 'utf8')).toBe('as it is')
   })
@@ -563,4 +566,80 @@ test('the installation gets none of the variables of the person', () => {
   } finally {
     delete process.env['EFT_TEST_SECRET']
   }
+})
+
+describe('the limit on memory and processes', () => {
+  test('is half of the machine, at least 2 GiB, and 1024 processes', () => {
+    const gib = 1024 ** 3
+    expect(buildCap(32 * gib)).toEqual({ memoryBytes: 16 * gib, processes: 1024 })
+    expect(buildCap(3 * gib).memoryBytes).toBe(2 * gib)
+  })
+
+  test('is asked of systemd, which alone is told where the session is', () => {
+    const started = capped({ memoryBytes: 100, processes: 5 }, '/usr/bin/bwrap', ['-x'], 1000)
+    expect(started.program).toBe('/usr/bin/systemd-run')
+    expect(started.env).toEqual({ XDG_RUNTIME_DIR: '/run/user/1000' })
+    expect(started.args).toEqual(
+      expect.arrayContaining([
+        '--property=MemoryMax=100',
+        '--property=MemorySwapMax=0',
+        '--property=TasksMax=5'
+      ])
+    )
+    // bubblewrap is started with an empty environment again.
+    expect(started.args.slice(-4)).toEqual(['/usr/bin/env', '-i', '/usr/bin/bwrap', '-x'])
+    expect(capped(null, '/usr/bin/bwrap', ['-x'])).toEqual({
+      program: '/usr/bin/bwrap',
+      args: ['-x'],
+      env: {}
+    })
+  })
+})
+
+// CI has to run these too: there a machine that cannot apply the limit is a failure.
+const small = { memoryBytes: 256 * 1024 ** 2, processes: 64 }
+const limits = process.env['EFT_REQUIRE_LIMITS'] === '1' || (isolates && (await availableCap(small)) !== null)
+
+describe.skipIf(!limits)('under the limit', { timeout: 60_000 }, () => {
+  test('the machine is found to apply it', async () => {
+    expect(await availableCap(small)).toEqual(small)
+  })
+
+  test('a build that takes more memory than it may does not pass', async () => {
+    const script = `const kept = []
+      for (let i = 0; i < 64; i++) kept.push(Buffer.alloc(16 * 1024 * 1024, 1))
+      console.log('took it all')`
+    const project = temporary({ 'greedy.cjs': script })
+    expect((await runIsolated(project, ['greedy.cjs'])).state).toBe('passed')
+    const run = await runIsolated(project, ['greedy.cjs'], { cap: small })
+    expect(run.state).not.toBe('passed')
+    expect(run.output).not.toContain('took it all')
+  })
+
+  test('a build cannot start processes without end', async () => {
+    const script = `const { spawn } = require('child_process')
+      let started = 0, refused = 0
+      const all = []
+      for (let i = 0; i < 200; i++) {
+        const child = spawn('/bin/sleep', ['5'])
+        child.on('error', () => refused++)
+        if (child.pid) { started++; all.push(child) }
+      }
+      setTimeout(() => {
+        console.log(JSON.stringify({ started }))
+        for (const child of all) child.kill()
+      }, 200)`
+    const project = temporary({ 'many.cjs': script })
+    const run = await runIsolated(project, ['many.cjs'], { cap: small })
+    const { started } = JSON.parse(run.output.trim()) as { started: number }
+    expect(started).toBeGreaterThan(0)
+    expect(started).toBeLessThan(small.processes)
+  })
+
+  test('the build gets no variable from the way it was limited', async () => {
+    const script = `const fs = require('fs')
+      console.log(JSON.stringify([Object.keys(process.env), fs.readFileSync('/proc/1/environ', 'utf8')]))`
+    const run = await runIsolated(temporary({ 'env.cjs': script }), ['env.cjs'], { cap: small })
+    expect(run.output).not.toMatch(/XDG|DBUS|INVOCATION/u)
+  })
 })
