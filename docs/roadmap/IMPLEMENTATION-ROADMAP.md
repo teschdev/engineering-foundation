@@ -38,6 +38,7 @@ uncertainty and the cost of failure, without a schedule commitment.
 | M16 Hardening and Dogfooding | M15 | High. Adversarial tests, budgets, isolated self-use | Mutation evidence, measured limits and explicit residual risk decisions |
 | M17 Release Candidate | M16 | High. Private candidate only | Reproducible archive, isolated installation, component and license review |
 | M17A Compilation Check | M17 | High. Runs the project's Angular build in a sandbox, with consent (ADR-030) | Hostile, failing and hanging builds tested, limits stated, trials on public projects |
+| M17B Before a release | M17A | High. Limits of the build, several applications, other systems | The install exercised, power loss simulated or recorded as not tried, a new private candidate |
 
 Use representative Angular examples during design and synthetic inputs in M11–12
 so the writer can be evaluated independently of a framework. M12 must detect an
