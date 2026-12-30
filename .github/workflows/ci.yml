@@ -48,3 +48,21 @@ jobs:
           EFT_REQUIRE_SANDBOX: '1'
           EFT_REQUIRE_LIMITS: '1'
       - run: corepack pnpm package:check
+  # The one command that changes the system, tried for real on a machine that is thrown away.
+  install:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - run: corepack pnpm install --frozen-lockfile --ignore-scripts
+      - run: corepack pnpm package:build
+      - run: sudo apt-get update && sudo apt-get remove --yes bubblewrap
+      - run: node scripts/install-proof.mts
+        env:
+          EFT_DISPOSABLE_MACHINE: '1'
