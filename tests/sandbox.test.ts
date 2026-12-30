@@ -29,6 +29,7 @@ import {
 } from '../packages/sandbox/src/index.js'
 import { system } from '../packages/apply-cli/src/check.js'
 
+const plain = { name: null, production: false }
 const created: string[] = []
 afterEach(() => {
   for (const directory of created.splice(0)) rmSync(directory, { recursive: true, force: true })
@@ -399,7 +400,10 @@ describe.skipIf(!isolates)('inside the sandbox', { timeout: 60_000 }, () => {
       join(project, 'node_modules/@angular/cli/bin/ng.js'),
       `console.log(...process.argv.slice(2))`
     )
-    expect((await system.run(project, [])).output).toBe('build --configuration=production\n')
+    const [application] = system.applications(project)
+    expect((await system.run(project, [], application!)).output).toBe(
+      'build app --configuration=production\n'
+    )
   })
 
   test('the Angular build does not download fonts, and the project keeps its setting', async () => {
@@ -412,7 +416,7 @@ describe.skipIf(!isolates)('inside the sandbox', { timeout: 60_000 }, () => {
       join(project, 'node_modules/@angular/cli/bin/ng.js'),
       `console.log(require('fs').readFileSync('angular.json', 'utf8'))`
     )
-    const run = await system.run(project, [])
+    const run = await system.run(project, [], plain)
     expect(run.output).toContain('"fonts":false')
     expect(readFileSync(join(project, 'angular.json'), 'utf8')).toBe(workspace)
   })
@@ -425,7 +429,7 @@ describe.skipIf(!isolates)('inside the sandbox', { timeout: 60_000 }, () => {
       `console.log(...process.argv.slice(2), require('fs').readFileSync('tsconfig.json', 'utf8'))`
     )
     const content = new TextEncoder().encode('as it was')
-    const run = await system.run(project, [{ path: 'tsconfig.json', content }])
+    const run = await system.run(project, [{ path: 'tsconfig.json', content }], plain)
     expect(run).toMatchObject({ state: 'passed', output: 'build as it was\n' })
     expect(readFileSync(join(project, 'tsconfig.json'), 'utf8')).toBe('as it is')
   })

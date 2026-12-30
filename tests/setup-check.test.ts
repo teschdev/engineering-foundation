@@ -4,7 +4,14 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSy
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, test } from 'vitest'
-import { hasProduction, system, withoutFontDownload, type Builder } from '../packages/apply-cli/src/check.js'
+import {
+  applications,
+  system,
+  usableName,
+  withoutFontDownload,
+  type Application,
+  type Builder
+} from '../packages/apply-cli/src/check.js'
 import { run, type Terminal } from '../packages/apply-cli/src/index.js'
 import { earlierState } from '../packages/apply/src/index.js'
 import { installCommand, type Run } from '../packages/sandbox/src/index.js'
@@ -52,7 +59,7 @@ function fake(states: ('passed' | 'failed')[], options: { missing?: string; inst
     installs,
     builder: {
       hasBuild: () => true,
-      hasProduction: () => true,
+      applications: () => [{ name: 'app', production: true }],
       unavailable: () => missing,
       installCommand: () => ['/usr/bin/sudo', '/usr/bin/apt-get', 'install', 'bubblewrap'],
       install: (command): boolean => {
@@ -224,7 +231,9 @@ describe('the answer compares the build without the changes and with them', () =
     expect(s.text()).toContain('Built for production, without downloading fonts')
     // First the original content from the record, then the project as it is.
     expect(made.builds).toEqual([before, null])
-    expect(kept(folder)).toEqual([{ eftVersion: '0.0.0', before: states[0], after: states[1] }])
+    expect(kept(folder)).toEqual([
+      { eftVersion: '0.0.0', applications: [{ name: 'app', before: states[0], after: states[1] }] }
+    ])
     expect(readFileSync(join(root, 'tsconfig.json'), 'utf8')).toContain('"strict": true')
     expect(s.text().includes('TS2532')).toBe(states[1] === 'failed')
   })
@@ -339,9 +348,9 @@ describe.skipIf(!writable)('what the record says was there before', () => {
     const made = fake(['passed', 'failed'])
     const builder: Builder = {
       ...made.builder,
-      run: async (where, replace) => {
+      run: async (where, replace, application) => {
         writeFileSync(join(root, 'a'), 'mine')
-        return made.builder.run(where, replace)
+        return made.builder.run(where, replace, application)
       }
     }
     const s = session(builder, ['check'])
@@ -365,8 +374,8 @@ test('an interrupted build is not followed by another, and the signal is raised'
   const builder: Builder = {
     ...made.builder,
     raise: (signal) => void raised.push(signal),
-    run: async (where, replace) => {
-      await made.builder.run(where, replace)
+    run: async (where, replace, application) => {
+      await made.builder.run(where, replace, application)
       return {
         state: 'unavailable',
         reason: 'interrupted',
@@ -428,11 +437,26 @@ describe('the copy is built as for production, without downloading fonts', () =>
     expect(withoutFontDownload(text)).toContain('"fonts":false')
   })
 
-  test('production is asked for only where the project has it', () => {
-    const workspace = (configurations: object): string =>
-      JSON.stringify(build('@angular/build:application', {}, configurations))
-    expect(hasProduction(workspace({ production: {} }))).toBe(true)
-    expect(hasProduction(workspace({ development: {} }))).toBe(false)
+  test('each application is named, with production only where it has it, and libraries are left out', () => {
+    const target = (configurations: object): object => ({ architect: { build: { configurations } } })
+    const workspace = JSON.stringify({
+      projects: {
+        web: { projectType: 'application', ...target({ production: {} }) },
+        admin: target({ development: {} }),
+        ui: { projectType: 'library', ...target({ production: {} }) },
+        docs: { projectType: 'application' }
+      }
+    })
+    expect(applications(workspace)).toEqual([
+      { name: 'web', production: true },
+      { name: 'admin', production: false }
+    ])
+    expect(applications('{}')).toEqual([{ name: null, production: false }])
+  })
+
+  test('a name that would read as an option is not given to the CLI', () => {
+    for (const name of ['app', '@scope/app', 'my-app.v2']) expect(usableName(name)).toBe(true)
+    for (const name of ['--configuration=x', '-c', 'a b', '', '../x']) expect(usableName(name)).toBe(false)
   })
 
   test('a shape that is not the expected one stops nothing', () => {
@@ -442,10 +466,10 @@ describe('the copy is built as for production, without downloading fonts', () =>
       { projects: { a: { architect: { build: { builder, options: 'text' } } } } },
       build(builder, {}, { x: null })
     ])
-      expect(() => [read(workspace), hasProduction(JSON.stringify(workspace))]).not.toThrow()
+      expect(() => [read(workspace), applications(JSON.stringify(workspace))]).not.toThrow()
     const deep = `{"projects":{"a":{"architect":{"build":{"builder":"${builder}","x":${'['.repeat(400_000)}`
     expect(withoutFontDownload(deep)).toBeNull()
-    expect(hasProduction(deep)).toBe(false)
+    expect(() => applications(deep)).not.toThrow()
   })
 
   test('another builder, or nothing to read, is left alone', () => {
@@ -457,8 +481,83 @@ describe('the copy is built as for production, without downloading fonts', () =>
 
 test('without a production configuration the answer does not claim one', async () => {
   const made = fake(['passed'])
-  const s = session({ ...made.builder, hasProduction: () => false }, ['check'])
+  const builder = {
+    ...made.builder,
+    applications: (): Application[] => [{ name: null, production: false }]
+  }
+  const s = session(builder, ['check'])
   expect(await check(copy(), record(), s.io)).toBe(0)
   expect(s.text()).toContain('this was the default build')
   expect(s.text()).not.toContain('Built for production')
+})
+
+describe('a workspace with several applications', () => {
+  const two = [
+    { name: 'web', production: true },
+    { name: 'admin', production: true }
+  ]
+  /** Answers by application, whatever the order. */
+  function workspace(answers: Record<string, Run>, names = two): { builder: Builder; built: string[] } {
+    const built: string[] = []
+    return {
+      built,
+      builder: {
+        ...fake([]).builder,
+        applications: (): Application[] => names,
+        run: async (_, __, { name }): Promise<Run> => {
+          built.push(name!)
+          return answers[name!]!
+        }
+      }
+    }
+  }
+  const passed: Run = { state: 'passed', output: '' }
+
+  test('each is named in the question and answered by itself', async () => {
+    const made = workspace({ web: passed, admin: { state: 'failed', output: 'TS2322 here' } })
+    const s = session(made.builder, ['check'])
+    expect(await check(copy(), record(), s.io)).toBe(3)
+    expect(s.text()).toContain('2 applications are built one after the other: web, admin')
+    expect(s.text()).toContain('web: The project builds.')
+    expect(s.text()).toContain('admin: The project does not build.')
+    expect(made.built).toEqual(['web', 'admin'])
+  })
+
+  test('one that cannot be checked does not hide the others, and is not a success', async () => {
+    const made = workspace({ web: { state: 'unavailable', reason: 'timed-out', output: '' }, admin: passed })
+    const s = session(made.builder, ['check'])
+    expect(await check(copy(), record(), s.io)).toBe(3)
+    expect(s.text()).toContain('web: Could not check: the build did not finish in time.')
+    expect(s.text()).toContain('admin: The project builds.')
+  })
+
+  test('a sandbox that does not start ends the run', async () => {
+    const made = workspace({
+      web: { state: 'unavailable', reason: 'sandbox-cannot-start', output: '' },
+      admin: passed
+    })
+    expect(await check(copy(), record(), session(made.builder, ['check']).io)).toBe(3)
+    expect(made.built).toEqual(['web'])
+  })
+
+  test('a name that reads as an option is not built', async () => {
+    const made = workspace({ web: passed }, [{ name: '--output-path=x', production: true }, two[0]!])
+    const s = session(made.builder, ['check'])
+    expect(await check(copy(), record(), s.io)).toBe(3)
+    expect(made.built).toEqual(['web'])
+    expect(s.text()).toContain('cannot be given to the Angular CLI')
+  })
+
+  test.skipIf(!writable)('the answers of each are kept in the record', async () => {
+    const { root, folder } = await applied()
+    const made = workspace({ web: passed, admin: passed })
+    expect(await check(root, folder, session(made.builder, ['check']).io)).toBe(0)
+    expect(made.built).toEqual(['web', 'web', 'admin', 'admin'])
+    expect(kept(folder)).toEqual([
+      {
+        eftVersion: '0.0.0',
+        applications: two.map(({ name }) => ({ name, before: 'passed', after: 'passed' }))
+      }
+    ])
+  })
 })

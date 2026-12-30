@@ -88,8 +88,9 @@ What the build sees:
 
 What EFT does with it:
 
-- Only `ng build`, with the Angular CLI installed in the project, is run, with
-  `--configuration=production` when the project has one, and otherwise as the project's default. In the
+- Only `ng build`, with the Angular CLI installed in the project, is run: once for each application of
+  `angular.json`, by name, with `--configuration=production` when it has one, and otherwise as its default.
+  A name that would read as an option is not passed. Each build is asked and answered separately. In the
   copy, `angular.json` is changed so that it does not download fonts. No script of `package.json`, and nothing is installed
   in the project.
 - The build's output is capped, treated as untrusted text and not written raw to the terminal. EFT reads

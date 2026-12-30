@@ -14,24 +14,41 @@ type Fields = Record<string, unknown>
 const fields = (value: unknown): Fields | null =>
   typeof value === 'object' && value !== null && !Array.isArray(value) ? (value as Fields) : null
 
-/** The build target of each project of a workspace. */
-function targets(workspace: unknown): Fields[] {
-  return Object.values(fields(fields(workspace)?.['projects']) ?? {}).flatMap((project): Fields[] => {
-    const declared = fields(project)?.['architect'] ?? fields(project)?.['targets']
-    const build = fields(fields(declared)?.['build'])
-    return build ? [build] : []
+/** The projects of a workspace that have a build target, with their names. */
+function targets(workspace: unknown): { name: string; library: boolean; build: Fields }[] {
+  return Object.entries(fields(fields(workspace)?.['projects']) ?? {}).flatMap(([name, value]) => {
+    const project = fields(value)
+    const build = fields(fields(project?.['architect'] ?? project?.['targets'])?.['build'])
+    return build ? [{ name, library: project?.['projectType'] === 'library', build }] : []
   })
 }
 const read = (content: string): unknown => parse(content, [], { allowTrailingComma: true })
 
-/** `ng build` alone is production only when the project says so, so it is asked for by name. */
-export function hasProduction(content: string): boolean {
-  try {
-    return targets(read(content)).some((t) => fields(fields(t['configurations'])?.['production']) !== null)
-  } catch {
-    return false
-  }
+/** One thing to build. A null name leaves it to the Angular CLI. */
+export interface Application {
+  readonly name: string | null
+  /** `ng build` alone is production only when the project says so, so it is asked for by name. */
+  readonly production: boolean
 }
+
+/** Libraries are left out: they are built when an application imports them. */
+export function applications(content: string): Application[] {
+  let found: Application[] = []
+  try {
+    found = targets(read(content))
+      .filter((target) => !target.library)
+      .map(({ name, build }) => ({
+        name,
+        production: fields(fields(build['configurations'])?.['production']) !== null
+      }))
+  } catch {
+    // Such as a file nested too deeply.
+  }
+  return found.length ? found : [{ name: null, production: false }]
+}
+
+/** A name is given to the Angular CLI, so it must not read as an option. */
+export const usableName = (name: string): boolean => /^(?:@[\w.-]+\/)?[A-Za-z0-9][\w.-]*$/u.test(name)
 
 function withoutFonts(options: Fields): void {
   const set = options['optimization']
@@ -47,7 +64,7 @@ export function withoutFontDownload(content: string): string | null {
   try {
     const workspace = read(content)
     let changed = false
-    for (const target of targets(workspace)) {
+    for (const { build: target } of targets(workspace)) {
       if (!takesFonts.test(String(target['builder']))) continue
       // What a configuration does not set, it takes from the options.
       const options = fields((target['options'] ??= {}))
@@ -88,29 +105,29 @@ function offline(root: string, replace: NonNullable<Limits['replace']>): NonNull
 
 export interface Builder {
   hasBuild(root: string): boolean
-  /** Whether the project has a production configuration, which is then the one built. */
-  hasProduction(root: string): boolean
+  /** What there is to build, read from angular.json. */
+  applications(root: string): Application[]
   /** Why no build can be run on this machine, or null. */
   unavailable(): string | null
   installCommand(): string[] | null
   install(command: readonly string[]): boolean
-  run(root: string, replace: NonNullable<Limits['replace']>): Promise<Run>
+  run(root: string, replace: NonNullable<Limits['replace']>, application: Application): Promise<Run>
   /** Ends this process with the signal that interrupted a build. */
   raise(signal: NodeJS.Signals): void
 }
 
 export const system: Builder = {
   hasBuild: (root) => existsSync(join(root, 'angular.json')) && existsSync(join(root, ng)),
-  hasProduction: (root) => hasProduction(workspaceText(root) ?? ''),
+  applications: (root) => applications(workspaceText(root) ?? ''),
   unavailable: () => {
     const found = sandboxProgram()
     return 'reason' in found ? found.reason : null
   },
   installCommand: () => installCommand(),
   install,
-  run: (root, replace) => {
-    const configuration = system.hasProduction(root) ? ['--configuration=production'] : []
-    return runIsolated(root, [ng, 'build', ...configuration], { replace: offline(root, replace) })
+  run: (root, replace, { name, production }) => {
+    const args = [...(name ? [name] : []), ...(production ? ['--configuration=production'] : [])]
+    return runIsolated(root, [ng, 'build', ...args], { replace: offline(root, replace) })
   },
   raise: (signal) => void process.kill(process.pid, signal)
 }
@@ -120,10 +137,15 @@ export async function build(
   builder: Builder,
   io: { out(text: string): void },
   root: string,
-  replace: NonNullable<Limits['replace']>
+  replace: NonNullable<Limits['replace']>,
+  application: Application,
+  /** Said before the line, to tell the applications of a workspace apart. */
+  of: string
 ): Promise<Run> {
-  io.out(replace.length ? 'Building without the changes of EFT...' : 'Building the project as it is...')
-  const result = await builder.run(root, replace)
+  io.out(
+    of + (replace.length ? 'Building without the changes of EFT...' : 'Building the project as it is...')
+  )
+  const result = await builder.run(root, replace, application)
   if (result.leftover)
     io.out(`A copy of the project could not be deleted. Delete it yourself: ${result.leftover}`)
   if (result.signal) builder.raise(result.signal)

@@ -26,8 +26,7 @@ ng-matero and the shop as published already have both options on, so `setup` pro
 
 ## What this does not show
 
-- Two projects, both with one application. In a workspace with two, `ng build` fails without a project
-  name, and `check` answers that the project does not build.
+- Two projects, both with one application.
 - Neither published project had a change to compare, so the comparison was seen on a copy edited for the
   trial and on a generated project.
 - The installation of bubblewrap was not exercised.
