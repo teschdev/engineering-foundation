@@ -91,6 +91,8 @@ What EFT does with it:
 - The build's output is capped, treated as untrusted text and not written raw to the terminal. EFT reads
   nothing from the copy after the build.
 - A time limit ends the sandbox and every process in it.
+- The copy is deleted afterwards, whatever the build made of it. If it cannot be, the person is told
+  where it is.
 
 There is no fallback without isolation. If bubblewrap is missing, the command says so, shows the command
 that installs it and runs it only after a yes, at a terminal and never in CI. If the sandbox cannot start,
@@ -106,6 +108,8 @@ What remains:
 - The build can read everything in the copy, including secrets kept in the project, and whatever else is
   under `/usr`, such as programs installed in `/usr/local` and their settings.
 - Installing bubblewrap changes the system and usually needs administrator rights.
+- bubblewrap 0.8 or later is needed. With an older one the sandbox does not start.
+- If EFT is interrupted while a build runs, the copy stays in the temporary directory.
 - A build that needs the network, or files outside the project, such as packages linked from a shared
   store, cannot be checked.
 

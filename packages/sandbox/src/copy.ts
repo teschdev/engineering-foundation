@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
+import { spawnSync } from 'node:child_process'
 import {
-  chmodSync,
   closeSync,
   constants,
   fstatSync,
@@ -12,7 +12,6 @@ import {
   readlinkSync,
   readSync,
   realpathSync,
-  rmSync,
   symlinkSync,
   writeSync
 } from 'node:fs'
@@ -101,17 +100,14 @@ export function copyProject(project: string, destination: string, limits: CopyLi
   walk(root, destination)
 }
 
-/** Deletes a tree a build had its hands on: it may have taken its own permissions away. */
+/**
+ * Deletes a tree a build had its hands on: it may have taken its own permissions away, used names
+ * that are not text, or gone deeper than a path can name. The system's tools walk it folder by
+ * folder, follow no link and cope with all three. Fails if anything is left.
+ */
 export function discard(path: string): void {
-  const open = (directory: string): void => {
-    chmodSync(directory, 0o700)
-    for (const entry of readdirSync(directory, { withFileTypes: true }))
-      if (entry.isDirectory()) open(join(directory, entry.name))
-  }
-  try {
-    if (lstatSync(path).isDirectory()) open(path)
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
-  }
-  rmSync(path, { recursive: true, force: true })
+  const run = (program: string, args: string[]): number | null =>
+    spawnSync(program, args, { env: {}, stdio: 'ignore' }).status
+  run('/bin/chmod', ['-R', 'u+rwX', '--', path])
+  if (run('/bin/rm', ['-rf', '--', path]) !== 0) throw Error('copy-not-deleted')
 }

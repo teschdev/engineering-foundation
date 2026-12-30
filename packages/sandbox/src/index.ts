@@ -36,10 +36,14 @@ export type Unavailable =
   | 'project-too-large'
   | 'timed-out'
 
-export type Run =
+export type Run = (
   | { readonly state: 'passed' | 'failed'; readonly output: string }
   /** Nothing is known about the build. */
   | { readonly state: 'unavailable'; readonly reason: Unavailable; readonly output: string }
+) & {
+  /** A folder with a copy of the project that could not be deleted and needs a person. */
+  readonly leftover?: string
+}
 
 export interface Machine {
   readonly platform: string
@@ -163,6 +167,8 @@ export interface Limits {
   readonly outputBytes?: number
 }
 
+const unavailable = (reason: Unavailable, output = ''): Run => ({ state: 'unavailable', reason, output })
+
 /**
  * Runs `node <args>` in a new copy of the project. A link or special file that could not be copied
  * safely, or a sandbox that does not start, means that nothing of the project is run.
@@ -172,32 +178,49 @@ export async function runIsolated(
   args: readonly string[],
   limits: Limits = {}
 ): Promise<Run> {
-  const unavailable = (reason: Unavailable, output = ''): Run => ({ state: 'unavailable', reason, output })
   const found = sandboxProgram()
   if ('reason' in found) return unavailable(found.reason)
   const bounded = { timeoutMs: 600_000, outputBytes: 64 * 1024, ...limits }
   const scratch = mkdtempSync(join(tmpdir(), 'eft-check-'))
+  let result: Run | undefined
+  let leftover: string | undefined
   try {
-    const filter = join(scratch, 'filter')
-    writeFileSync(filter, keyringFilter(process.arch as 'x64' | 'arm64'))
-    const copy = join(scratch, 'copy')
-    try {
-      copyProject(project, copy)
-    } catch (error) {
-      const reason = error instanceof Error ? error.message : ''
-      if (reason !== 'special-file' && reason !== 'link-outside-project' && reason !== 'project-too-large')
-        throw error
-      return unavailable(reason)
-    }
-    const sandbox = sandboxArguments(copy, process.execPath)
-    // Nothing of the project runs here, so that a failure is the sandbox's and not the build's.
-    const quick = { ...bounded, timeoutMs: Math.min(bounded.timeoutMs, 30_000) }
-    const empty = await start(found.bwrap, [...sandbox, '-e', ''], filter, quick)
-    if (empty.code !== 0) return unavailable('sandbox-cannot-start', empty.output)
-    const ended = await start(found.bwrap, [...sandbox, ...args], filter, bounded)
-    if (ended.timedOut) return unavailable('timed-out', ended.output)
-    return { state: ended.code === 0 ? 'passed' : 'failed', output: ended.output }
+    result = await inScratch(scratch, found.bwrap, project, args, bounded)
   } finally {
-    discard(scratch)
+    // A copy that stays is said, and does not take the place of the answer.
+    try {
+      discard(scratch)
+    } catch {
+      leftover = scratch
+    }
   }
+  return leftover ? { ...result, leftover } : result
+}
+
+async function inScratch(
+  scratch: string,
+  bwrap: string,
+  project: string,
+  args: readonly string[],
+  bounded: Required<Limits>
+): Promise<Run> {
+  const filter = join(scratch, 'filter')
+  writeFileSync(filter, keyringFilter(process.arch as 'x64' | 'arm64'))
+  const copy = join(scratch, 'copy')
+  try {
+    copyProject(project, copy)
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : ''
+    if (reason !== 'special-file' && reason !== 'link-outside-project' && reason !== 'project-too-large')
+      throw error
+    return unavailable(reason)
+  }
+  const sandbox = sandboxArguments(copy, process.execPath)
+  // Nothing of the project runs here, so that a failure is the sandbox's and not the build's.
+  const quick = { ...bounded, timeoutMs: Math.min(bounded.timeoutMs, 30_000) }
+  const empty = await start(bwrap, [...sandbox, '-e', ''], filter, quick).catch(() => null)
+  if (empty?.code !== 0) return unavailable('sandbox-cannot-start', empty?.output)
+  const ended = await start(bwrap, [...sandbox, ...args], filter, bounded)
+  if (ended.timedOut) return unavailable('timed-out', ended.output)
+  return { state: ended.code === 0 ? 'passed' : 'failed', output: ended.output }
 }

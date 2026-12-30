@@ -304,20 +304,19 @@ describe.skipIf(!isolates)('inside the sandbox', { timeout: 60_000 }, () => {
       const { runIsolated } = await import(${JSON.stringify(source)})
       console.log(JSON.stringify(await runIsolated(process.argv[2], ['probe.cjs'])))`
     })
-    const called = spawnSync(
-      '/bin/bash',
-      [
-        '-c',
-        'exec 63<"$1" 64>>"$2"; exec "$3" "$4" "$5"',
-        'sh',
-        join(outside, 'secret'),
-        join(outside, 'log'),
-        process.execPath,
-        join(caller, 'call.mjs'),
-        project
-      ],
-      { encoding: 'utf8' }
-    )
+    // The command is always the same text. The paths reach it as variables.
+    const command = 'exec 63<"$SECRET" 64>>"$LOG"; exec "$NODE" "$CALL" "$PROJECT"'
+    const called = spawnSync('/bin/bash', ['-c', command], {
+      encoding: 'utf8',
+      env: {
+        ...process.env,
+        SECRET: join(outside, 'secret'),
+        LOG: join(outside, 'log'),
+        NODE: process.execPath,
+        CALL: join(caller, 'call.mjs'),
+        PROJECT: project
+      }
+    })
     expect(JSON.parse(called.stdout)).toMatchObject({ state: 'passed' })
     expect(called.stdout).not.toContain('read:kept')
     expect(readFileSync(join(outside, 'log'), 'utf8')).toBe('kept')
@@ -330,13 +329,39 @@ describe.skipIf(!isolates)('inside the sandbox', { timeout: 60_000 }, () => {
     expect(output).toBe('false\n')
   })
 
-  test('throwing the copy away follows no link the build left in it', async () => {
+  test.each([
+    [
+      'folders it closed, with a link to outside in one',
+      `fs.mkdirSync('closed'); fs.symlinkSync(OUTSIDE, 'closed/out'); fs.chmodSync('closed', 0)`
+    ],
+    [
+      'a name that is not text, closed',
+      `const d = Buffer.from([0x64, 0xff]); fs.mkdirSync(d)
+      fs.writeFileSync(Buffer.concat([d, Buffer.from('/f')]), ''); fs.chmodSync(d, 0)`
+    ],
+    [
+      'folders deeper than a path can name',
+      `const name = 'd'.repeat(200)
+      for (let i = 0; i < 30; i++) { fs.mkdirSync(name); process.chdir(name) }`
+    ]
+  ])('the copy is thrown away after a build leaves %s', async (_, script) => {
     const outside = temporary({ 'keep.txt': 'kept' })
     const project = temporary({
       'probe.cjs': `const fs = require('fs')
-      fs.mkdirSync('closed'); fs.symlinkSync(${JSON.stringify(outside)}, 'closed/out'); fs.chmodSync('closed', 0)`
+      ${script.replace('OUTSIDE', JSON.stringify(outside))}`
     })
-    expect((await runIsolated(project, ['probe.cjs'])).state).toBe('passed')
+    const scratch = temporary()
+    const before = process.env['TMPDIR']
+    process.env['TMPDIR'] = scratch
+    try {
+      const run = await runIsolated(project, ['probe.cjs'])
+      expect(run.state).toBe('passed')
+      expect(run.leftover).toBeUndefined()
+      expect(readdirSync(scratch)).toEqual([])
+    } finally {
+      if (before === undefined) delete process.env['TMPDIR']
+      else process.env['TMPDIR'] = before
+    }
     expect(readFileSync(join(outside, 'keep.txt'), 'utf8')).toBe('kept')
   })
 
