@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-import { spawnSync } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 import {
   chmodSync,
   existsSync,
@@ -286,6 +286,33 @@ describe.skipIf(!isolates)('inside the sandbox', { timeout: 60_000 }, () => {
     const project = temporary()
     symlinkSync('/etc', join(project, 'x'))
     expect(await runIsolated(project, ['-e', ''])).toMatchObject({ reason: 'link-outside-project' })
+  })
+
+  test('interrupted, the build ends and the copy is deleted', async () => {
+    const project = temporary({ 'probe.cjs': `setInterval(() => {}, 1000)` })
+    const scratch = temporary()
+    const source = new URL('../packages/sandbox/src/index.ts', import.meta.url).href
+    const caller = temporary({
+      'call.mjs': `import { registerHooks } from 'node:module'
+      registerHooks({ resolve: (name, context, next) =>
+        next(name.startsWith('.') && name.endsWith('.js') ? name.slice(0, -3) + '.ts' : name, context) })
+      const { runIsolated } = await import(${JSON.stringify(source)})
+      await runIsolated(process.argv[2], ['probe.cjs'])
+      console.log('went on')`
+    })
+    const child = spawn(process.execPath, [join(caller, 'call.mjs'), project], {
+      env: { ...process.env, TMPDIR: scratch }
+    })
+    let out = ''
+    child.stdout.on('data', (data: Buffer) => (out += data.toString()))
+    const ended = new Promise((done) => child.on('close', (_, signal) => done(signal)))
+    // The copy exists, and a moment later the build runs in it.
+    while (!readdirSync(scratch).length) await new Promise((done) => setTimeout(done, 20))
+    await new Promise((done) => setTimeout(done, 1500))
+    child.kill('SIGINT')
+    expect(await ended).toBe('SIGINT')
+    expect(out).not.toContain('went on')
+    expect(readdirSync(scratch)).toEqual([])
   })
 
   test('a file left open by whoever started EFT does not reach the build', async () => {

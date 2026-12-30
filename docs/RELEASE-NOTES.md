@@ -24,6 +24,18 @@ Circular dependencies are now answered on projects that import packages, so `aud
 
 Preserve CLI options, exit codes, stream separation, v1 contracts and schemas, capability and policy identifiers and supported public interfaces. Incompatible changes require an explicit owner decision, migration guidance and a deprecation plan.
 
+# Unreleased
+
+Changes on the main branch after the 0.2.0 candidate. They are not part of that candidate.
+
+## Added
+
+- **Experimental** `setup check`: says whether an Angular project still builds with the changes EFT made. It asks for a typed confirmation, then runs `ng build` on a temporary copy of a disposable copy, inside [bubblewrap](https://github.com/containers/bubblewrap) 0.8 or later, with no network and none of the person's files. If bubblewrap is missing, it shows the install command and runs it only after a yes, never in CI.
+
+## Security
+
+`setup check` is the only command that runs code of a project. `detect`, `audit`, `plan`, `report` and the other `setup` commands still run none. See the [rules and what remains](architecture/SECURITY-MODEL.md#compilation-check): memory, processors and processes are not limited.
+
 # 0.1.0
 
 Source candidate for local validation. Use the revision, tree and archive digest recorded in the candidate PR. No official release has been approved. Project approvals apply to official project actions only. Recipients retain all rights granted by the applicable licenses.

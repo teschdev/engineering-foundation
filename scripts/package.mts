@@ -464,8 +464,14 @@ async function journey(root: string, bin: string, dir: string): Promise<void> {
   assert.equal(JSON.parse(planned.stdout).changes[0].path, 'tsconfig.json')
   assert.equal(piped('apply', copy, '--record', record).status, 1)
   assert.equal(piped('verify', copy, '--record', record).status, 1)
+  // Nothing of a project is run without a person.
+  assert.equal(piped('check', copy, '--record', record).status, 1)
   assert.equal(fingerprint(copy), before)
   console.log('Installed setup without a terminal writes nothing OK')
+  const checked = await terminal(`'${bin}' setup check . --record ../record`, 'check\r', copy)
+  assert.equal(checked.status, 3, checked.out)
+  assert.match(checked.out, /no Angular build was found/)
+  console.log('Installed setup check without an Angular build runs nothing OK')
   // Writing is only supported on ext4, so elsewhere there is no journey to take.
   if (statfsSync(copy).type !== 0xef53) {
     console.log('SKIPPED installed setup journey: the temporary directory is not ext4')

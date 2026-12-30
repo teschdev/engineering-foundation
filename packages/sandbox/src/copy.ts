@@ -4,6 +4,7 @@ import {
   closeSync,
   constants,
   fstatSync,
+  ftruncateSync,
   linkSync,
   lstatSync,
   mkdirSync,
@@ -98,6 +99,26 @@ export function copyProject(project: string, destination: string, limits: CopyLi
     }
   }
   walk(root, destination)
+}
+
+/** Puts other content in files of a copy. Never outside it, and only where a plain file is. */
+export function replaceInCopy(
+  copy: string,
+  files: readonly { readonly path: string; readonly content: Uint8Array }[]
+): void {
+  const root = realpathSync.native(copy)
+  for (const { path, content } of files) {
+    const target = join(root, path)
+    if (realpathSync.native(target) !== target || !inside(root, target)) throw Error('link-outside-project')
+    const handle = openSync(target, constants.O_WRONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK)
+    try {
+      if (!fstatSync(handle).isFile()) throw Error('special-file')
+      ftruncateSync(handle)
+      for (let done = 0; done < content.length;) done += writeSync(handle, content, done)
+    } finally {
+      closeSync(handle)
+    }
+  }
 }
 
 /**

@@ -102,6 +102,9 @@ importers:
       '@eft/core':
         specifier: workspace:*
         version: link:../core
+      '@eft/sandbox':
+        specifier: workspace:*
+        version: link:../sandbox
 
   packages/assessment:
     dependencies:

@@ -15,6 +15,9 @@ import { disposableMarker } from './marker.js'
 import { noteOf } from './note.js'
 
 export { disposableMarker }
+export { earlierState, type Earlier } from './earlier.js'
+/** Whether a person marked this directory as one that may be lost. */
+export const isDisposable = (root: string): boolean => hasMarker(root, disposableMarker)
 export { verify, type Answer, type Verification, type Verified, type VerifyServices } from './verify.js'
 
 /**

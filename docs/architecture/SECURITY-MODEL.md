@@ -51,9 +51,10 @@ release decision. Registry publication also requires approval of that channel.
 
 ## Compilation check
 
-Decided in [ADR-030](../adr/DECISION-REGISTER.md), not implemented yet. A new `setup check` command will
-run the Angular build of the project inside an isolated sandbox, so that a person can compare it before and
-after a change. It is the only command that executes anything from a project. `detect`, `audit`, `plan`,
+Decided in [ADR-030](../adr/DECISION-REGISTER.md). `setup check`, experimental, runs the Angular build of
+the project inside an isolated sandbox, on a copy marked as disposable. When EFT has changes in the project,
+it builds twice, without them and with them, taking the originals from the record. The record keeps only
+whether each build passed. It is the only command that executes anything from a project. `detect`, `audit`, `plan`,
 `report` and the other `setup` commands keep executing nothing.
 
 The sandbox is [bubblewrap](https://github.com/containers/bubblewrap), from the Linux distribution. Each
@@ -109,7 +110,8 @@ What remains:
   under `/usr`, such as programs installed in `/usr/local` and their settings.
 - Installing bubblewrap changes the system and usually needs administrator rights.
 - bubblewrap 0.8 or later is needed. With an older one the sandbox does not start.
-- If EFT is interrupted while a build runs, the copy stays in the temporary directory.
+- Interrupted with Ctrl-C or asked to end, EFT ends the build and deletes the copy. Killed outright, it
+  leaves the copy in the temporary directory.
 - A build that needs the network, or files outside the project, such as packages linked from a shared
   store, cannot be checked.
 
