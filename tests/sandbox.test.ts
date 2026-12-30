@@ -394,11 +394,11 @@ describe.skipIf(!isolates)('inside the sandbox', { timeout: 60_000 }, () => {
     mkdirSync(join(project, 'node_modules/@angular/cli/bin'), { recursive: true })
     writeFileSync(
       join(project, 'node_modules/@angular/cli/bin/ng.js'),
-      `console.log(process.argv[2], require('fs').readFileSync('tsconfig.json', 'utf8'))`
+      `console.log(...process.argv.slice(2), require('fs').readFileSync('tsconfig.json', 'utf8'))`
     )
     const content = new TextEncoder().encode('as it was')
     const run = await system.run(project, [{ path: 'tsconfig.json', content }])
-    expect(run).toMatchObject({ state: 'passed', output: 'build as it was\n' })
+    expect(run).toMatchObject({ state: 'passed', output: 'build --configuration=development as it was\n' })
     expect(readFileSync(join(project, 'tsconfig.json'), 'utf8')).toBe('as it is')
   })
 

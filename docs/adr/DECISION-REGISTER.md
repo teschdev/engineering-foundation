@@ -46,7 +46,8 @@ and [CLI behavior](../architecture/CLI.md). Keep historical records intact.
 | ADR-029 (J7) Installation and active verification | Choose configuration guidance and manual installation (A) with automation deferred (D). Reject manifest-only editing (B) and isolated installation (C) for v0.2 | Avoids stale lockfiles, network, lifecycle scripts and transitive execution. Setup may need human work and tool results stay unknown | ADR-014, 015, 017 |
 | ADR-030 Compilation check (risk 12) | Choose running the project's Angular build inside a sandbox (bubblewrap), with consent, over running it without isolation (rejected: it reaches the person's files and the EFT record), only warning (checks nothing) or type-checking with EFT's TypeScript (misses templates) | EFT executes project code for the first time, only inside the sandbox, and gains a system dependency it installs only after a yes. See [the security model](../architecture/SECURITY-MODEL.md#compilation-check) | ADR-017, 021, 027, 029 |
 
-The Product Owner approved ADR-030 on 2026-12-30. `setup check` implements it, experimentally. For this check alone it lifts
+The Product Owner approved ADR-030 on 2026-12-30. `setup check` implements it, experimentally, with the development
+build configuration: in trials on 2026-12-30 the production build of two public projects needed the network. For this check alone it lifts
 the deferral of active verification in ADR-029.
 
 J8 confirms the existing Open Core direction in the Community safety commitments below.

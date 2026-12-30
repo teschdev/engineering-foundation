@@ -220,6 +220,7 @@ describe('the answer compares the build without the changes and with them', () =
     const s = session(made.builder, ['check'])
     expect(await check(root, folder, s.io)).toBe(code)
     expect(s.text()).toContain(answer)
+    expect(s.text()).toContain('what only the production build checks')
     // First the original content from the record, then the project as it is.
     expect(made.builds).toEqual([before, null])
     expect(kept(folder)).toEqual([{ eftVersion: '0.0.0', before: states[0], after: states[1] }])
@@ -355,6 +356,21 @@ describe.skipIf(!writable)('what the record says was there before', () => {
     await check(copy(), folder, s.io)
     expect(s.text()).toContain(`is recorded in ${folder}: nothing to compare`)
   })
+})
+
+test('a project without a development configuration is not said to fail', async () => {
+  const made = fake(['passed'])
+  const builder: Builder = {
+    ...made.builder,
+    run: async () => ({
+      state: 'failed',
+      output: "Configuration 'development' for target 'build' in project 'x' is not set in the workspace."
+    })
+  }
+  const s = session(builder, ['check'])
+  expect(await check(copy(), record(), s.io)).toBe(3)
+  expect(s.text()).toContain('no development build configuration')
+  expect(s.text()).not.toContain('does not build')
 })
 
 test('an interrupted build is not followed by another, and the signal is raised', async () => {

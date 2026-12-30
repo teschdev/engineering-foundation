@@ -88,7 +88,7 @@ What the build sees:
 
 What EFT does with it:
 
-- Only `ng build` as installed in the project is run. No script of `package.json`, and nothing is installed
+- Only `ng build --configuration=development`, with the Angular CLI installed in the project, is run. No script of `package.json`, and nothing is installed
   in the project.
 - The build's output is capped, treated as untrusted text and not written raw to the terminal. EFT reads
   nothing from the copy after the build.
@@ -113,6 +113,8 @@ What remains:
 - bubblewrap 0.8 or later is needed. With an older one the sandbox does not start.
 - Interrupted with Ctrl-C or asked to end, EFT ends the build and deletes the copy. Killed outright, it
   leaves the copy in the temporary directory.
+- What only the production build checks, such as size budgets or files it swaps in, is not checked. The
+  development build is used because production downloads fonts, and there is no network.
 - A build that needs the network, or files outside the project, such as packages linked from a shared
   store, fails here whatever it does on the person's machine. A build the system ends, for instance for
   lack of memory, is answered as not checked.
