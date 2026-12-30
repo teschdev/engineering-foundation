@@ -2,7 +2,17 @@
 // What runs inside the virtual machine of scripts/power-loss.mts. It is not run anywhere else: it
 // changes and removes what is in /data. The sources run as they are, as in tests/restore.test.ts.
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync, writeSync } from 'node:fs'
+import {
+  closeSync,
+  existsSync,
+  fsyncSync,
+  mkdirSync,
+  openSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+  writeSync
+} from 'node:fs'
 import { registerHooks } from 'node:module'
 
 registerHooks({
@@ -40,8 +50,13 @@ const { openJournal } = await import('../packages/infrastructure/src/journal.js'
 /** Waits, at the named step, for the host to cut the power. */
 function stop(reached: string): void {
   if (reached !== given.get('eft.step')) return
-  // As if the system had written everything out on its own just before the cut.
-  if (given.get('eft.flush') === '1') flush()
+  // As if the system had written the file out on its own just before the cut. Only the file: a `sync`
+  // of everything would also save a record that EFT had not.
+  if (given.get('eft.flush') === '1') {
+    const handle = openSync(config, 'r')
+    fsyncSync(handle)
+    closeSync(handle)
+  }
   say('EFT-CUT')
   Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0)
 }

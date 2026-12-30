@@ -82,7 +82,11 @@ $b poweroff -f
   )
   const image = join(work, 'initramfs.cpio')
   const names = run('find', ['.'], { cwd: tree })
-  run('sh', ['-c', 'cpio -o -H newc --quiet > "$0"', image], { cwd: tree, input: names })
+  // No shell: the archive is taken from what cpio writes.
+  writeFileSync(
+    image,
+    execFileSync('cpio', ['-o', '-H', 'newc', '--quiet'], { cwd: tree, input: names, maxBuffer: 2 ** 26 })
+  )
   return image
 }
 
@@ -141,31 +145,77 @@ interface Scenario {
   found: readonly string[]
   /** Attempts that a person still has to look at. */
   unresolved: number
+  /** What `setup restore` answers afterwards. */
+  restore: 'restored' | 'nothing-to-restore'
 }
 const cut = (run: 'apply' | 'restore', step: string, flush = false): string =>
   `eft.phase=write eft.run=${run} eft.step=${step}${flush ? ' eft.flush=1' : ''}`
 const scenarios: readonly Scenario[] = [
   // `setup apply`
-  { name: 'apply, before the first byte', words: cut('apply', 'ready'), found: ['before'], unresolved: 1 },
-  { name: 'apply, half written', words: cut('apply', 'partial'), found: ['before', 'half'], unresolved: 1 },
+  {
+    name: 'apply, before the first byte',
+    words: cut('apply', 'ready'),
+    found: ['before'],
+    unresolved: 1,
+    restore: 'restored'
+  },
+  {
+    name: 'apply, half written',
+    words: cut('apply', 'partial'),
+    found: ['before', 'half'],
+    unresolved: 1,
+    restore: 'restored'
+  },
   {
     name: 'apply, half written and on disk',
     words: cut('apply', 'partial', true),
     found: ['half'],
-    unresolved: 1
+    unresolved: 1,
+    restore: 'restored'
   },
-  { name: 'apply, written', words: cut('apply', 'written'), found: ['after'], unresolved: 1 },
-  { name: 'apply, finished', words: cut('apply', 'done'), found: ['after'], unresolved: 0 },
+  {
+    name: 'apply, written',
+    words: cut('apply', 'written'),
+    found: ['after'],
+    unresolved: 1,
+    restore: 'restored'
+  },
+  {
+    name: 'apply, finished',
+    words: cut('apply', 'done'),
+    found: ['after'],
+    unresolved: 0,
+    restore: 'restored'
+  },
   // `setup restore`
-  { name: 'restore, before the first byte', words: cut('restore', 'ready'), found: ['after'], unresolved: 1 },
+  {
+    name: 'restore, before the first byte',
+    words: cut('restore', 'ready'),
+    found: ['after'],
+    unresolved: 1,
+    restore: 'restored'
+  },
   {
     name: 'restore, half written and on disk',
     words: cut('restore', 'partial', true),
     found: ['half'],
-    unresolved: 1
+    unresolved: 1,
+    restore: 'restored'
   },
-  { name: 'restore, written', words: cut('restore', 'written'), found: ['before'], unresolved: 1 },
-  { name: 'restore, finished', words: cut('restore', 'done'), found: ['before'], unresolved: 0 }
+  {
+    name: 'restore, written',
+    words: cut('restore', 'written'),
+    found: ['before'],
+    unresolved: 1,
+    restore: 'restored'
+  },
+  {
+    name: 'restore, finished',
+    words: cut('restore', 'done'),
+    found: ['before'],
+    unresolved: 0,
+    restore: 'nothing-to-restore'
+  }
 ]
 
 /** What is wrong with what was found after the cut, one line each. */
@@ -175,12 +225,11 @@ function wrong(scenario: Scenario, result: Result): string[] {
   if (!scenario.found.includes(result.found))
     problems.push(`the file holds "${result.found}", not ${scenario.found.join(' or ')}`)
   if (result.unreadable) problems.push('the record cannot be read')
-  // A restoration that was cut leaves the applied attempt and its own, or one of them.
-  const open = scenario.name.startsWith('restore') && scenario.unresolved ? [1, 2] : [scenario.unresolved]
-  if (!open.includes(result.unresolved)) problems.push(`${result.unresolved} attempts are unfinished`)
+  if (result.unresolved !== scenario.unresolved) problems.push(`${result.unresolved} attempts are unfinished`)
+  // A record that lost the step it was at answers something else, even when the file is untouched.
+  if (result.restore !== scenario.restore) problems.push(`restoring answered "${result.restore}"`)
   // Whatever happened, the file can be had back as it was, or already is.
-  if (result.then !== 'before')
-    problems.push(`after restoring, the file holds "${result.then}": ${result.restore}`)
+  if (result.then !== 'before') problems.push(`after restoring, the file holds "${result.then}"`)
   if (result.open) problems.push('attempts are still unfinished after restoring')
   return problems
 }

@@ -65,12 +65,14 @@ would, and restores.
 | `restore`, written and flushed | The original | Unfinished | Already there |
 | `restore`, finished | The original | Closed | Already there |
 
-The job fails when the guarantee is removed. Tried by hand on 2026-12-30: without the `fsync` of the written
-file, the new content is gone after the cut; without the `fsync` of the record, the attempt is missing or
-cannot be read.
+Tried by hand on 2026-12-30, each of these removals makes the job fail: the `fsync` of the written file
+(the new content is gone after the cut), the `fsync` of the record files (the record cannot be read) and the
+`fsync` of the record folders (a step is lost, and restoring says it left the file as it is). Other removals
+were not tried.
 
-The cut stops the machine: what its system had not sent to the disk is lost. What the virtual disk had
-received is kept, so **a drive that loses or reorders what is in its own cache was not tried**, nor was a
-real computer. Also not tried: cuts between these moments, `setup clean`, `setup check`, a file system
-mounted with other options than the defaults, and whether the lock file survives (a person removes it
-either way).
+The cut stops the machine: what its system had not sent to the virtual disk is lost. Everything the disk had
+received is kept, whether or not the system asked it to be made permanent. So the job shows that the data
+left the system's memory, **not that a drive with a cache of its own keeps it**: it would not notice a
+missing order to empty that cache. A real computer was not tried. Also not tried: cuts between these
+moments, restoring a file that had been deleted, `setup clean`, `setup check`, a file system mounted with
+other options than the defaults, and whether the lock file survives (a person removes it either way).
