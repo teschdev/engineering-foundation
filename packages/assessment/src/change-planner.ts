@@ -29,8 +29,8 @@ const settings = [
 ] as const
 // Where an absent setting still means off, and where it means on.
 const releases = {
-  typescript: { off: /^5\./u, on: /^6\.0\./u },
-  angular: { off: /^(?:17|18|19|20|21)\./u, on: /^22\./u }
+  typescript: { off: /^5\./u, on: /^6\.0\.\d+$/u },
+  angular: { off: /^(?:17|18|19|20|21)\./u, on: /^22\.\d+\.\d+$/u }
 } as const
 
 const join = (dir: string, name: string): string => (dir === '.' ? name : dir + '/' + name)

@@ -93,7 +93,8 @@ function uncomment(text: string): { json: string; comments: [number, number][] }
       token.startsWith('//') || (token.startsWith('/*') && token.length >= 4 && token.endsWith('*/'))
     if (!closed || /[\u2028\u2029]/u.test(token)) return token
     comments.push([at, at + token.length])
-    return token.replace(/[^\r\n]/gu, ' ')
+    // By code unit, so that positions stay where they were after an emoji.
+    return token.replace(/[^\r\n]/g, ' ')
   })
   return { json: json.replace(trailing, (token: string) => (token === ',' ? ' ' : token)), comments }
 }
@@ -300,7 +301,8 @@ async function analyse(input: Insert): Promise<{ proposal: InsertProposal; resul
   if (uncovered) return { proposal: stop('unknown', 'solution-configuration') }
   if (replacing) {
     const at = found.values.get(key)
-    if (shared) return { proposal: stop('contrary', 'shared-file') }
+    // Left to a person, as an insertion into a shared file is.
+    if (shared) return { proposal: stop('absent', 'shared-file') }
     if (at === undefined || text.slice(at, at + 5) !== 'false')
       return { proposal: stop('contrary', 'unsupported-layout') }
     // Only the word changes.
