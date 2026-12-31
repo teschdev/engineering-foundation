@@ -24,12 +24,21 @@ jobs:
         env:
           BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
           PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
         run: |
           set -euo pipefail
           [[ "$BASE" =~ ^[0-9a-f]{40}$ ]]
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
-            test "$(git show -s --format=%P HEAD)" = "$BASE $PR_HEAD"
+            read -r first second rest <<<"$(git show -s --format=%P HEAD)"
+            test "$second" = "$PR_HEAD"
+            test -z "$rest"
+            # In a stack, GitHub merges onto the test merge of the pull request below, which holds the base.
+            if [[ "$BASE_REF" == main ]]; then
+              test "$first" = "$BASE"
+            else
+              git merge-base --is-ancestor "$BASE" "$first"
+            fi
           elif [[ "$BASE" == 0000000000000000000000000000000000000000 ]]; then
             BASE=$(git mktree </dev/null)
           fi
