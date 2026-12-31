@@ -232,7 +232,9 @@ export function snapshot(
         }
         if (!/^@?[a-zA-Z0-9._-]+$/.test(name)) {
           issues.add('unsupported-name')
-          unseen.add(prefix + name)
+          // A directory or a link could hold a project, and so could these files. An asset cannot.
+          if (/^(?:tsconfig.*\.json|package\.json)$/i.test(name) || !lstatSync(join(base, prefix + name)).isFile())
+            unseen.add(prefix + name)
           continue
         }
         const relative = prefix + name

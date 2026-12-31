@@ -125,6 +125,11 @@ describe('a configuration two applications use', () => {
     ])
       expect(await changes(workspace(files)), Object.keys(files)[0]).toEqual([])
   })
+  test('is still proposed beside assets whose names have spaces or accents', async () => {
+    const files = { 'projects/a/src/assets/my logo.svg': '<svg/>', 'docs/ícone (1).png': 'x' }
+    const found = await changes(workspace(files))
+    expect(found.map(([path]) => path)).toEqual(['tsconfig.json'])
+  })
   test('names a project that uses the root file and has another configuration below it', async () => {
     const files = {
       'libs/c/package.json': '{"name":"c","devDependencies":{"typescript":"5.9.3"}}',
