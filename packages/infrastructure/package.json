@@ -9,6 +9,7 @@
   },
   "exports": {
     ".": "./src/index.ts",
+    "./install": "./src/install.ts",
     "./journal": "./src/journal.ts",
     "./writer": "./src/writer.ts"
   }

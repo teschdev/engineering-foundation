@@ -10,6 +10,7 @@ import {
   removeAttempts,
   checkRecord,
   restore,
+  uninstall,
   surveyRecord,
   verify,
   type ApplyReport,
@@ -21,6 +22,7 @@ import { createBaselines, createChangePlanner, type ChangePlanner } from '@eft/a
 import { createConsentDesk, createRestoreDesk, type ChangePlan } from '@eft/core'
 import type { Cap } from '@eft/sandbox'
 import { build, system, usableName, type Application, type Builder } from './check.js'
+import { byHand, dependencyOf, install, sandboxed, type Installer } from './install.js'
 import { planDocument, verifyDocument } from './json.js'
 
 export interface Terminal {
@@ -39,6 +41,8 @@ export interface Terminal {
   ask(question: string): Promise<string>
   /** Builds the project, isolated. Replaced in tests. */
   readonly builder?: Builder
+  /** Installs packages, isolated. Replaced in tests. */
+  readonly installer?: Installer
 }
 const noCi = 'Refused: nothing is written in CI. Run this on your own machine.'
 /** 0 done, 1 refused with nothing changed, 2 wrong usage, 3 something incomplete or uncertain. */
@@ -83,6 +87,24 @@ const reasons: Record<string, string> = {
   'nothing-to-restore': 'There is nothing left to restore there. Something else may have just done it.',
   'journal-original-mismatch': 'The kept original is not the one recorded. Nothing is written from it.',
   'journal-damaged': 'The record is damaged.',
+  'journal-too-large': 'the files are too large for the record',
+  'altered-by-installation': 'npm changed package.json or the lockfile while installing',
+  'npm-failed': 'npm did not finish',
+  'npm-unknown': 'no npm 11.10 or later is beside this Node',
+  'unexpected-change': 'npm changed more than the one dependency',
+  'production-changes': 'it would change the version of a production dependency',
+  'install-script': 'a package it would install needs an install script',
+  'registry-unreadable': 'the registry lines of .npmrc cannot be read as plain addresses',
+  'registry-needs-credential': 'the registry needs a credential, and EFT passes none on',
+  'local-dependency-outside': 'a local dependency is outside the project',
+  'outside-registry': 'a dependency comes from Git or from outside the named registries',
+  'patched-packages': 'packages are patched after installation',
+  'other-package-manager': 'the project uses another package manager, which can run code while installing',
+  'unnamed-package': 'node_modules holds a package or link that the lockfile does not name',
+  'not-installed-as-locked': 'node_modules does not match package-lock.json; run npm install first',
+  'lockfile-disagrees': 'package-lock.json disagrees with a package.json; run npm install first',
+  'lockfile-version': 'package-lock.json is not of version 3, which npm 7 and later write',
+  'no-lockfile': 'there is no package-lock.json',
   'journal-parent-missing': 'The folder that is to hold the record folder does not exist.',
   'invalid-root': 'The directory does not exist, or its path goes through a link.',
   'unrecognized-workspace': 'No supported project was found in this directory.',
@@ -121,6 +143,12 @@ function describe(plan: ChangePlan): string[] {
 
 /** One operation as the person will see it in the file. */
 function shownChange(preview: ChangePlan['content']['operations'][number]['preview']): string[] {
+  if ('name' in preview)
+    return [
+      `  ${printable(preview.path)}`,
+      `    + ${printable(`"devDependencies": { "${preview.name}": "${preview.version}" }`)}`,
+      `    Risk: ${preview.risk}`
+    ]
   if ('addedLine' in preview)
     return [
       `  ${printable(preview.path)}:${preview.line}`,
@@ -443,7 +471,8 @@ const actions: Record<NonNullable<Restorable['found']>, string> = {
   created: 'remove the file EFT created',
   original: 'mark as settled, the file already holds the original',
   altered: 'mark as settled, the file was changed since and is not written',
-  untouched: 'mark as settled, the file is not written'
+  untouched: 'mark as settled, the file is not written',
+  installed: 'put package.json and the lockfile back and remove the added packages, without network'
 }
 
 async function putBack(command: Command, io: Terminal): Promise<ExitCode> {
@@ -489,6 +518,21 @@ async function putBack(command: Command, io: Terminal): Promise<ExitCode> {
   const { attempt, operationId, found } = chosen
   const desk = createRestoreDesk()
   const consent = desk.grant({ attempt, operationId, found: found! })
+  if (found === 'installed') {
+    const installer = io.installer ?? sandboxed
+    const missing = installer.unavailable()
+    if (missing) {
+      io.out(`Nothing was changed. Packages cannot be removed here: ${reasons[missing] ?? cannot[missing] ?? missing}.`)
+      return 1
+    }
+    const undone = await uninstall({ root, journal: record!, attempt }, consent, { desk, npm: installer.npm })
+    for (const line of undone.output.trimEnd().split('\n').slice(-20))
+      if (line) io.out('  | ' + printable(line))
+    io.out(`${undone.state}: the packages of ${printable(undone.path)}${undone.reason ? ` (${printable(undone.reason)})` : ''}`)
+    if (!undone.recorded) io.out('The record could not be completed.')
+    if (undone.state === 'indeterminate') io.out('Run restore again to finish.')
+    return undone.state === 'restored' && undone.recorded ? 0 : 3
+  }
   const result = await restore({ root, journal: record!, attempt, operationId }, consent, { desk })
   io.out(`${result.state}: ${printable(result.path)}${result.reason ? ` (${printable(result.reason)})` : ''}`)
   if (result.replaced) io.out('  The replaced content is kept in the record folder.')
@@ -608,8 +652,34 @@ async function apply(command: Command, planner: ChangePlanner, io: Terminal): Pr
     ].join('\n')
   )
   const groups = units(plan)
-  let chosen = operations
-  if (groups.length > 1) {
+  const installing = groups.filter((group) => dependencyOf(group))
+  const plain = groups.filter((group) => !dependencyOf(group))
+  const codes: ExitCode[] = []
+  if (plain.length) codes.push(await edit(command, planner, io, plan, plain, installing.length === 0))
+  for (const group of installing) {
+    // Stops at the first that leaves something a person has to look at.
+    if (codes.includes(3)) break
+    codes.push(await installUnit(command, planner, io, group))
+  }
+  if (codes.includes(3)) return 3
+  if (codes.includes(0) && plan.content.intents.some((i) => i.deferred))
+    io.out('More changes are waiting. Run apply again to see them.')
+  return codes.includes(0) ? 0 : 1
+}
+
+type Unit = ChangePlan['content']['operations']
+
+/** The units that only write files: each is accepted, and then all are applied at once. */
+async function edit(
+  command: Command,
+  planner: ChangePlanner,
+  io: Terminal,
+  plan: ChangePlan,
+  groups: readonly Unit[],
+  alone: boolean
+): Promise<ExitCode> {
+  let chosen = groups.flat()
+  if (groups.length > 1 || !alone) {
     const accepted = []
     for (const [index, group] of groups.entries()) {
       io.out(['', `${index + 1} of ${groups.length}:`, ...group.flatMap((o) => shownChange(o.preview))].join('\n'))
@@ -622,13 +692,21 @@ async function apply(command: Command, planner: ChangePlanner, io: Terminal): Pr
     io.out('Nothing was changed.')
     return 1
   }
+  return write(command, planner, io, plan, chosen.map((o) => o.id))
+}
+
+async function write(
+  command: Command,
+  planner: ChangePlanner,
+  io: Terminal,
+  plan: ChangePlan,
+  ids: readonly string[]
+): Promise<ExitCode> {
+  const { root, record } = command
   const desk = createConsentDesk()
-  const consent = await desk.grant(
-    plan,
-    chosen.map((o) => o.id)
-  )
+  const consent = await desk.grant(plan, ids)
   const report = await applyPlan(
-    { ...request, journal: record!, presented: plan, consent },
+    { root, eftVersion: io.version, journal: record!, presented: plan, consent },
     { planner, desk }
   )
   const { lines, code } = outcome(report)
@@ -641,9 +719,46 @@ async function apply(command: Command, planner: ChangePlanner, io: Terminal): Pr
     const reason = error instanceof Error ? error.message : 'unknown'
     io.out('The change could not be verified: ' + (reasons[reason] ?? printable(reason)))
   }
-  if (code === 0 && plan.content.intents.some((i) => i.deferred))
-    io.out('More changes are waiting. Run apply again to see them.')
   return code === 0 && !verified ? 3 : code
+}
+
+/**
+ * One unit that needs a package: the package is installed first, and only then are the files that
+ * load it written. Their changes are planned again and have to be exactly the ones shown.
+ */
+async function installUnit(
+  command: Command,
+  planner: ChangePlanner,
+  io: Terminal,
+  group: Unit
+): Promise<ExitCode> {
+  const { root, record } = command
+  const dependency = dependencyOf(group)!
+  io.out(['', `Needs ${dependency.name}:`, ...group.flatMap((o) => shownChange(o.preview))].join('\n'))
+  const answer = await install(root, record!, dependency, io.installer ?? sandboxed, io)
+  if (answer.state === 'declined') {
+    io.out('Nothing was installed, and the rule is not applied.')
+    return 1
+  }
+  if (answer.state !== 'installed') {
+    const why = reasons[answer.reason!] ?? cannot[answer.reason!] ?? printable(answer.reason ?? '')
+    if (answer.state === 'indeterminate') {
+      io.out(`The installation did not finish: ${why}. Run restore to put the project back.`)
+      return 3
+    }
+    io.out(`EFT does not install it here: ${why}. The rule is not applied.`)
+    io.out(`To do it yourself, run this and then apply again:\n    ${byHand(dependency)}`)
+    return 1
+  }
+  io.out(`installed: ${dependency.name}@${dependency.version}`)
+  const rest = group.filter((o) => o.effect.kind !== 'add-dependency').map((o) => o.id)
+  const { plan } = await planner.plan({ root, eftVersion: io.version })
+  if (!rest.every((id) => plan.content.operations.some((o) => o.id === id))) {
+    io.out('The project changed while installing, so the files were not written. Run apply again.')
+    return 3
+  }
+  const code = await write(command, planner, io, plan, rest)
+  return code === 0 ? 0 : 3
 }
 
 export async function run(args: readonly string[], io: Terminal): Promise<ExitCode> {

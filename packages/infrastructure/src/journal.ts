@@ -79,6 +79,8 @@ export interface Stored {
   readonly createdAt: Date
   /** The attempt this one was putting back, or null when it was applying a plan. */
   readonly restorationOf: string | null
+  /** The folder of an installation, or null when this attempt installed nothing. */
+  readonly installation: string | null
   readonly operations: readonly (Recorded & { readonly state: OperationState })[]
   /** The kept bytes, refused unless they are still the ones recorded. */
   original(operationId: string): Promise<Uint8Array>
@@ -324,6 +326,24 @@ export interface Survey {
   readonly unreadable: readonly string[]
 }
 
+/**
+ * The folders of installations that an attempt still refers to, or null when one entry cannot be
+ * read, and so nothing may be taken to be unused.
+ */
+export function keptInstallations(directory: string): Set<string> | null {
+  const record = existingRecord(directory)
+  const kept = new Set<string>()
+  for (const name of readdirSync(record)) {
+    try {
+      const { planId } = JSON.parse(readFileSync(join(record, name, 'intent.json'), 'utf8')) as Intent
+      if (planId.startsWith('install:')) kept.add(planId.slice(8))
+    } catch {
+      return null
+    }
+  }
+  return kept
+}
+
 /** An existing record folder, which has to be this user's alone. Nothing is created. */
 function existingRecord(directory: string): string {
   if (!isAbsolute(directory)) throw Error('journal-path-not-absolute')
@@ -500,6 +520,7 @@ export function openJournal(
       return {
         createdAt: statSync(join(attempt, 'intent.json')).mtime,
         restorationOf: intent.planId.startsWith('restore:') ? intent.planId.slice(8) : null,
+        installation: intent.planId.startsWith('install:') ? intent.planId.slice(8) : null,
         operations: intent.operations.map((o) => ({ ...o, state: last.get(o.id)! })),
         async original(operationId): Promise<Uint8Array> {
           const found = intent.operations.find((o) => o.id === operationId)

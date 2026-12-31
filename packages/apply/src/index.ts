@@ -11,6 +11,20 @@ import {
 } from '@eft/core'
 import { openJournal, type OperationState } from '@eft/infrastructure/journal'
 export { removeAttempts, surveyRecord, type Survey } from './clean.js'
+export {
+  discardInstall,
+  inspectInstall,
+  inspectUninstall,
+  installResolved,
+  prepareInstall,
+  uninstall,
+  type Installed,
+  type Npm,
+  type NpmAnswer,
+  type NpmCall,
+  type Resolution,
+  type Uninstalled
+} from './install.js'
 import {
   checkFilesystem,
   openTarget,
@@ -124,6 +138,8 @@ export async function applyPlan(request: ApplyRequest, services: ApplyServices):
   try {
     // Everything is checked and locked before the first change.
     for (const { id, effect } of operations) {
+      // A package is installed by its own steps, before the files that need it are planned again.
+      if (effect.kind === 'add-dependency') throw Error('unsupported-operation')
       const { path } = effect
       const target = openTarget(root, path, anchor)
       try {

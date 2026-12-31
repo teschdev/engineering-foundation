@@ -36,6 +36,7 @@ export {
 } from './baseline.js'
 export {
   booleanKeys,
+  installable,
   classify,
   composeChanges,
   operationId,
@@ -60,6 +61,21 @@ export {
 } from './boolean-insert.js'
 export type { ModuleStyle } from './change.js'
 export {
+  defaultRegistry,
+  lockedPackages,
+  manifestFolders,
+  packageChanges,
+  refuseChanges,
+  refuseProject,
+  registriesFrom,
+  type Installed,
+  type Locked,
+  type PackageChange,
+  type ProjectState,
+  type Refusal,
+  type Registries
+} from './install-check.js'
+export {
   proposeConfigLoad,
   loadedBytes,
   loadedModules,
@@ -79,6 +95,8 @@ export {
 export {
   checkPlan,
   sealPlan,
+  installRisk,
+  type DependencyPreview,
   type ChangePlan,
   type ChangePlanContent,
   type PlannedOperation,

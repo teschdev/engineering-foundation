@@ -14,7 +14,10 @@ import {
   type Step,
   type Target
 } from '@eft/infrastructure/writer'
+export { halfWritten } from './states.js'
+import { inspectUninstall } from './install.js'
 import { checkRecord } from './record.js'
+import { digest, halfWritten, loaded, nameOf, open, same, settleRestorations } from './states.js'
 
 export interface RestoreSubject {
   readonly root: string
@@ -44,11 +47,16 @@ export interface Restored {
 type Operation = Stored['operations'][number]
 /** Only these can have changed the file, and only they are ever put back. */
 const published: readonly OperationState[] = ['completed', 'prepared', 'indeterminate']
-const open: readonly OperationState[] = ['pending', 'prepared', 'indeterminate']
 
-async function digest(bytes: Uint8Array): Promise<string> {
-  const hash = await globalThis.crypto.subtle.digest('SHA-256', new Uint8Array(bytes))
-  return 'sha256:' + Array.from(new Uint8Array(hash), (b) => b.toString(16).padStart(2, '0')).join('')
+/** Whether the attempt installed packages, or was putting such a one back. */
+function installs(journal: Journal, stored: Stored): boolean {
+  if (stored.installation !== null) return true
+  if (stored.restorationOf === null) return false
+  try {
+    return journal.open(stored.restorationOf).installation !== null
+  } catch {
+    return false
+  }
 }
 
 interface Looked {
@@ -64,22 +72,9 @@ function look({ root, journal: directory, attempt, operationId }: RestoreSubject
   const journal = openJournal(directory, root)
   const stored = journal.open(attempt)
   const operation = stored.operations.find((o) => o.id === operationId)
-  if (!operation) throw Error('nothing-to-restore')
+  // The files of an installation go back together, with the packages.
+  if (!operation || installs(journal, stored)) throw Error('nothing-to-restore')
   return { root, journal, stored, operation, attempt }
-}
-const nameOf = (path: string): string => path.slice(path.lastIndexOf('/') + 1)
-
-const same = (a: Uint8Array, b: Uint8Array): boolean => a.length === b.length && a.every((v, i) => v === b[i])
-/** Whether a write of `to` over `from`, stopped part way, can have left this. */
-export function halfWritten(found: Uint8Array, from: Uint8Array, to: Uint8Array): boolean {
-  let head = 0
-  while (head < found.length && head < to.length && found[head] === to[head]) head++
-  // Longer than before: nothing of `from` is left after what was written.
-  if (found.length > from.length) return head === found.length
-  if (found.length !== from.length) return false
-  let tail = found.length
-  while (tail > 0 && found[tail - 1] === from[tail - 1]) tail--
-  return tail <= head
 }
 
 /** Whether this restoration, stopped part way, can have left the content while writing the original. */
@@ -164,25 +159,6 @@ async function state(looked: Looked, target: Target): Promise<State> {
 }
 
 /**
- * Whether an ESLint configuration beside the file of rules still names it. It is read from the
- * project as it is now: the person, a formatter or a later run may have moved the line.
- */
-function loaded(root: string, path: string): boolean {
-  if (!/^eslint\.eft\.[mc]js$/u.test(nameOf(path))) return false
-  const directory = path.slice(0, path.length - nameOf(path).length)
-  const anchor = rootIdentity(root)
-  return ['js', 'mjs', 'cjs', 'ts', 'mts', 'cts'].some((extension) => {
-    const name = `eslint.config.${extension}`
-    const config = openTarget(root, directory + name, anchor)
-    try {
-      return config.has(name) && Buffer.from(config.read()).includes('eslint.eft')
-    } finally {
-      config.close(false)
-    }
-  })
-}
-
-/**
  * A file EFT created is removed only while it holds what EFT wrote. When the record does not say
  * the creation finished, the file also has to still be the one EFT linked there: a file of the
  * same content that a person made is left.
@@ -250,6 +226,19 @@ export async function listRestorable(root: string, record: string): Promise<List
       // Another project's, or damaged. The executor reports what blocks this one.
       continue
     }
+    if (installs(journal, stored)) {
+      const live = [...published, 'pending']
+      if (stored.restorationOf !== null || !stored.operations.some((o) => live.includes(o.state))) continue
+      const [first] = stored.operations
+      const entry = { attempt, operationId: first!.id, path: first!.path, createdAt: stored.createdAt }
+      try {
+        await inspectUninstall({ root, journal: record, attempt })
+        found.push({ ...entry, found: 'installed', blocked: null })
+      } catch (error) {
+        found.push({ ...entry, found: null, blocked: (error as Error).message })
+      }
+      continue
+    }
     for (const operation of stored.operations) {
       const settledOnly = stored.restorationOf !== null || operation.state === 'pending'
       if (!(settledOnly ? open : published).includes(operation.state)) continue
@@ -264,7 +253,7 @@ export async function listRestorable(root: string, record: string): Promise<List
     }
   }
   const writes = (entry: Restorable): number =>
-    Number(['applied', 'partial', 'missing', 'created'].includes(entry.found ?? ''))
+    Number(['applied', 'partial', 'missing', 'created', 'installed'].includes(entry.found ?? ''))
   const stuck = journal.unresolved().filter(({ attempt }) => {
     try {
       journal.open(attempt)
@@ -277,36 +266,6 @@ export async function listRestorable(root: string, record: string): Promise<List
     entries: found.sort((a, b) => writes(b) - writes(a) || b.createdAt.getTime() - a.createdAt.getTime()),
     stuck
   }
-}
-
-/** Once the file is settled, earlier tries at putting it back have nothing left to say. */
-function settleRestorations(journal: Journal, of: string, path: string): boolean {
-  let recorded = true
-  let unresolved: Unresolved[]
-  try {
-    unresolved = journal.unresolved()
-  } catch {
-    // The file is already written by now, so this is a report and never a refusal.
-    return false
-  }
-  for (const { attempt, reason } of unresolved) {
-    if (reason !== 'unfinished') continue
-    let stored: Stored
-    try {
-      stored = journal.open(attempt)
-    } catch {
-      // It is about another root, above or below this one.
-      continue
-    }
-    try {
-      if (stored.restorationOf !== of) continue
-      for (const o of stored.operations)
-        if (o.path === path && open.includes(o.state)) stored.mark(o.id, 'left-as-is')
-    } catch {
-      recorded = false
-    }
-  }
-  return recorded
 }
 
 /**
