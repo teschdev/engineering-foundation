@@ -39,6 +39,11 @@ exclude the upper endpoint. Node entries give the minimum within each major.
 | 19.0, 19.1, 19.2 | 5.5 to 5.7, 5.8, 5.9 respectively | 18.19.1, 20.11.1 or 22.0 |
 | 20.0–1, 20.2–3 | 5.8 to 5.9, 6.0 respectively | 20.19, 22.12 or 24.0 |
 | 21.x | 5.9 to 6.0 | 20.19, 22.12 or 24.0 |
+| 22.x | 6.0 to 6.1 | 22.22.3, 24.15 or 26 and later |
+
+From TypeScript 6, `strict` is on when no configuration sets it, and from Angular 22 so is
+`strictTemplates`. EFT reports them as on, marked as a default. On earlier releases, and when the version
+is not known, a setting that is not written stays unspecified.
 
 RxJS supports the 6.x line from 6.5.3 and 7.x from 7.4.0. The comparison uses
 exact stable versions from the same provenance class. An exact local Node pin

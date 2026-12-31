@@ -15,6 +15,11 @@ for (const [major, minimum, maximum, node] of [
   })
 }
 
+function minors(row: readonly [number, number, string] | undefined): readonly [string, string] | undefined {
+  if (!row) return undefined
+  const [min, max, node] = row
+  return ['>=5.' + min + '.0 <' + (max === 10 ? '6.0.0' : '5.' + max + '.0'), node]
+}
 export function compatibility(view: View, out: Observer): void {
   const core = view.technologies.find((t) => t.id === 'angular')
   if (!core) {
@@ -31,14 +36,18 @@ export function compatibility(view: View, out: Observer): void {
       out.limit('uncertain-core')
       continue
     }
+    // Whole majors. The others have one row for each minor, all on TypeScript 5.
     const rule =
-      v.major === 21 ? ([9, 10, '^20.19.0 || ^22.12.0 || ^24.0.0'] as const) : ranges[v.major + '.' + v.minor]
+      v.major === 21
+        ? (['>=5.9.0 <6.0.0', '^20.19.0 || ^22.12.0 || ^24.0.0'] as const)
+        : v.major === 22
+          ? (['>=6.0.0 <6.1.0', '^22.22.3 || ^24.15.0 || >=26.0.0'] as const)
+          : minors(ranges[v.major + '.' + v.minor])
     if (!rule) {
       out.limit('unsupported-core')
       continue
     }
-    const [min, max, node] = rule
-    const ts = '>=5.' + min + '.0 <' + (max === 10 ? '6.0.0' : '5.' + max + '.0')
+    const [ts, node] = rule
     for (const [name, range] of Object.entries({ typescript: ts, rxjs: '^6.5.3 || ^7.4.0', node })) {
       const dependency = view.technologies.find((t) => t.id === name)?.[origin]
       const pins = ['.node-version', '.nvmrc']

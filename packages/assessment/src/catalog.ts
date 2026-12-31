@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 import { ci, security, required, structure, documents } from '@eft/adapter-repository'
 import { lint, coverage, unitTests, build } from '@eft/adapter-javascript'
-import { configPaths, templates, targets, compatibility } from '@eft/adapter-angular'
+import { configPaths, templates, targets, compatibility, strictByDefault } from '@eft/adapter-angular'
 import {
   boundaries,
   circular,
@@ -71,7 +71,7 @@ const catalog: Check[] = [
     layer: 'lint-types-tests',
     adapter: 'angular',
     technology: 'angular',
-    inspect: (v, o) => templates(configurations(v, o, true, configPaths(v, o)), o)
+    inspect: (v, o) => templates(configurations(v, o, true, configPaths(v, o)), o, strictByDefault(v))
   },
   {
     id: 'quality.unit-tests',

@@ -53,9 +53,15 @@ interface TemplateConfig {
   options: ReadonlyMap<string, { value: unknown; source: string }>
   issues: readonly string[]
 }
-export function templates(configs: readonly TemplateConfig[], out: Observer): void {
+/** From Angular 22, templates are checked strictly when nothing says otherwise. */
+export function strictByDefault(view: View): boolean {
+  const core = view.technologies.find((t) => t.id === 'angular')
+  const found = core?.installedVersion.state === 'known' ? core.installedVersion : core?.resolvedVersion
+  return found?.state === 'known' && /^22\.\d+\.\d+$/.test(found.value)
+}
+export function templates(configs: readonly TemplateConfig[], out: Observer, onByDefault = false): void {
   for (const cfg of configs) {
-    if (!cfg.options.has('strictTemplates')) out.limit('template-strictness-unspecified')
+    if (!onByDefault && !cfg.options.has('strictTemplates')) out.limit('template-strictness-unspecified')
     if (cfg.issues.length) {
       out.limit('template-inheritance-incomplete')
       continue
@@ -82,8 +88,19 @@ export function templates(configs: readonly TemplateConfig[], out: Observer): vo
       )
       if (key === 'strictTemplates') out.control('present', 'verified')
     }
+    if (onByDefault && !cfg.options.has('strictTemplates')) {
+      out.fact(
+        cfg.path,
+        'effective-template-option',
+        { key: 'strictTemplates', value: true, origin: cfg.path, byDefault: true },
+        'static-analysis',
+        'angularCompilerOptions.strictTemplates'
+      )
+      out.control('present', 'verified')
+    }
   }
-  if (!configs.some((c) => c.options.has('strictTemplates'))) out.limit('template-strictness-unspecified')
+  if (!onByDefault && !configs.some((c) => c.options.has('strictTemplates')))
+    out.limit('template-strictness-unspecified')
 }
 
 // Match complete executor IDs only. A shared workspace dependency cannot identify an app.
