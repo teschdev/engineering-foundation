@@ -2,9 +2,10 @@
 import { canonicalJson, checkBaseline, type Baseline } from './baseline.js'
 import { fold, operationId, type ChangeSet, type Operation } from './change.js'
 import { insertRisk, maxIndent, type InsertPreview } from './boolean-insert.js'
+import { importLine, loadRisk, spreadEntry, type LoadPreview } from './config-load.js'
 import { documentTemplates, type DocumentPreview } from './document.js'
 
-export type Preview = InsertPreview | DocumentPreview
+export type Preview = InsertPreview | DocumentPreview | LoadPreview
 export interface PlannedOperation extends Operation {
   readonly preview: Preview
 }
@@ -41,7 +42,8 @@ const textDigest = async (text: string): Promise<string> => {
 const limit = 4096
 const fields = {
   insert: ['addedLine', 'after', 'before', 'key', 'line', 'path', 'risk'],
-  document: ['content', 'mode', 'path', 'template']
+  document: ['content', 'mode', 'path', 'template'],
+  load: ['addedLines', 'line', 'path', 'risk']
 }
 const exactly = (value: object, names: readonly string[]): boolean =>
   canonicalJson(Object.keys(value).sort()) === canonicalJson(names)
@@ -70,6 +72,15 @@ async function shows(operation: PlannedOperation): Promise<boolean> {
         : new RegExp(`^[ \\t]{1,${maxIndent}}"${name}": ?true,$`, 'u').test(addedLine))
     )
   }
+  if (effect.kind === 'load-config')
+    return (
+      'addedLines' in preview &&
+      exactly(preview, fields.load) &&
+      Number.isSafeInteger(preview.line) &&
+      preview.line > 0 &&
+      preview.risk === loadRisk &&
+      canonicalJson(preview.addedLines) === canonicalJson([importLine, spreadEntry])
+    )
   return (
     'content' in preview &&
     exactly(preview, fields.document) &&

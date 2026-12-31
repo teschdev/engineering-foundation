@@ -3,6 +3,7 @@ import { rederive, type ChangePlanner } from '@eft/assessment'
 import {
   documentTemplates,
   insertedBytes,
+  loadedBytes,
   type ChangePlan,
   type Consent,
   type ConsentDesk,
@@ -74,6 +75,8 @@ export interface Applied {
   readonly written: boolean
   /** A lock remains beside the file and has to be removed by a person. */
   readonly locked: boolean
+  /** The file did not exist before, so there is no original to keep. */
+  readonly created: boolean
 }
 export interface ApplyReport {
   readonly attempt: string
@@ -131,7 +134,10 @@ export async function applyPlan(request: ApplyRequest, services: ApplyServices):
         } else {
           const { beforeDigest, afterDigest } = effect
           const before = target.read()
-          const after = await insertedBytes(effect, before)
+          const after =
+            effect.kind === 'load-config'
+              ? await loadedBytes(effect, before)
+              : await insertedBytes(effect, before)
           prepared.push({ id, path, before, after, beforeDigest, afterDigest, target })
         }
       } catch (error) {
@@ -209,7 +215,7 @@ export async function applyPlan(request: ApplyRequest, services: ApplyServices):
       } else if (before === null && state === 'completed')
         // The record now says it was created, so the proof of it is not needed any more.
         target.settle()
-      report.push({ id, path, state, reason, written })
+      report.push({ id, path, state, reason, written, created: before === null })
     }
     attempt.keepNote()
     closed = true

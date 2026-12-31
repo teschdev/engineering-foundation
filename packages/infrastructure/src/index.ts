@@ -26,6 +26,8 @@ export interface Snapshot {
   markers: ReadonlySet<string>
   /** Original bytes of TypeScript configuration, which a proposed edit must be bound to. */
   originals: ReadonlyMap<string, Uint8Array>
+  /** The bytes of the ESLint configurations a line can be added to. */
+  lintConfigs: ReadonlyMap<string, Uint8Array>
   /** Files that look like TypeScript configuration under a name whose content is not read. */
   strays: ReadonlySet<string>
 }
@@ -68,8 +70,9 @@ export function snapshot(
   const texts = new Map<string, string>()
   const present = new Set<string>()
   const originals = new Map<string, Uint8Array>()
+  const lintConfigs = new Map<string, Uint8Array>()
   const strays = new Set<string>()
-  const result = { directories, files, issues, blocked, texts, markers: present, originals, strays }
+  const result = { directories, files, issues, blocked, texts, markers: present, originals, lintConfigs, strays }
   try {
     const proc = '/proc/self/fd'
     if (process.platform !== 'linux' || !platformSupported(process.platform, lstatSync(proc).isDirectory()))
@@ -172,6 +175,7 @@ export function snapshot(
         }
         verifyDescriptor()
         if (/(^|\/)tsconfig[\w.-]*\.json$/.test(relative)) originals.set(relative, bytes)
+        if (/(^|\/)eslint\.(config|eft)\.m?js$/.test(relative)) lintConfigs.set(relative, bytes)
         const text = new TextDecoder('utf-8', { fatal: true }).decode(bytes)
         if (audit && inputKind(relative) === 'text') texts.set(relative, text)
         else files.set(relative, declarative(text, relative, issues))
@@ -260,6 +264,7 @@ export function snapshot(
       files: new Map(),
       markers: new Set(),
       originals: new Map(),
+      lintConfigs: new Map(),
       strays: new Set(),
       issues: new Set(['entry-limit'])
     }

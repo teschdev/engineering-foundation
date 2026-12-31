@@ -36,6 +36,15 @@ export type Effect =
   | Setting<'insert-boolean'>
   | Setting<'replace-boolean'>
   | {
+      /** One import and one spread of the rules EFT keeps in their own file. */
+      readonly kind: 'load-config'
+      readonly path: string
+      readonly importAt: number
+      readonly spreadAt: number
+      readonly beforeDigest: string
+      readonly afterDigest: string
+    }
+  | {
       readonly kind: 'create-document'
       readonly path: string
       readonly contentDigest: string
@@ -129,9 +138,23 @@ function checked(effect: Effect): Effect {
       throw Error('invalid-effect')
     return { kind, path, key, value, beforeDigest, afterDigest }
   }
+  if (effect.kind === 'load-config') {
+    const { kind, path, importAt, spreadAt, beforeDigest, afterDigest } = effect
+    if (
+      !/(^|\/)eslint\.config\.m?js$/u.test(path) ||
+      !Number.isSafeInteger(importAt) ||
+      !Number.isSafeInteger(spreadAt) ||
+      importAt < 0 ||
+      spreadAt <= importAt ||
+      !digest.test(beforeDigest) ||
+      !digest.test(afterDigest)
+    )
+      throw Error('invalid-effect')
+    return { kind, path, importAt, spreadAt, beforeDigest, afterDigest }
+  }
   if (effect.kind !== 'create-document') throw Error('invalid-effect')
   const { kind, path, contentDigest } = effect
-  if (!digest.test(contentDigest) || !path.endsWith('.md')) throw Error('invalid-effect')
+  if (!digest.test(contentDigest) || !/(\.md|(^|\/)eslint\.eft\.mjs)$/u.test(path)) throw Error('invalid-effect')
   return { kind, path, contentDigest }
 }
 export async function operationId(effect: Effect): Promise<string> {
@@ -225,7 +248,9 @@ export async function composeChanges(candidates: readonly Candidate[]): Promise<
     const ids = files.get(key)!
     if (ids.length < 2) continue
     const effects = ids.map((id) => drafts.get(id)!.effect)
-    const inserts = effects.flatMap((e) => (e.kind === 'create-document' ? [] : [e]))
+    const inserts = effects.flatMap((e) =>
+      e.kind === 'insert-boolean' || e.kind === 'replace-boolean' ? [e] : []
+    )
     // Settings of different keys over the same bytes of the same file are compatible.
     const compatible =
       inserts.length === effects.length &&

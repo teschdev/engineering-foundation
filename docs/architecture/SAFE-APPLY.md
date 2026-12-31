@@ -10,10 +10,21 @@ A plan presented for application is only a claim. EFT reads the project again an
 it derives itself. An edited or outdated plan, or one whose content differs from this project's, is refused, and so is any change that the
 assessment can see, related to the selected operations or not.
 
+## The first rule
+
+Every `eslint-disable` comment has to say why. EFT creates `eslint.eft.mjs` and adds to `eslint.config.mjs`,
+or an `eslint.config.js` of a package of type module, an import and `...eft,`. It does so only when
+`@eslint-community/eslint-plugin-eslint-comments` is installed, the project does not already name it, and the
+configuration exports an array, `defineConfig(...)` of `eslint/config` or `config(...)` of `typescript-eslint`.
+Otherwise it stays with a person. The new file is written beside its name and linked there, so that it is whole
+or absent. EFT does not run ESLint: `verify` says the files hold the rule, not that the linter accepts them.
+
 ## Consent
 
 A consent names one plan content and a selection of its operations, with their prerequisites. It exists
 in memory only, in the session that granted it, and is spent by its first use, successful or not.
+When a plan holds unrelated changes, each is asked about, and only the accepted ones are applied. A change
+and what it needs, as a new file and the line that loads it, are one.
 There is no approval of everything and no unattended mode. Who is asked, and how, belongs to the
 command line (M15).
 
@@ -26,9 +37,10 @@ or one that cannot be read, is reported as unresolved for a person to look at.
 
 ## Executor
 
-It inserts one boolean into an existing JSON file, or replaces a written `false` by `true`, in at most 16
+It inserts one boolean into an existing JSON file, or replaces a written `false` by `true`, creates a file where
+there is none, and adds two fixed lines to an ESLint configuration, in at most 16
 files per run; the rest waits for the next one. A plan that replaces one says so: `setup plan --format json`
-adds `replacedLine` to the change and reports schema version 1.1.0. Sizes are in [limits and budgets](../testing/SETUP-BUDGETS.md). Creating documents is refused. It runs only on
+adds `replacedLine` to the change and reports schema version 1.1.0. Sizes are in [limits and budgets](../testing/SETUP-BUDGETS.md). It runs only on
 Linux ext4, on a tree with no mount inside it, inside a Git repository.
 
 The repository is found without running `git`: a `.git` folder with a `HEAD`, or a `.git` file that points to

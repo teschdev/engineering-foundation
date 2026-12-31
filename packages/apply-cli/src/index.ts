@@ -69,6 +69,7 @@ const reasons: Record<string, string> = {
   'unsupported-platform': 'Writing is only supported on Linux.',
   'unsupported-filesystem': 'Writing is only supported on ext4.',
   'leftover-file': 'A file ending in .eft-new is left from an earlier creation. Run restore, or delete it.',
+  'restore-the-later-change-first': 'A change made after it may use this file. Restore that one first.',
   'destination-exists': 'A file EFT would create is already there.',
   'mount-inside-project': 'A directory is mounted inside the project.',
   'unresolved-attempt': 'An earlier attempt on this project is unresolved. Run restore to settle it.',
@@ -100,14 +101,7 @@ function describe(plan: ChangePlan): string[] {
   const lines = operations.length
     ? [`${operations.length} change(s) proposed:`]
     : ['No change can be applied automatically.']
-  for (const { preview } of operations)
-    if ('addedLine' in preview)
-      lines.push(
-        `  ${printable(preview.path)}:${preview.line}`,
-        ...(preview.before === false ? [`    - ${printable(`"${preview.key.split('.')[1]!}": false`)}`] : []),
-        `    + ${printable(preview.addedLine.trim())}`,
-        `    Risk: ${preview.risk}`
-      )
+  for (const { preview } of operations) lines.push(...shownChange(preview))
   const planned = new Set(operations.map((o) => o.id))
   const others = intents.filter((i) => i.operationId === null || !planned.has(i.operationId))
   const named = ({ target }: (typeof others)[number]): string =>
@@ -118,14 +112,52 @@ function describe(plan: ChangePlan): string[] {
   const left = others.filter((i) => !i.deferred)
   if (left.length) lines.push('Left for you:')
   for (const intent of left) lines.push(`  ${intent.classification}: ${named(intent)}`)
+  if (left.some((i) => i.target.capabilityId === 'quality.lint' && i.classification === 'manual'))
+    lines.push(
+      'To require a reason on every eslint-disable yourself: install ' +
+        '@eslint-community/eslint-plugin-eslint-comments and run plan again, or enable its',
+      'require-description rule in your ESLint configuration.'
+    )
   return lines
+}
+
+/** One operation as the person will see it in the file. */
+function shownChange(preview: ChangePlan['content']['operations'][number]['preview']): string[] {
+  if ('addedLine' in preview)
+    return [
+      `  ${printable(preview.path)}:${preview.line}`,
+      ...(preview.before === false ? [`    - ${printable(`"${preview.key.split('.')[1]!}": false`)}`] : []),
+      `    + ${printable(preview.addedLine.trim())}`,
+      `    Risk: ${preview.risk}`
+    ]
+  if ('addedLines' in preview)
+    return [
+      `  ${printable(preview.path)}:${preview.line}`,
+      ...preview.addedLines.map((line) => `    + ${printable(line)}`),
+      `    Risk: ${preview.risk}`
+    ]
+  return [
+    `  new file ${printable(preview.path)}`,
+    ...preview.content.trimEnd().split('\n').map((line) => `    + ${printable(line)}`)
+  ]
+}
+
+/** What is accepted or refused together: an operation and everything it needs or that needs it. */
+function units(plan: ChangePlan): ChangePlan['content']['operations'][] {
+  const groups: ChangePlan['content']['operations'][number][][] = []
+  for (const operation of plan.content.operations) {
+    const group = groups.find((g) => g.some((o) => operation.requires.includes(o.id)))
+    if (group) group.push(operation)
+    else groups.push([operation])
+  }
+  return groups
 }
 
 function outcome(report: ApplyReport): { lines: string[]; code: ExitCode } {
   const lines = ['Result:']
-  for (const { path, state, reason, written, locked } of report.operations) {
+  for (const { path, state, reason, written, locked, created } of report.operations) {
     lines.push(`  ${state}: ${printable(path)}${reason ? ` (${printable(reason)})` : ''}`)
-    if (written) lines.push('    The original is kept in the record folder.')
+    if (written && !created) lines.push('    The original is kept in the record folder.')
     if (locked) lines.push(`    Still locked: ${printable(path)}.eft-lock`)
   }
   if (!report.recorded) lines.push('The record could not be completed.')
@@ -147,6 +179,8 @@ function findings(result: Verification): string[] {
     lines.push(`  ${printable(path)}${recorded === 'completed' ? '' : ` (recorded as ${recorded})`}`)
     lines.push(`    File holds the change: ${file}`)
     lines.push(`    Policy is met: ${setting}${capabilityId ? ` (${capabilityId}, ${where(scope)})` : ''}`)
+    if (capabilityId === 'quality.lint')
+      lines.push('    EFT does not run your linter: run it to see the rule at work.')
   }
   if (result.changed === null)
     lines.push(
@@ -391,8 +425,12 @@ async function check(command: Command, io: Terminal, attempt?: string): Promise<
     },
     { baselines: createBaselines(io.domain()) }
   )
+  // A lint rule is configuration as code, which is read and never run: the file is all there is to check.
   const done = result.operations.every(
-    (o) => o.recorded === 'completed' && o.file === 'yes' && o.setting === 'yes'
+    (o) =>
+      o.recorded === 'completed' &&
+      o.file === 'yes' &&
+      (o.setting === 'yes' || (o.setting === 'unknown' && o.capabilityId === 'quality.lint'))
   )
   if (json) io.out(verifyDocument(result, done, io.version))
   else for (const line of findings(result)) io.out(line)
@@ -572,19 +610,30 @@ async function apply(command: Command, planner: ChangePlanner, io: Terminal): Pr
       `Directory: ${printable(root)}`,
       ...reviewed(root),
       'Before you agree:',
-      '  - Each file is rewritten in place. An edit another program saves at that instant is lost.',
-      '  - If the write stops half way, run restore. The original is in the record folder.'
+      '  - Each existing file is rewritten in place. An edit another program saves at that instant is lost.',
+      '  - A new file is made only where there is none. restore removes it while it holds what EFT wrote.',
+      '  - If a write stops half way, run restore. The originals are in the record folder.'
     ].join('\n')
   )
-  const phrase = `apply ${operations.length}`
-  if ((await io.ask(`Type "${phrase}" to continue: `)) !== phrase) {
+  const groups = units(plan)
+  let chosen = operations
+  if (groups.length > 1) {
+    const accepted = []
+    for (const [index, group] of groups.entries()) {
+      io.out(['', `${index + 1} of ${groups.length}:`, ...group.flatMap((o) => shownChange(o.preview))].join('\n'))
+      if ((await io.ask('Type "yes" to include it: ')) === 'yes') accepted.push(...group)
+    }
+    chosen = accepted
+  }
+  const phrase = `apply ${chosen.length}`
+  if (!chosen.length || (await io.ask(`Type "${phrase}" to continue: `)) !== phrase) {
     io.out('Nothing was changed.')
     return 1
   }
   const desk = createConsentDesk()
   const consent = await desk.grant(
     plan,
-    operations.map((o) => o.id)
+    chosen.map((o) => o.id)
   )
   const report = await applyPlan(
     { ...request, journal: record!, presented: plan, consent },

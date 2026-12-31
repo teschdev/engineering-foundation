@@ -175,6 +175,10 @@ async function created(looked: Looked, target: Target): Promise<State> {
     throw Error('nothing-to-restore')
   // Not there: nothing was created, or it is already gone.
   if (!target.has(nameOf(operation.path))) return { found: 'original' }
+  // What was applied after it may load it: that is put back first.
+  for (const other of stored.operations.slice(stored.operations.findIndex((o) => o.id === operation.id) + 1))
+    if (published.includes(other.state) && (await stored.current(other.id)) === other.afterDigest)
+      throw Error('restore-the-later-change-first')
   const bytes = target.read()
   if (same(intended, bytes) && (operation.state === 'completed' || target.own()))
     return { found: 'created', bytes }

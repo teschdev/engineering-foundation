@@ -16,6 +16,7 @@ import {
 } from '@eft/core'
 import { identify, inventory } from '@eft/discovery'
 import { createBaselines, type CaptureRequest } from './baseline.js'
+import { disableReason } from './eslint-rule.js'
 import { releases } from './releases.js'
 
 type Inventory = ReturnType<typeof inventory>
@@ -273,6 +274,14 @@ export function createChangePlanner(
             ...(proposal?.effect ? { effect: proposal.effect } : {})
           })
           if (proposal?.preview) previews.push(proposal.preview)
+        }
+        if (capabilityId === 'quality.lint' && scope.kind === 'project') {
+          const project = projects.find((p) => p.id === scope.projectId)
+          if (project) {
+            const rule = await disableReason(data, project, target, applies)
+            candidates.push(...rule.candidates)
+            previews.push(...rule.previews)
+          }
         }
         if (capabilityId === 'documentation.architecture' && scope.kind === 'workspace') {
           // A passive search never proves that no documentation exists, so nothing is created.

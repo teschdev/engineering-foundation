@@ -23,13 +23,20 @@ export function planDocument(plan: ChangePlan, toolVersion: string): string {
   const { operations, intents } = plan.content
   const planned = new Set(operations.map((o) => o.id))
   const others = intents.filter((i) => i.operationId === null || !planned.has(i.operationId))
+  // New files and lines added to configuration as code are listed apart.
+  const files = operations.flatMap(({ id, preview }): object[] => {
+    if ('addedLine' in preview) return []
+    const target = intents.find((i) => i.operationId === id)?.target
+    const about = { capabilityId: target?.capabilityId ?? null, scope: target?.scope ?? null }
+    return 'addedLines' in preview
+      ? [{ path: preview.path, action: 'add-lines', line: preview.line, lines: preview.addedLines, ...about }]
+      : [{ path: preview.path, action: 'create', lines: preview.content.trimEnd().split('\n'), ...about }]
+  })
+  const replaces = operations.some(({ preview }) => 'before' in preview && preview.before === false)
   return document({
-    // A plan that replaces a written value says so, and is the only one with the newer version.
-    ...head(
-      'plan',
-      toolVersion,
-      operations.some(({ preview }) => 'before' in preview && preview.before === false) ? '1.1.0' : '1.0.0'
-    ),
+    // A plan says in its version that it holds what an older reader does not know.
+    ...head('plan', toolVersion, files.length ? '1.2.0' : replaces ? '1.1.0' : '1.0.0'),
+    ...(files.length ? { files } : {}),
     changes: operations.flatMap(({ id, preview }) => {
       if (!('addedLine' in preview)) return []
       const target = intents.find((i) => i.operationId === id)?.target
