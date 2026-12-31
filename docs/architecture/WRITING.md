@@ -56,9 +56,11 @@ and the report says what was done. There is no transaction and no automatic roll
 
 A person undoes a unit, newest first, and inside it in reverse order. A file is written back only if it holds
 what EFT wrote, or what an interrupted write leaves. A file EFT created is removed only if its content is what
-EFT wrote, or the beginning of it when the creation was interrupted. For packages, installation runs again with
-the same controls, and then the manifest and lockfile are put back and their digests checked. The contents of
-`node_modules` are not restored byte for byte, and EFT says so before consent.
+EFT wrote, or the beginning of it when the creation was interrupted. For packages, the manifest and lockfile are
+put back **first**, then installation runs offline with the same controls, and their digests are checked. It
+needs the earlier versions of every package the unit changed or removed, so EFT downloads them before it
+changes anything and keeps them with the record. The contents of `node_modules` are not restored byte for byte,
+and EFT says so before consent.
 
 The current writer is not enough for this: it creates files readable only by their owner, makes no directory,
 removes nothing and its record has no entry for a created file or an installation. M20 extends the writer and
@@ -80,15 +82,19 @@ configuration, when something is fetched from Git. So installation is fenced by 
 - a registry needs a credential, or no sandbox can start.
 
 **Steps,** with an npm that EFT knows the version of, never one found through the project's path, an environment
-EFT sets and no configuration file of the project or of the person. Git is turned off (`--allow-git=none`) and
-the flags that change what an installation does are given explicitly: `--ignore-scripts`, `--include=dev`,
+EFT sets and two separate empty files as the person's and the global configuration. npm always reads the
+project's `.npmrc`, so in every sandbox an empty file is mounted over it, and a link there is refused. Only
+`registry` lines and `legacy-peer-deps` are carried over, and the consent names them. Git is turned off
+(`--allow-git=none`) and the flags that change what an installation does are given explicitly: `--ignore-scripts`, `--include=dev`,
 `--package-lock=true`, `--global=false`, `--dry-run=false`.
 
 1. After the first consent, copy to an empty directory every manifest the workspace globs and `file:` or
-   `link:` targets name, and the lockfile. Only the `registry` lines of the project's npm configuration are
-   read.
-2. In a sandbox with network, resolve and download into a cache made for this run. The dependency goes to the
-   workspace the unit names. The new lockfile may differ from the old only by additions the unit explains.
+   `link:` targets name, and the lockfile.
+2. In a sandbox with network, run a full install there, without scripts, into a cache made for this run:
+   updating the lockfile alone downloads no package. The dependency goes to the workspace the unit names. The
+   earlier versions of changed and removed packages are downloaded too. Packages used only in development may
+   be added or changed, and each is listed. **A unit that changes the version of a production dependency is
+   refused.**
 3. Show the differences and the package changes, and ask for the second consent.
 4. Write the manifest and lockfile through the writer.
 5. In a sandbox **without network**, with only the project writable and no home directory, install offline
@@ -142,7 +148,8 @@ Each with a test that fails when the control is removed:
 6. No script of any package or of the project, and no program named by any configuration, runs during
    resolution or installation, including from a dependency that comes from Git.
 7. After a unit, the project that built before still builds.
-8. Undo returns every file it wrote or created to its earlier state, checked by digest.
+8. Undo returns every file it wrote or created to its earlier state, checked by digest, and no package the
+   unit added stays in `node_modules`, without network.
 9. A project with links, extra packages, patches or no lockfile is refused and nothing changes.
 10. A workspace keeps every entry of its lockfile.
 
