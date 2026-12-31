@@ -52,7 +52,7 @@ release decision. Registry publication also requires approval of that channel.
 ## Compilation check
 
 Decided in [ADR-030](../adr/DECISION-REGISTER.md). `setup check`, experimental, runs the Angular build of
-the project inside an isolated sandbox, on a temporary copy of a project in a Git repository. When EFT has changes in the project,
+the project inside an isolated sandbox, on a temporary copy of the project. When EFT has changes in the project,
 it builds twice, without them and with them, taking the originals from the record. If a file EFT changed
 was edited since, it builds only the project as it is. The record keeps only the
 project names and whether each build passed, or why it was not run. It is the only command that executes anything from a project. `detect`, `audit`, `plan`,

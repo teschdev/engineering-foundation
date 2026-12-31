@@ -8,7 +8,7 @@ import {
   listRestorable,
   preflight,
   removeAttempts,
-  requireRepository,
+  checkRecord,
   restore,
   surveyRecord,
   verify,
@@ -53,18 +53,16 @@ const usage = (command: string): string =>
     `  ${command} restore [directory] --record <folder>  Ask, then put one file back.`,
     `  ${command} check   [directory] --record <folder>  Ask, then run the Angular build, isolated.`,
     `  ${command} clean   --record <folder>              Ask, then delete the closed records.`,
-    'The directory is in a Git repository, on Linux ext4. Uncommitted changes are fine: EFT never runs git.',
-    'The record folder is outside the repository and keeps the original files.',
+    'The directory is on Linux ext4. It needs no Git, and EFT never runs it.',
+    'The record folder is outside the project and any Git repository, and keeps the original files.',
     'apply, restore, clean and check ask a person, and refuse to run in CI.',
     'check runs code of the project, inside bubblewrap. No other command runs any.',
     'plan and verify accept --format json (urn:eft:setup:v1).'
   ].join('\n')
 
 const reasons: Record<string, string> = {
-  'not-a-git-repository':
-    'This directory is not in a Git repository, so there would be no way to review the changes. Nothing is written.',
   'home-unknown':
-    'The HOME variable names no directory, and EFT needs it to set aside a repository of personal files.',
+    'The HOME variable names no directory, and EFT needs it to check where the record folder is.',
   'journal-inside-repository': 'The record folder is inside a Git repository. Choose one outside any.',
   'unsupported-platform': 'Writing is only supported on Linux.',
   'unsupported-filesystem': 'Writing is only supported on ext4.',
@@ -259,7 +257,7 @@ async function compile(command: Command, io: Terminal): Promise<ExitCode> {
     io.out('Refused: building the project needs a person at an interactive terminal.')
     return 1
   }
-  requireRepository(root, record)
+  checkRecord(root, record!)
   const builder = io.builder ?? system
   const unknown = (reason: string): ExitCode => {
     io.out(`Could not check: ${cannot[reason] ?? printable(reason)}.`)
@@ -482,7 +480,6 @@ async function putBack(command: Command, io: Terminal): Promise<ExitCode> {
   }
   for (const [index, { path, createdAt, found }] of choices.entries())
     io.out(`  ${index + 1}. ${printable(path)}, ${createdAt.toISOString()}: ${actions[found!]}`)
-  for (const line of reviewed(root)) io.out(line)
   const answer = await io.ask('Type "restore <number>" to continue: ')
   const chosen = choices.find((_, index) => answer === `restore ${index + 1}`)
   if (!chosen) {
@@ -583,12 +580,6 @@ function parse(args: readonly string[], cwd: string): Command | null {
   }
 }
 
-/** EFT never runs git, so it cannot say what is uncommitted or ignored there. */
-const reviewed = (root: string): string[] => [
-  `Repository: ${printable(requireRepository(root))}`,
-  '  Uncommitted changes stay. Review with git diff; a file Git ignores or does not track yet is not in it.'
-]
-
 async function apply(command: Command, planner: ChangePlanner, io: Terminal): Promise<ExitCode> {
   const { root, record } = command
   if (io.ci) {
@@ -609,9 +600,8 @@ async function apply(command: Command, planner: ChangePlanner, io: Terminal): Pr
     [
       '',
       `Directory: ${printable(root)}`,
-      ...reviewed(root),
       'Before you agree:',
-      '  - Writing is experimental. Check the result with git diff.',
+      '  - Writing is experimental. Check the result before you rely on it.',
       '  - Each existing file is rewritten in place. An edit another program saves at that instant is lost.',
       '  - A new file is made only where there is none. restore removes it while it holds what EFT wrote.',
       '  - If a write stops half way, run restore. The originals are in the record folder.'

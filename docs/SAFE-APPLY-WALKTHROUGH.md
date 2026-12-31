@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: CC-BY-4.0 -->
 # Try safe apply in five minutes
 
-This is experimental and writes only inside a Git repository. You need a checkout, the
+This is experimental. You need a checkout, the
 toolchain from the [README](../README.md), and Linux with an ext4 disk.
 
 The [example project](../examples/safe-apply) uses TypeScript 5 without `strict`.
@@ -33,7 +33,6 @@ written.
 ## 3. Apply it
 
 ```sh
-git -C /tmp/eft-demo init -q && git -C /tmp/eft-demo add -A
 corepack pnpm safe-apply apply /tmp/eft-demo --record /tmp/eft-record
 ```
 

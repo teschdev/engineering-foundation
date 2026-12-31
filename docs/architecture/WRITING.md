@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: CC-BY-4.0 -->
 # Writing in a repository (M19 design)
 
-**Status: accepted design, built in two steps.** M20A builds writing in a Git repository, creating and editing
+**Status: accepted design, built in two steps.** M20A builds writing in the real project, creating and editing
 files, undo and shared configuration. Installation waits for M20B. [Safe apply](SAFE-APPLY.md) describes what
 runs today.
 
@@ -9,7 +9,8 @@ runs today.
 
 - EFT writes in the real repository, on the current branch, with or without uncommitted changes.
 - It never commits, stashes, switches or creates a branch.
-- It refuses a directory that is not inside a Git repository, so that there is always a way to review.
+- It needs no Git repository: Git has no part in what is written or undone (decided during M20A, replacing
+  the refusal outside a repository).
 - It requires the tools a rule needs and recommends the rule. Whoever answers for the application accepts each
   one or not.
 - Packages are installed only after a yes, without install scripts.
@@ -42,12 +43,10 @@ from the files before writing.
 
 ## Git
 
-EFT requires a plausible repository at the directory or above it: a `.git` directory with a `HEAD`, or a
-`.git` file that points to one. The search stops below the home directory, so that a repository of personal
-files does not count. The consent names the repository's root. **EFT does not run `git`** on the project:
-repository configuration can name programs to execute. So it does not know which files are uncommitted or
-ignored, and says so: a change in an ignored path will not show in `git diff`. It shows its own differences and
-compares every file with what it read.
+Git has no part in writing or undoing: a project in no repository is treated as any other. **EFT does not run
+`git`**, whose configuration can name programs to execute. It shows its own differences, compares every file
+with what it read, and keeps what was there in its record. The record folder is refused inside a repository, so
+that originals are not committed by accident.
 
 ## Order, failure and undo
 
@@ -167,7 +166,7 @@ Each with a test that fails when the control is removed:
 2. A full disk and a killed process during creation, edit and installation.
 3. A file edited or created by someone else is never overwritten or removed.
 4. Uncommitted changes outside the named files stay byte for byte.
-5. Outside a Git repository nothing is written, and no `git` process is ever started.
+5. With or without a Git repository the same files are written, and no `git` process is ever started.
 6. No script of any package or of the project, and no program named by any configuration, runs during
    resolution or installation, including from a dependency that comes from Git.
 7. After a unit, the project that built before still builds.

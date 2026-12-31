@@ -80,10 +80,10 @@ For help, see [troubleshooting](architecture/CLI.md#troubleshooting). Report the
 
 ## Since 0.3.0, not released
 
-- **Changed, experimental writer:** `setup apply`, `restore` and `check` now work on a project inside a Git
-  repository, with or without uncommitted changes. The `.eft-disposable-copy` file means nothing any more: an
-  unmarked project in a repository can be written to, after the typed confirmation. The record folder has to be
-  outside any Git repository. `check` leaves `.git` out of the copy it builds. The notes above describe 0.3.0.
+- **Changed, experimental writer:** `setup apply`, `restore` and `check` now work on the project as it is, with
+  or without Git. The `.eft-disposable-copy` file means nothing any more: any project can be written to, after
+  the typed confirmation. The record folder has to be outside the project and any Git repository. `check`
+  leaves `.git`, `.hg` and `.svn` out of the copy it builds. The notes above describe 0.3.0.
 - A `tsconfig.json` that several applications use, as at the root of an Angular workspace, can be changed when
   all of them are known. The preview names them.
 - **Experimental:** a first ESLint rule, a reason on every `eslint-disable`, added to a flat configuration when

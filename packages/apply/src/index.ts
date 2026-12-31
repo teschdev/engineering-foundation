@@ -19,9 +19,9 @@ import {
   type Target
 } from '@eft/infrastructure/writer'
 import { noteOf } from './note.js'
-import { requireRepository } from './repository.js'
+import { checkRecord } from './record.js'
 
-export { repositoryOf, requireRepository } from './repository.js'
+export { repositoryOf, checkRecord } from './record.js'
 export { earlierState, type Earlier } from './earlier.js'
 export { verify, type Answer, type Verification, type Verified, type VerifyServices } from './verify.js'
 
@@ -31,7 +31,7 @@ export { verify, type Answer, type Verification, type Verified, type VerifyServi
  */
 export function preflight(root: string, record: string): void {
   checkFilesystem(root)
-  requireRepository(root, record)
+  checkRecord(root, record)
   let unresolved: number
   try {
     unresolved = openJournal(record, root).unresolved().length
@@ -113,7 +113,7 @@ export async function applyPlan(request: ApplyRequest, services: ApplyServices):
   checkFilesystem(root)
   const anchor = rootIdentity(root)
   // Before anything is created, the lock files included.
-  requireRepository(root, request.journal)
+  checkRecord(root, request.journal)
   const { baseline, plan: fresh } = await rederive(planner, presented, { root, eftVersion })
   const operations = desk.redeem(consent, fresh)
   const journal = openJournal(request.journal, root)

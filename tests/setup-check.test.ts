@@ -146,10 +146,11 @@ describe('check asks before running anything', () => {
     }
   })
 
-  test('a directory outside a Git repository is refused', async () => {
+  test('a directory in no Git repository is built too', async () => {
     const made = fake(['passed'])
-    expect(await check(copy(false), record(), session(made.builder, ['check']).io)).toBe(1)
-    expect(made.builds).toEqual([])
+    const root = copy(false)
+    await check(root, record(), session(made.builder, ['check']).io)
+    expect(made.builds).not.toEqual([])
   })
 
   test('the record folder is required', async () => {

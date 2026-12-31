@@ -117,9 +117,9 @@ describe('where nothing is run', () => {
 })
 
 describe('the copy', () => {
-  test('leaves out Git history and settings, at any depth', () => {
+  test('leaves out the history and settings of a version control, at any depth', () => {
     const project = temporary({ 'a.txt': 'a' })
-    for (const at of ['.git', 'lib/.git']) {
+    for (const at of ['.git', 'lib/.git', '.hg', 'lib/.svn']) {
       mkdirSync(join(project, at), { recursive: true })
       writeFileSync(join(project, at, 'config'), 'url = https://token@example.invalid/r')
     }
