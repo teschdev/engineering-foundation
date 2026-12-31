@@ -611,6 +611,7 @@ async function apply(command: Command, planner: ChangePlanner, io: Terminal): Pr
       `Directory: ${printable(root)}`,
       ...reviewed(root),
       'Before you agree:',
+      '  - Writing is experimental. Check the result with git diff.',
       '  - Each existing file is rewritten in place. An edit another program saves at that instant is lost.',
       '  - A new file is made only where there is none. restore removes it while it holds what EFT wrote.',
       '  - If a write stops half way, run restore. The originals are in the record folder.'
