@@ -1,17 +1,21 @@
 // SPDX-License-Identifier: MPL-2.0
-import { operationId, type Effect, type Observed } from './change.js'
+import { moduleStyles, operationId, type Effect, type ModuleStyle, type Observed } from './change.js'
 
 /**
  * Makes a flat ESLint configuration load the rules EFT keeps in their own file: one import and one
  * spread, both fixed text. Where they go is found by reading the file, never by running it.
  */
-export const loadedModule = './eslint.eft.mjs'
-export const importLine = `import eft from '${loadedModule}'`
+/** The file of rules for each style, beside the configuration, and the line that loads it. */
+export const loadedModules = {
+  esm: { file: 'eslint.eft.mjs', line: "import eft from './eslint.eft.mjs'" },
+  commonjs: { file: 'eslint.eft.cjs', line: "const eft = require('./eslint.eft.cjs')" }
+} as const
 export const spreadEntry = '...eft,'
 
 export type LoadEffect = Extract<Effect, { kind: 'load-config' }>
 /** Positions in the decoded text: before the first statement, and just inside the list of configurations. */
 export interface LoadPoints {
+  readonly style: ModuleStyle
   readonly importAt: number
   readonly spreadAt: number
 }
@@ -40,8 +44,9 @@ function decode(bytes: Uint8Array): string | null {
   }
 }
 
-function loaded(text: string, { importAt, spreadAt }: LoadPoints): string {
+function loaded(text: string, { style, importAt, spreadAt }: LoadPoints): string {
   if (
+    !moduleStyles.includes(style) ||
     !Number.isSafeInteger(importAt) ||
     !Number.isSafeInteger(spreadAt) ||
     importAt < 0 ||
@@ -53,7 +58,7 @@ function loaded(text: string, { importAt, spreadAt }: LoadPoints): string {
   const after = text.slice(spreadAt)
   // On its own line when the list is written over several, beside the bracket when it is not.
   const spread = /^\r?\n/u.test(after) ? newline + '  ' + spreadEntry : spreadEntry + ' '
-  return text.slice(0, importAt) + importLine + newline + text.slice(importAt, spreadAt) + spread + after
+  return text.slice(0, importAt) + loadedModules[style].line + newline + text.slice(importAt, spreadAt) + spread + after
 }
 
 async function digest(bytes: Uint8Array): Promise<string> {
@@ -76,6 +81,7 @@ export async function proposeConfigLoad(input: {
   const effect: LoadEffect = {
     kind: 'load-config',
     path,
+    style: points.style,
     importAt: points.importAt,
     spreadAt: points.spreadAt,
     beforeDigest: await digest(bytes),
@@ -87,7 +93,7 @@ export async function proposeConfigLoad(input: {
     state: 'absent',
     editable: true,
     effect,
-    preview: { path, line, addedLines: [importLine, spreadEntry], risk: loadRisk }
+    preview: { path, line, addedLines: [loadedModules[points.style].line, spreadEntry], risk: loadRisk }
   }
 }
 

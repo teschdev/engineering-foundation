@@ -10,10 +10,16 @@ A plan presented for application is only a claim. EFT reads the project again an
 it derives itself. An edited or outdated plan, or one whose content differs from this project's, is refused, and so is any change that the
 assessment can see, related to the selected operations or not.
 
+## A configuration several applications use
+
+As the root `tsconfig.json` of an Angular CLI workspace. It is changed only when every project that uses it is
+known, each has a release for which the setting means the same, and none says otherwise. The preview names
+them, and `setup check` builds the applications of `angular.json`.
+
 ## The first rule
 
-Every `eslint-disable` comment has to say why. EFT creates `eslint.eft.mjs` and adds to `eslint.config.mjs`,
-or an `eslint.config.js` of a package of type module, an import and `...eft,`. It does so only when
+Every `eslint-disable` comment has to say why. EFT creates `eslint.eft.mjs`, or `eslint.eft.cjs` for a
+CommonJS configuration as Angular generates, and adds to `eslint.config.*` the line that loads it and `...eft,`. It does so only when
 `@eslint-community/eslint-plugin-eslint-comments` is installed, the project does not already name it, and the
 configuration exports an array, `defineConfig(...)` of `eslint/config` or `config(...)` of `typescript-eslint`.
 Otherwise it stays with a person. The new file is written beside its name and linked there, so that it is whole

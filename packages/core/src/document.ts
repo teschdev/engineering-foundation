@@ -28,6 +28,20 @@ export const documentTemplates = {
     '  }',
     ']',
     ''
+  ].join('\n'),
+  /** The same rules for a configuration written as CommonJS. */
+  'eslint-disable-reason-commonjs': [
+    '// Added by Engineering Foundation. Every eslint-disable comment has to say why.',
+    '// A reviewer decides whether the reason is good enough.',
+    "const comments = require('@eslint-community/eslint-plugin-eslint-comments')",
+    '',
+    'module.exports = [',
+    '  {',
+    "    plugins: { '@eslint-community/eslint-comments': comments },",
+    "    rules: { '@eslint-community/eslint-comments/require-description': 'error' }",
+    '  }',
+    ']',
+    ''
   ].join('\n')
 } as const
 export type DocumentTemplate = keyof typeof documentTemplates

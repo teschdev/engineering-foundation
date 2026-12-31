@@ -90,11 +90,12 @@ function session(answer: string | ((question: string, text: string) => string)):
 
 describe('recognizing a flat configuration', () => {
   const at = (text: string): string | null => {
-    const found = flatConfig(text)
+    const found = flatConfig(text, 'esm')
     return found && text.slice(found.spreadAt)
   }
   test('finds the list an ES module exports', () => {
     expect(at('export default [a]\n')).toBe('a]\n')
+    expect(at("import { defineConfig } from 'eslint/config'\nexport default defineConfig([a])\n")).toBe('a])\n')
     expect(at("import { defineConfig } from 'eslint/config'\nexport default defineConfig(a)\n")).toBe('a)\n')
     expect(at("import ts from 'typescript-eslint'\nexport default ts.config(\n  a\n)\n")).toBe('\n  a\n)\n')
   })
@@ -109,7 +110,53 @@ describe('recognizing a flat configuration', () => {
       'const eft = 1\nexport default [eft]\n',
       'export default { rules: {} }\n'
     ])
-      expect(flatConfig(text), text).toBeNull()
+      expect(flatConfig(text, 'esm'), text).toBeNull()
+  })
+})
+
+const angular = [
+  '// @ts-check',
+  "const eslint = require('@eslint/js')",
+  "const { defineConfig } = require('eslint/config')",
+  '',
+  'module.exports = defineConfig([',
+  '  eslint.configs.recommended',
+  '])',
+  ''
+].join('\n')
+
+describe('a CommonJS configuration, as Angular generates', () => {
+  test('gets the rules as CommonJS, after the comment and inside the list', async () => {
+    const root = project({ 'eslint.config.js': angular })
+    expect((await plan(root)).kinds).toEqual([
+      'create-document eslint.eft.cjs',
+      'load-config eslint.config.js'
+    ])
+    const found = flatConfig(angular, 'commonjs')!
+    expect([angular.slice(found.importAt, found.importAt + 5), angular.slice(found.spreadAt)]).toEqual([
+      'const',
+      '\n  eslint.configs.recommended\n])\n'
+    ])
+  })
+  test('is found at the root of a workspace, where no project is', async () => {
+    const root = project({
+      'eslint.config.js': angular,
+      'angular.json': '{"version":1,"projects":{"a":{"root":"projects/a"}}}',
+      'projects/a/src/main.ts': 'export {}\n'
+    })
+    expect((await plan(root)).kinds).toEqual([
+      'create-document eslint.eft.cjs',
+      'load-config eslint.config.js'
+    ])
+  })
+  test('is left alone when it mixes the two styles or exports another way', () => {
+    for (const text of [
+      "import a from 'a'\nmodule.exports = [a]\n",
+      'exports.default = []\n',
+      'module.exports = [a]\nmodule.exports = [b]\n',
+      "const { defineConfig } = require('other')\nmodule.exports = defineConfig([])\n"
+    ])
+      expect(flatConfig(text, 'commonjs'), text).toBeNull()
   })
 })
 

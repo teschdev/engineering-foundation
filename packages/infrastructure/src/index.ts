@@ -30,6 +30,8 @@ export interface Snapshot {
   lintConfigs: ReadonlyMap<string, Uint8Array>
   /** Files that look like TypeScript configuration under a name whose content is not read. */
   strays: ReadonlySet<string>
+  /** Places that were not walked and may hold a project: what uses a file is then not all known. */
+  unseen: ReadonlySet<string>
 }
 export interface Marker {
   matches: (name: string) => boolean
@@ -72,7 +74,8 @@ export function snapshot(
   const originals = new Map<string, Uint8Array>()
   const lintConfigs = new Map<string, Uint8Array>()
   const strays = new Set<string>()
-  const result = { directories, files, issues, blocked, texts, markers: present, originals, lintConfigs, strays }
+  const unseen = new Set<string>()
+  const result = { directories, files, issues, blocked, texts, markers: present, originals, lintConfigs, strays, unseen }
   try {
     const proc = '/proc/self/fd'
     if (process.platform !== 'linux' || !platformSupported(process.platform, lstatSync(proc).isDirectory()))
@@ -175,7 +178,7 @@ export function snapshot(
         }
         verifyDescriptor()
         if (/(^|\/)tsconfig[\w.-]*\.json$/.test(relative)) originals.set(relative, bytes)
-        if (/(^|\/)eslint\.(config|eft)\.m?js$/.test(relative)) lintConfigs.set(relative, bytes)
+        if (/(^|\/)eslint\.(config|eft)\.[mc]?js$/.test(relative)) lintConfigs.set(relative, bytes)
         const text = new TextDecoder('utf-8', { fatal: true }).decode(bytes)
         if (audit && inputKind(relative) === 'text') texts.set(relative, text)
         else files.set(relative, declarative(text, relative, issues))
@@ -221,10 +224,17 @@ export function snapshot(
           if (depth < limits.depth) read(prefix + 'coverage/coverage-summary.json')
           else issues.add('depth-limit')
         }
-        if (excluded.has(name)) continue
-        if (skipped.has(name) && lstatSync(join(base, prefix + name)).isDirectory()) continue
+        if (excluded.has(name) || skipped.has(name)) {
+          const installed = name === 'node_modules' || name.startsWith('.')
+          if (!installed && lstatSync(join(base, prefix + name)).isDirectory() && holdsProject(prefix + name))
+            unseen.add(prefix + name)
+          if (excluded.has(name) || lstatSync(join(base, prefix + name)).isDirectory()) continue
+        }
         if (!/^@?[a-zA-Z0-9._-]+$/.test(name)) {
           issues.add('unsupported-name')
+          // A directory or a link could hold a project, and so could these files. An asset cannot.
+          if (/^(?:tsconfig.*\.json|package\.json)$/i.test(name) || !lstatSync(join(base, prefix + name)).isFile())
+            unseen.add(prefix + name)
           continue
         }
         const relative = prefix + name
@@ -254,6 +264,27 @@ export function snapshot(
       issues.add(prefix ? 'unreadable-directory' : 'unreadable-root')
     }
   }
+  /** A manifest or a TypeScript configuration in a skipped directory, or a configuration one below. */
+  function holdsProject(relative: string): boolean {
+    const names = (at: string): string[] => {
+      const found: string[] = []
+      const dir = opendirSync(join(base, at))
+      try {
+        for (let entry = dir.readSync(); entry && found.length < 1000; entry = dir.readSync())
+          found.push(entry.isDirectory() ? entry.name + '/' : entry.name)
+      } finally {
+        dir.closeSync()
+      }
+      return found
+    }
+    const config = (name: string): boolean => /^tsconfig.*\.json$/i.test(name)
+    return names(relative).some(
+      (name) =>
+        config(name) ||
+        name === 'package.json' ||
+        (name.endsWith('/') && name !== 'node_modules/' && names(relative + '/' + name).some(config))
+    )
+  }
   walk('', 0)
   // Never expose a subset determined by filesystem enumeration order.
   if (entries > limits.entries)
@@ -266,6 +297,7 @@ export function snapshot(
       originals: new Map(),
       lintConfigs: new Map(),
       strays: new Set(),
+      unseen: new Set(),
       issues: new Set(['entry-limit'])
     }
   return result

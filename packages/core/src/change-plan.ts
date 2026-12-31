@@ -2,7 +2,7 @@
 import { canonicalJson, checkBaseline, type Baseline } from './baseline.js'
 import { fold, operationId, type ChangeSet, type Operation } from './change.js'
 import { insertRisk, maxIndent, type InsertPreview } from './boolean-insert.js'
-import { importLine, loadRisk, spreadEntry, type LoadPreview } from './config-load.js'
+import { loadedModules, loadRisk, spreadEntry, type LoadPreview } from './config-load.js'
 import { documentTemplates, type DocumentPreview } from './document.js'
 
 export type Preview = InsertPreview | DocumentPreview | LoadPreview
@@ -56,7 +56,9 @@ async function shows(operation: PlannedOperation): Promise<boolean> {
   const { effect, preview } = operation
   if (preview.path !== effect.path) return false
   if (effect.kind === 'insert-boolean' || effect.kind === 'replace-boolean') {
-    if (!('addedLine' in preview) || !exactly(preview, fields.insert) || preview.key !== effect.key)
+    if (!('addedLine' in preview) || preview.key !== effect.key) return false
+    const { usedBy, ...shown } = preview
+    if (!exactly(shown, fields.insert) || (usedBy !== undefined && !(Array.isArray(usedBy) && usedBy.length)))
       return false
     const { line, before, after, risk, addedLine } = preview
     const name = effect.key.split('.')[1]!
@@ -79,7 +81,7 @@ async function shows(operation: PlannedOperation): Promise<boolean> {
       Number.isSafeInteger(preview.line) &&
       preview.line > 0 &&
       preview.risk === loadRisk &&
-      canonicalJson(preview.addedLines) === canonicalJson([importLine, spreadEntry])
+      canonicalJson(preview.addedLines) === canonicalJson([loadedModules[effect.style].line, spreadEntry])
     )
   return (
     'content' in preview &&

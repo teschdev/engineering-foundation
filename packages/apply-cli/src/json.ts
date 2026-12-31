@@ -35,7 +35,7 @@ export function planDocument(plan: ChangePlan, toolVersion: string): string {
   const replaces = operations.some(({ preview }) => 'before' in preview && preview.before === false)
   return document({
     // A plan says in its version that it holds what an older reader does not know.
-    ...head('plan', toolVersion, files.length ? '1.2.0' : replaces ? '1.1.0' : '1.0.0'),
+    ...head('plan', toolVersion, files.length || operations.some(({ preview }) => 'usedBy' in preview) ? '1.2.0' : replaces ? '1.1.0' : '1.0.0'),
     ...(files.length ? { files } : {}),
     changes: operations.flatMap(({ id, preview }) => {
       if (!('addedLine' in preview)) return []
@@ -49,6 +49,7 @@ export function planDocument(plan: ChangePlan, toolVersion: string): string {
           ...(replaced ? { replacedLine: `"${preview.key.split('.')[1]!}": false` } : {}),
           addedLine: addedLine.trim(),
           risk,
+          ...(preview.usedBy ? { usedBy: preview.usedBy } : {}),
           capabilityId: target?.capabilityId ?? null,
           scope: target?.scope ?? null
         }

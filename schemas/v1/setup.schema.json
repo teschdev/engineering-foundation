@@ -53,6 +53,7 @@
               "addedLine": { "type": "string" },
               "replacedLine": { "type": "string" },
               "risk": { "type": "string" },
+              "usedBy": { "type": "array", "items": { "type": "string" } },
               "capabilityId": { "type": ["string", "null"] },
               "scope": { "oneOf": [{ "$ref": "#/$defs/Scope" }, { "type": "null" }] }
             }

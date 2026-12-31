@@ -34,20 +34,33 @@ const offset = { type: 'integer', minimum: 0 }
 const load = closed({
   kind: { const: 'load-config' },
   path: text,
+  style: { enum: ['esm', 'commonjs'] },
   importAt: offset,
   spreadAt: offset,
   beforeDigest: id,
   afterDigest: id
 })
-const insertPreview = closed({
-  path: text,
-  key: { enum: booleanKeys },
-  line: { type: 'integer', minimum: 1 },
-  before: { enum: ['absent', false] },
-  after: { const: true },
-  addedLine: text,
-  risk: text
-})
+const insertPreview = {
+  ...closed({
+    path: text,
+    key: { enum: booleanKeys },
+    line: { type: 'integer', minimum: 1 },
+    before: { enum: ['absent', false] },
+    after: { const: true },
+    addedLine: text,
+    risk: text
+  }),
+  properties: {
+    path: text,
+    key: { enum: booleanKeys },
+    line: { type: 'integer', minimum: 1 },
+    before: { enum: ['absent', false] },
+    after: { const: true },
+    addedLine: text,
+    risk: text,
+    usedBy: { type: 'array', minItems: 1, items: text }
+  }
+}
 const documentPreview = closed({
   path: text,
   template: { enum: Object.keys(documentTemplates) },

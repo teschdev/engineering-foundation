@@ -27,6 +27,8 @@ export interface InsertPreview {
   readonly after: true
   readonly addedLine: string
   readonly risk: string
+  /** The projects that use the file, when it is not only the one the setting is for. */
+  readonly usedBy?: readonly string[]
 }
 export interface InsertProposal {
   readonly state: Observed['state']
@@ -209,6 +211,8 @@ interface Insert {
   readonly bytes: Uint8Array
   /** The caller found that more than one project uses this file. */
   readonly shared: boolean
+  /** Every project that uses a file several use, when the caller knows them all. It is listed to the person. */
+  readonly usedBy?: readonly string[]
   /** The caller found that every configuration this solution file points to inherits it. */
   readonly covered?: boolean
   /**
@@ -357,7 +361,8 @@ async function analyse(input: Insert): Promise<{ proposal: InsertProposal; resul
       before,
       after: true,
       addedLine,
-      risk: insertRisk
+      risk: insertRisk,
+        ...(input.usedBy ? { usedBy: [...input.usedBy] } : {})
     }
     // Either way the protection is not there yet, and a change can put it there.
     return { proposal: { state: 'absent', editable: true, blocker: null, effect, preview }, result }
