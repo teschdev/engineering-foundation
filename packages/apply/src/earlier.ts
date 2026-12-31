@@ -45,6 +45,8 @@ export async function earlierState(root: string, record: string): Promise<Earlie
   for (const [id, stored] of applied(journal)) {
     for (const operation of stored.operations) {
       const { path, state, beforeDigest, afterDigest } = operation
+      // A file EFT created stays in the copy that is built: nothing loads it without the edit that
+      // was reverted, and the build of the application does not read it.
       if (state !== 'completed' || beforeDigest === null) continue
       const holds = files.get(path)?.digest ?? (await stored.current(operation.id))
       // Put back since: the change is not in the project any more.

@@ -14,6 +14,20 @@ export const documentTemplates = {
     '',
     '## Decisions and their reasons',
     ''
+  ].join('\n'),
+  /** Loaded by the line EFT adds to the ESLint configuration. */
+  'eslint-disable-reason': [
+    '// Added by Engineering Foundation. Every eslint-disable comment has to say why.',
+    '// A reviewer decides whether the reason is good enough.',
+    "import comments from '@eslint-community/eslint-plugin-eslint-comments'",
+    '',
+    'export default [',
+    '  {',
+    "    plugins: { '@eslint-community/eslint-comments': comments },",
+    "    rules: { '@eslint-community/eslint-comments/require-description': 'error' }",
+    '  }',
+    ']',
+    ''
   ].join('\n')
 } as const
 export type DocumentTemplate = keyof typeof documentTemplates

@@ -30,6 +30,15 @@ const insert = closed({
   afterDigest: id
 })
 const create = closed({ kind: { const: 'create-document' }, path: text, contentDigest: id })
+const offset = { type: 'integer', minimum: 0 }
+const load = closed({
+  kind: { const: 'load-config' },
+  path: text,
+  importAt: offset,
+  spreadAt: offset,
+  beforeDigest: id,
+  afterDigest: id
+})
 const insertPreview = closed({
   path: text,
   key: { enum: booleanKeys },
@@ -44,6 +53,12 @@ const documentPreview = closed({
   template: { enum: Object.keys(documentTemplates) },
   content: text,
   mode: { const: '0644' }
+})
+const loadPreview = closed({
+  path: text,
+  line: { type: 'integer', minimum: 1 },
+  addedLines: { type: 'array', minItems: 2, maxItems: 2, items: text },
+  risk: text
 })
 const schema = closed({
   format: { const: 'urn:eft:change-plan' },
@@ -92,10 +107,10 @@ const schema = closed({
     operations: list(
       closed({
         id,
-        effect: { oneOf: [insert, create] },
+        effect: { oneOf: [insert, create, load] },
         requires: list(id),
         targets: list(target),
-        preview: { oneOf: [insertPreview, documentPreview] }
+        preview: { oneOf: [insertPreview, documentPreview, loadPreview] }
       })
     )
   })

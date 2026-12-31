@@ -128,9 +128,12 @@ export function discover(root: string): Discovery {
   return identify(inventory(root, false))
 }
 
+/** Packages a rule needs. Their installed manifest is read to know whether the rule can be added. */
+export const rulePackages = ['@eslint-community/eslint-plugin-eslint-comments'] as const
+
 export function inventory(root: string, audit = true): Snapshot {
   // Lock files that are not read are still recorded as present; they are no ecosystem of their own.
-  return snapshot(root, names, detectors.map(d => d.dependency), audit, [...ecosystems, unreadLocks, unreadDocuments])
+  return snapshot(root, names, [...detectors.map(d => d.dependency), ...rulePackages], audit, [...ecosystems, unreadLocks, unreadDocuments])
 }
 
 export function identify(data: Snapshot): Discovery {

@@ -59,6 +59,15 @@ export {
   type BooleanEffect
 } from './boolean-insert.js'
 export {
+  proposeConfigLoad,
+  loadedBytes,
+  loadedModule,
+  type LoadEffect,
+  type LoadPoints,
+  type LoadPreview,
+  type LoadProposal
+} from './config-load.js'
+export {
   documentTemplates,
   proposeDocument,
   type DocumentBlocker,
