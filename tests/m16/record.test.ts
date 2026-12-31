@@ -44,7 +44,8 @@ async function applied(): Promise<{ base: string; root: string; journal: string 
     '{"lockfileVersion":3,"packages":{"node_modules/typescript":{"version":"5.9.3"}}}'
   )
   writeFileSync(join(root, 'tsconfig.json'), before)
-  writeFileSync(join(root, '.eft-disposable-copy'), '')
+  mkdirSync(join(root, '.git'), { recursive: true })
+  writeFileSync(join(root, '.git/HEAD'), 'ref: refs/heads/main\n')
   const planner = createChangePlanner(schema)
   const request = { root, eftVersion: '1.0.0' }
   const { plan } = await planner.plan(request)

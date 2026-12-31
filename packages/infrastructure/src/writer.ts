@@ -15,7 +15,7 @@ import {
   unlinkSync,
   writeSync
 } from 'node:fs'
-import { join, sep } from 'node:path'
+import { dirname, join, resolve, sep } from 'node:path'
 import { mounts } from './journal.js'
 
 /**
@@ -69,14 +69,32 @@ export function rootIdentity(root: string): string {
   closeSync(handle)
   return anchor
 }
-/** Whether the root holds a plain file of this name. */
-export function hasMarker(root: string, name: string): boolean {
-  try {
-    return lstatSync(join(realpathSync.native(root), name)).isFile()
-  } catch (error) {
-    if (code(error) === 'ENOENT') return false
-    throw error
+/** A `.git` folder with a `HEAD`, or a `.git` file that points to one. Links are not followed to it. */
+function holdsRepository(directory: string): boolean {
+  const entry = join(directory, '.git')
+  const found = lstatSync(entry, { throwIfNoEntry: false })
+  if (!found) return false
+  if (found.isDirectory()) return lstatSync(join(entry, 'HEAD'), { throwIfNoEntry: false })?.isFile() === true
+  if (!found.isFile() || found.size > 4096) return false
+  const pointed = /^gitdir: ([^\r\n]+)\r?\n?$/u.exec(readFileSync(entry, 'utf8'))?.[1]
+  return (
+    pointed !== undefined &&
+    statSync(join(resolve(directory, pointed), 'HEAD'), { throwIfNoEntry: false })?.isFile() === true
+  )
+}
+
+/**
+ * The repository a directory belongs to, found without running git, whose configuration can name
+ * programs. The home directory and what is above it do not count: a repository of personal files
+ * would make every folder pass.
+ */
+export function repositoryOf(root: string): string | null {
+  const home = process.env['HOME'] ? realpathSync.native(process.env['HOME']) : null
+  for (let directory = realpathSync.native(root); directory !== home; directory = dirname(directory)) {
+    if (holdsRepository(directory)) return directory
+    if (dirname(directory) === directory) break
   }
+  return null
 }
 
 /** Mounted directories and filesystems other than ext4 are outside what was qualified. */

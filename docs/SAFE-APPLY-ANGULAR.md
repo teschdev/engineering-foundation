@@ -60,7 +60,7 @@ export class App {
 From the EFT checkout:
 
 ```sh
-touch /tmp/eft-angular-demo/.eft-disposable-copy
+git -C /tmp/eft-angular-demo rev-parse --git-dir >/dev/null 2>&1 || git -C /tmp/eft-angular-demo init -q
 corepack pnpm safe-apply apply /tmp/eft-angular-demo --record /tmp/eft-angular-record
 corepack pnpm safe-apply apply /tmp/eft-angular-demo --record /tmp/eft-angular-record
 ```

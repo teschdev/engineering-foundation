@@ -42,21 +42,22 @@ For a one page view of where a project stands and what to do next, run `"$eft" r
 
 ## Try safe apply (experimental)
 
-A separate group of commands can add `strict` to a disposable copy of a project, say whether it took
+A separate group of commands can turn on `strict` in a project, say whether it took
 effect and put it back. The commands above still write nothing.
 
 ```sh
-copy=/absolute/path/to/a/disposable/copy
+project=/absolute/path/to/a/project/in/a/git/repository
 record=/absolute/path/to/a/record/folder
-"$eft" setup plan "$copy"
-"$eft" setup apply "$copy" --record "$record"
-"$eft" setup verify "$copy" --record "$record"
-"$eft" setup check "$copy" --record "$record"
-"$eft" setup restore "$copy" --record "$record"
+"$eft" setup plan "$project"
+"$eft" setup apply "$project" --record "$record"
+"$eft" setup verify "$project" --record "$record"
+"$eft" setup check "$project" --record "$record"
+"$eft" setup restore "$project" --record "$record"
 ```
 
-`apply` needs Linux ext4, a file named `.eft-disposable-copy` in the copy, and a person at a terminal.
-The record folder is outside the copy.
+`apply` needs Linux ext4, a project inside a Git repository, and a person at a terminal. Uncommitted
+changes are fine: EFT never runs `git`, so review its changes with `git diff`. The record folder is outside
+the repository.
 
 `check` answers whether an Angular project still builds. It is the only command that runs code of the
 project: after a typed confirmation, it runs the production build, without downloading fonts, on a temporary copy inside

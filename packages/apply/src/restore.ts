@@ -9,13 +9,12 @@ import {
 } from '@eft/infrastructure/journal'
 import {
   checkFilesystem,
-  hasMarker,
   openTarget,
   rootIdentity,
   type Step,
   type Target
 } from '@eft/infrastructure/writer'
-import { disposableMarker } from './marker.js'
+import { requireRepository } from './repository.js'
 
 export interface RestoreSubject {
   readonly root: string
@@ -60,7 +59,7 @@ interface Looked {
 }
 function look({ root, journal: directory, attempt, operationId }: RestoreSubject): Looked {
   checkFilesystem(root)
-  if (!hasMarker(root, disposableMarker)) throw Error('not-a-disposable-copy')
+  requireRepository(root, directory)
   const journal = openJournal(directory, root)
   const stored = journal.open(attempt)
   const operation = stored.operations.find((o) => o.id === operationId)
@@ -197,7 +196,7 @@ export interface Listing {
  */
 export async function listRestorable(root: string, record: string): Promise<Listing> {
   checkFilesystem(root)
-  if (!hasMarker(root, disposableMarker)) throw Error('not-a-disposable-copy')
+  requireRepository(root, record)
   const journal = openJournal(record, root)
   const found: Restorable[] = []
   for (const attempt of journal.attempts()) {

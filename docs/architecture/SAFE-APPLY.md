@@ -29,7 +29,12 @@ or one that cannot be read, is reported as unresolved for a person to look at.
 It inserts one boolean into an existing JSON file, or replaces a written `false` by `true`, in at most 16
 files per run; the rest waits for the next one. A plan that replaces one says so: `setup plan --format json`
 adds `replacedLine` to the change and reports schema version 1.1.0. Sizes are in [limits and budgets](../testing/SETUP-BUDGETS.md). Creating documents is refused. It runs only on
-Linux ext4, on a tree with no mount inside it, whose root holds `.eft-disposable-copy`.
+Linux ext4, on a tree with no mount inside it, inside a Git repository.
+
+The repository is found without running `git`: a `.git` folder with a `HEAD`, or a `.git` file that points to
+one, at the directory or above it and below the home directory. Uncommitted changes are left as they are, and
+a file Git ignores does not show in `git diff`. The record folder is refused anywhere inside the repository.
+Until M20, EFT wrote only in a directory holding `.eft-disposable-copy`; that file now means nothing.
 
 Every target is opened without following links, locked and checked before the record is written,
 and the record is written before the first change. Files are changed one at a time; the mount list and the path of each file are checked again before and
@@ -99,7 +104,6 @@ From a checkout, on Linux with an ext4 disk:
 
 ```sh
 corepack pnpm safe-apply plan path/to/copy
-touch path/to/copy/.eft-disposable-copy
 corepack pnpm safe-apply apply path/to/copy --record path/to/record
 corepack pnpm safe-apply restore path/to/copy --record path/to/record
 corepack pnpm safe-apply verify path/to/copy --record path/to/record

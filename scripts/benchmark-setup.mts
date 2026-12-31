@@ -59,7 +59,8 @@ function fixture(shape: Shape, root: string): void {
   mkdirSync(join(root, 'p'), { recursive: true })
   put('package.json', '{"name":"bench","workspaces":["p/*"]}')
   put('package-lock.json', '{"lockfileVersion":3,"packages":{"node_modules/typescript":{"version":"5.9.3"}}}')
-  put('.eft-disposable-copy', '')
+  mkdirSync(join(root, '.git'))
+  put('.git/HEAD', 'ref: refs/heads/main\n')
   for (let i = 0; i < shape.projects; i++) {
     const dir = 'p/p' + i
     mkdirSync(join(root, dir))

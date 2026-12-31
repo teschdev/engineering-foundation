@@ -1,8 +1,9 @@
 <!-- SPDX-License-Identifier: CC-BY-4.0 -->
 # Writing in a repository (M19 design)
 
-**Status: proposed design. Nothing here is implemented.** [Safe apply](SAFE-APPLY.md) describes what runs
-today: one setting, in an existing file, in a directory marked as a disposable copy. M20 builds this design.
+**Status: accepted design, built in two steps.** M20A builds writing in a Git repository, creating and editing
+files, undo and shared configuration. Installation waits for M20B. [Safe apply](SAFE-APPLY.md) describes what
+runs today.
 
 ## What the Product Owner decided
 

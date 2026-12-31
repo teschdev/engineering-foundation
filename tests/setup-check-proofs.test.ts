@@ -45,7 +45,8 @@ async function project(script: string): Promise<{ root: string; record: string }
     JSON.stringify({ lockfileVersion: 3, packages: { 'node_modules/typescript': { version: '5.9.3' } } })
   )
   writeFileSync(join(root, 'tsconfig.json'), '{\n  "compilerOptions": {\n    "target": "es2022"\n  }\n}\n')
-  writeFileSync(join(root, '.eft-disposable-copy'), '')
+  mkdirSync(join(root, '.git'), { recursive: true })
+  writeFileSync(join(root, '.git/HEAD'), 'ref: refs/heads/main\n')
   writeFileSync(
     join(root, 'angular.json'),
     JSON.stringify({ projects: { app: { architect: { build: {} } } } })

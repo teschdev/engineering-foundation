@@ -1,23 +1,10 @@
 // SPDX-License-Identifier: MPL-2.0
-import {
-  chmodSync,
-  existsSync,
-  linkSync,
-  mkdirSync,
-  mkdtempSync,
-  readdirSync,
-  readFileSync,
-  renameSync,
-  rmSync,
-  statSync,
-  symlinkSync,
-  writeFileSync
-} from 'node:fs'
+import { chmodSync, existsSync, linkSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, test } from 'vitest'
-import { applyPlan, disposableMarker, type ApplyServices } from '../packages/apply/src/index.js'
+import { applyPlan, type ApplyServices } from '../packages/apply/src/index.js'
 import { createChangePlanner } from '../packages/assessment/src/index.js'
 import { createConsentDesk, type ChangePlan, type Consent } from '../packages/core/src/index.js'
 import { openJournal } from '../packages/infrastructure/src/journal.js'
@@ -40,7 +27,7 @@ const after = '{\n  "compilerOptions": {\n    "strict": true,\n    "target": "es
 function write(root: string, path: string, content: unknown): void {
   writeFileSync(join(root, path), typeof content === 'string' ? content : JSON.stringify(content))
 }
-/** A disposable copy with two TypeScript packages, so that a plan holds two operations. */
+/** A repository with two TypeScript packages, so that a plan holds two operations. */
 function copy(): string {
   const root = temporary()
   write(root, 'package.json', {
@@ -57,7 +44,8 @@ function copy(): string {
     write(root, `apps/${app}/package.json`, { name: app, devDependencies: { typescript: '5.9.3' } })
     write(root, `apps/${app}/tsconfig.json`, before)
   }
-  write(root, disposableMarker, '')
+  mkdirSync(join(root, '.git'), { recursive: true })
+  write(root, '.git/HEAD', 'ref: refs/heads/main\n')
   return root
 }
 const first = 'apps/a/tsconfig.json'
@@ -158,12 +146,12 @@ describe.skipIf(!supported)('apply', () => {
     await expect(run.apply()).rejects.toThrow('stale-or-altered-plan')
     expect(read(run.root, first)).toBe(before)
   })
-  test('runs only on a copy marked as disposable', async () => {
+  test('writes only inside a Git repository', async () => {
     const root = copy()
-    rmSync(join(root, disposableMarker))
+    rmSync(join(root, '.git'), { recursive: true })
     const run = await ready(root)
-    await expect(run.apply()).rejects.toThrow('not-a-disposable-copy')
-    expect([read(root, first), existsSync(join(root, disposableMarker))]).toEqual([before, false])
+    await expect(run.apply()).rejects.toThrow('not-a-git-repository')
+    expect([read(root, first), existsSync(join(root, '.git'))]).toEqual([before, false])
   })
   test('refuses a second name, a read only file or a lock, before changing anything', async () => {
     const cases: readonly [(root: string) => void, string][] = [

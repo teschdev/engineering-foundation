@@ -4,12 +4,11 @@ import { isAbsolute, sep } from 'node:path'
 import { parseArgs } from 'node:util'
 import {
   applyPlan,
-  disposableMarker,
   earlierState,
-  isDisposable,
   listRestorable,
   preflight,
   removeAttempts,
+  requireRepository,
   restore,
   surveyRecord,
   verify,
@@ -41,28 +40,30 @@ export interface Terminal {
   /** Builds the project, isolated. Replaced in tests. */
   readonly builder?: Builder
 }
-const noCi = 'Refused: nothing is written in CI. Run this on your own machine, on a disposable copy.'
+const noCi = 'Refused: nothing is written in CI. Run this on your own machine.'
 /** 0 done, 1 refused with nothing changed, 2 wrong usage, 3 something incomplete or uncertain. */
 export type ExitCode = 0 | 1 | 2 | 3
 
 const usage = (command: string): string =>
   [
-    'Engineering Foundation — safe apply (experimental, disposable copies only)',
+    'Engineering Foundation — safe apply (experimental)',
     `  ${command} plan    [directory]                    Show what would change. Writes nothing.`,
-    `  ${command} apply   [directory] --record <folder>  Ask, then apply to a disposable copy.`,
+    `  ${command} apply   [directory] --record <folder>  Ask, then apply.`,
     `  ${command} verify  [directory] --record <folder>  Say whether the last apply took effect.`,
     `  ${command} restore [directory] --record <folder>  Ask, then put one file back.`,
     `  ${command} check   [directory] --record <folder>  Ask, then run the Angular build, isolated.`,
     `  ${command} clean   --record <folder>              Ask, then delete the closed records.`,
-    `A disposable copy is a Linux ext4 directory holding a file named ${disposableMarker}.`,
-    'The record folder is outside the copy and keeps the original files.',
+    'The directory is in a Git repository, on Linux ext4. Uncommitted changes are fine: EFT never runs git.',
+    'The record folder is outside the repository and keeps the original files.',
     'apply, restore, clean and check ask a person, and refuse to run in CI.',
     'check runs code of the project, inside bubblewrap. No other command runs any.',
     'plan and verify accept --format json (urn:eft:setup:v1).'
   ].join('\n')
 
 const reasons: Record<string, string> = {
-  'not-a-disposable-copy': `This directory has no ${disposableMarker} file. Work on a copy and create it there.`,
+  'not-a-git-repository':
+    'This directory is not in a Git repository, so there would be no way to review the changes. Nothing is written.',
+  'journal-inside-repository': 'The record folder is inside the repository. Choose one outside it.',
   'unsupported-platform': 'Writing is only supported on Linux.',
   'unsupported-filesystem': 'Writing is only supported on ext4.',
   'mount-inside-project': 'A directory is mounted inside the project.',
@@ -219,7 +220,7 @@ async function compile(command: Command, io: Terminal): Promise<ExitCode> {
     io.out('Refused: building the project needs a person at an interactive terminal.')
     return 1
   }
-  if (!isDisposable(root)) throw Error('not-a-disposable-copy')
+  requireRepository(root, record)
   const builder = io.builder ?? system
   const unknown = (reason: string): ExitCode => {
     io.out(`Could not check: ${cannot[reason] ?? printable(reason)}.`)
@@ -437,6 +438,7 @@ async function putBack(command: Command, io: Terminal): Promise<ExitCode> {
   }
   for (const [index, { path, createdAt, found }] of choices.entries())
     io.out(`  ${index + 1}. ${printable(path)}, ${createdAt.toISOString()}: ${actions[found!]}`)
+  for (const line of reviewed(root)) io.out(line)
   const answer = await io.ask('Type "restore <number>" to continue: ')
   const chosen = choices.find((_, index) => answer === `restore ${index + 1}`)
   if (!chosen) {
@@ -537,6 +539,12 @@ function parse(args: readonly string[], cwd: string): Command | null {
   }
 }
 
+/** EFT never runs git, so it cannot say what is uncommitted or ignored there. */
+const reviewed = (root: string): string[] => [
+  `Repository: ${printable(requireRepository(root))}`,
+  '  Uncommitted changes stay. Review what EFT does with git diff; a file Git ignores does not show there.'
+]
+
 async function apply(command: Command, planner: ChangePlanner, io: Terminal): Promise<ExitCode> {
   const { root, record } = command
   if (io.ci) {
@@ -557,6 +565,7 @@ async function apply(command: Command, planner: ChangePlanner, io: Terminal): Pr
     [
       '',
       `Directory: ${printable(root)}`,
+      ...reviewed(root),
       'Before you agree:',
       '  - Each file is rewritten in place. An edit another program saves at that instant is lost.',
       '  - If the write stops half way, run restore. The original is in the record folder.'

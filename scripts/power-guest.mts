@@ -40,7 +40,7 @@ const given = new Map(
 const say = (line: string): void => void writeSync(1, `\n${line}\n`)
 const flush = (): void => void execFileSync('/bin/busybox', ['sync'])
 
-const { applyPlan, disposableMarker, inspectRestore, restore } =
+const { applyPlan, inspectRestore, restore } =
   await import('../packages/apply/src/index.js')
 const { halfWritten } = await import('../packages/apply/src/restore.js')
 const { createChangePlanner } = await import('../packages/assessment/src/index.js')
@@ -72,7 +72,8 @@ function prepare(): void {
     JSON.stringify({ lockfileVersion: 3, packages: { 'node_modules/typescript': { version: '5.9.3' } } })
   )
   writeFileSync(config, before, { mode: 0o640 })
-  writeFileSync(`${root}/${disposableMarker}`, '')
+  mkdirSync(`${root}/.git`, { recursive: true })
+  writeFileSync(`${root}/.git/HEAD`, 'ref: refs/heads/main\n')
   flush()
 }
 

@@ -20,7 +20,8 @@ assert.equal(spawnSync('tar', ['-xzf', join('dist', archive), '-C', work]).statu
 
 const project = join(work, 'project')
 mkdirSync(join(project, 'node_modules/@angular/cli/bin'), { recursive: true })
-writeFileSync(join(project, '.eft-disposable-copy'), '')
+mkdirSync(join(project, '.git'))
+writeFileSync(join(project, '.git/HEAD'), 'ref: refs/heads/main\n')
 writeFileSync(join(project, 'package.json'), JSON.stringify({ name: 'sample' }))
 writeFileSync(
   join(project, 'angular.json'),

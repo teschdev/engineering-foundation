@@ -32,7 +32,8 @@ function monorepo(count: number): string {
     put(`p/p${i}/package.json`, JSON.stringify({ name: 'p' + i, devDependencies: { typescript: '5.9.3' } }))
     put(`p/p${i}/tsconfig.json`, config)
   }
-  put('.eft-disposable-copy', '')
+  mkdirSync(join(root, '.git'), { recursive: true })
+  put('.git/HEAD', 'ref: refs/heads/main\n')
   return root
 }
 const changed = (root: string, count: number): number =>
