@@ -12,6 +12,8 @@ today: one setting, in an existing file, in a directory marked as a disposable c
 - It requires the tools a rule needs and recommends the rule. Whoever answers for the application accepts each
   one or not.
 - Packages are installed only after a yes, without install scripts.
+- When a tool that is needed is missing, EFT installs it if the person accepts. If not, EFT still works, with
+  less.
 - Linux first. macOS, and perhaps Windows, may be needed later.
 
 ## Units, operations and consent
@@ -112,6 +114,24 @@ network, a sandbox also reaches services on this machine, local sockets and clou
 and private certificate authorities are not supported at first. Where the sandbox cannot start, as on Ubuntu
 24.04 without the change it needs, installation is refused.
 
+## Missing tools
+
+This holds for a package a rule needs and for a system tool EFT needs, such as bubblewrap. EFT names the
+tool, what needs it, the command it would run and what changes, and installs it only after a yes, at a
+terminal and never in CI, as [the compilation check](SECURITY-MODEL.md#compilation-check) does today. A
+system tool changes the machine, not the repository, so it has its own consent, and undoing a unit does not
+remove it.
+
+**A no is not an error.** EFT keeps doing everything that does not depend on the tool, and lists what is
+unavailable and why. In the report, a rule without its tool is "not applied", never "met".
+
+| Without | What stays | What is not available |
+|---|---|---|
+| A rule's package | Assessment, plan, the other rules | That rule |
+| bubblewrap, or a sandbox that cannot start | Assessment, plan, settings and files | Installing packages and `setup check`; EFT shows the commands for a person to run |
+
+Where EFT cannot install safely, as in the refusals above, the same applies: it says what to do by hand.
+
 ## Shared configuration
 
 A file that several applications use, as the root `tsconfig.json` of an Angular CLI workspace, can be changed
@@ -155,6 +175,7 @@ Each with a test that fails when the control is removed:
 9. A project with links, extra packages, patches or no lockfile is refused and nothing changes.
 10. A workspace keeps every entry of its lockfile.
 11. A project without `.npmrc` gains no file from the sandbox.
+12. After a no, nothing is installed, the rest still works and no rule is reported as met without its tool.
 
 ## Open for M20
 
