@@ -38,7 +38,7 @@
       "additionalProperties": false,
       "required": ["schemaVersion", "toolVersion", "command", "changes", "waiting", "left"],
       "properties": {
-        "schemaVersion": { "enum": ["1.0.0", "1.1.0", "1.2.0"] },
+        "schemaVersion": { "enum": ["1.0.0", "1.1.0", "1.2.0", "1.3.0"] },
         "toolVersion": { "type": "string" },
         "command": { "const": "plan" },
         "changes": {
@@ -70,6 +70,22 @@
               "action": { "enum": ["create", "add-lines"] },
               "line": { "type": "integer", "minimum": 1 },
               "lines": { "type": "array", "items": { "type": "string" } },
+              "capabilityId": { "type": ["string", "null"] },
+              "scope": { "oneOf": [{ "$ref": "#/$defs/Scope" }, { "type": "null" }] }
+            }
+          }
+        },
+        "dependencies": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["path", "name", "version", "risk", "capabilityId", "scope"],
+            "properties": {
+              "path": { "type": "string" },
+              "name": { "type": "string" },
+              "version": { "type": "string" },
+              "risk": { "type": "string" },
               "capabilityId": { "type": ["string", "null"] },
               "scope": { "oneOf": [{ "$ref": "#/$defs/Scope" }, { "type": "null" }] }
             }

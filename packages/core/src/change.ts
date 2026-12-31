@@ -22,6 +22,8 @@ export interface Observed {
 export const moduleStyles = ['esm', 'commonjs'] as const
 /** How a configuration written as code takes in another file. */
 export type ModuleStyle = (typeof moduleStyles)[number]
+/** The closed list of packages EFT may add, each at the version that was tried. */
+export const installable = { '@eslint-community/eslint-plugin-eslint-comments': '4.8.1' } as const
 export const booleanKeys = ['compilerOptions.strict', 'angularCompilerOptions.strictTemplates'] as const
 /**
  * The closed vocabulary. The only replacement is a written `false` by `true` in one of these
@@ -47,6 +49,13 @@ export type Effect =
       readonly spreadAt: number
       readonly beforeDigest: string
       readonly afterDigest: string
+    }
+  | {
+      /** A development package, at an exact version. The lockfile changes with the manifest. */
+      readonly kind: 'add-dependency'
+      readonly path: string
+      readonly name: keyof typeof installable
+      readonly version: string
     }
   | {
       readonly kind: 'create-document'
@@ -156,6 +165,12 @@ function checked(effect: Effect): Effect {
     )
       throw Error('invalid-effect')
     return { kind, path, style, importAt, spreadAt, beforeDigest, afterDigest }
+  }
+  if (effect.kind === 'add-dependency') {
+    const { kind, path, name, version } = effect
+    if (!/(^|\/)package\.json$/u.test(path) || !Object.hasOwn(installable, name) || installable[name] !== version)
+      throw Error('invalid-effect')
+    return { kind, path, name, version }
   }
   if (effect.kind !== 'create-document') throw Error('invalid-effect')
   const { kind, path, contentDigest } = effect

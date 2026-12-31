@@ -168,7 +168,19 @@ describe('the plan', () => {
     })
   })
   test('leaves it to a person without the plugin, or with a layout it does not know', async () => {
-    expect(await plan(project({}, false))).toEqual({ kinds: [], lint: ['manual'] })
+    // Without the plugin it is offered with its package, last the line that needs both.
+    expect((await plan(project({}, false))).kinds).toEqual([
+      'add-dependency package.json',
+      'create-document eslint.eft.mjs',
+      'load-config eslint.config.mjs'
+    ])
+    // Declared and not installed, or with nothing locked, installing stays with a person.
+    const plugin = '@eslint-community/eslint-plugin-eslint-comments'
+    const declared = `{"name":"s","devDependencies":{"eslint":"9.39.1","${plugin}":"4.8.1"}}`
+    expect(await plan(project({ 'package.json': declared }, false))).toEqual({ kinds: [], lint: ['manual'] })
+    const unlocked = project({}, false)
+    rmSync(join(unlocked, 'package-lock.json'))
+    expect(await plan(unlocked)).toEqual({ kinds: [], lint: ['manual'] })
     const unknown = project({ 'eslint.config.mjs': 'const c = []\nexport default c\n' })
     expect((await plan(unknown)).kinds).toEqual([])
   })

@@ -50,7 +50,7 @@ function newest(journal: ReturnType<typeof openJournal>): [string, Stored] {
   for (const id of journal.attempts()) {
     try {
       const stored = journal.open(id)
-      if (stored.restorationOf === null) found.push([id, stored])
+      if (stored.restorationOf === null && stored.installation === null) found.push([id, stored])
     } catch (error) {
       // A damaged record may be the newest one, so an older one must not stand in for it.
       const code = (error as Error).message

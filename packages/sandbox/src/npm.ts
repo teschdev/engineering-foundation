@@ -109,6 +109,10 @@ export function npmArguments(
     ...['--dir', '/tmp/config', '--ro-bind', files.user, '/tmp/config/user'],
     ...['--ro-bind', files.global, '/tmp/config/global'],
     ...['--bind', request.cache, '/cache', '--bind', request.directory, '/work', '--chdir', '/work'],
+    // A repository is not npm's to write, wherever its configuration would lead another program.
+    ...(exists(join(request.directory, '.git'))
+      ? ['--ro-bind', join(request.directory, '.git'), '/work/.git']
+      : []),
     // npm always reads the project's own file. Where there is none, nothing is mounted: the mount point
     // would be left behind in the project.
     ...(exists(join(request.directory, '.npmrc')) ? ['--ro-bind', files.empty, '/work/.npmrc'] : []),

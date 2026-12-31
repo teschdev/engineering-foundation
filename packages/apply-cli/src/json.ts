@@ -24,19 +24,25 @@ export function planDocument(plan: ChangePlan, toolVersion: string): string {
   const planned = new Set(operations.map((o) => o.id))
   const others = intents.filter((i) => i.operationId === null || !planned.has(i.operationId))
   // New files and lines added to configuration as code are listed apart.
-  const files = operations.flatMap(({ id, preview }): object[] => {
-    if ('addedLine' in preview) return []
+  const about = (id: string): object => {
     const target = intents.find((i) => i.operationId === id)?.target
-    const about = { capabilityId: target?.capabilityId ?? null, scope: target?.scope ?? null }
+    return { capabilityId: target?.capabilityId ?? null, scope: target?.scope ?? null }
+  }
+  const dependencies = operations.flatMap(({ id, preview }): object[] =>
+    'name' in preview ? [{ ...preview, ...about(id) }] : []
+  )
+  const files = operations.flatMap(({ id, preview }): object[] => {
+    if ('addedLine' in preview || 'name' in preview) return []
     return 'addedLines' in preview
-      ? [{ path: preview.path, action: 'add-lines', line: preview.line, lines: preview.addedLines, ...about }]
-      : [{ path: preview.path, action: 'create', lines: preview.content.trimEnd().split('\n'), ...about }]
+      ? [{ path: preview.path, action: 'add-lines', line: preview.line, lines: preview.addedLines, ...about(id) }]
+      : [{ path: preview.path, action: 'create', lines: preview.content.trimEnd().split('\n'), ...about(id) }]
   })
   const replaces = operations.some(({ preview }) => 'before' in preview && preview.before === false)
   return document({
     // A plan says in its version that it holds what an older reader does not know.
-    ...head('plan', toolVersion, files.length || operations.some(({ preview }) => 'usedBy' in preview) ? '1.2.0' : replaces ? '1.1.0' : '1.0.0'),
+    ...head('plan', toolVersion, dependencies.length ? '1.3.0' : files.length || operations.some(({ preview }) => 'usedBy' in preview) ? '1.2.0' : replaces ? '1.1.0' : '1.0.0'),
     ...(files.length ? { files } : {}),
+    ...(dependencies.length ? { dependencies } : {}),
     changes: operations.flatMap(({ id, preview }) => {
       if (!('addedLine' in preview)) return []
       const target = intents.find((i) => i.operationId === id)?.target

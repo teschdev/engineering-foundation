@@ -5,7 +5,15 @@ import { insertRisk, maxIndent, type InsertPreview } from './boolean-insert.js'
 import { loadedModules, loadRisk, spreadEntry, type LoadPreview } from './config-load.js'
 import { documentTemplates, type DocumentPreview } from './document.js'
 
-export type Preview = InsertPreview | DocumentPreview | LoadPreview
+export const installRisk =
+  'Adds a development package with npm, without running its install scripts, and changes the lockfile.'
+export interface DependencyPreview {
+  readonly path: string
+  readonly name: string
+  readonly version: string
+  readonly risk: typeof installRisk
+}
+export type Preview = InsertPreview | DocumentPreview | LoadPreview | DependencyPreview
 export interface PlannedOperation extends Operation {
   readonly preview: Preview
 }
@@ -43,7 +51,8 @@ const limit = 4096
 const fields = {
   insert: ['addedLine', 'after', 'before', 'key', 'line', 'path', 'risk'],
   document: ['content', 'mode', 'path', 'template'],
-  load: ['addedLines', 'line', 'path', 'risk']
+  load: ['addedLines', 'line', 'path', 'risk'],
+  dependency: ['name', 'path', 'risk', 'version']
 }
 const exactly = (value: object, names: readonly string[]): boolean =>
   canonicalJson(Object.keys(value).sort()) === canonicalJson(names)
@@ -74,6 +83,14 @@ async function shows(operation: PlannedOperation): Promise<boolean> {
         : new RegExp(`^[ \\t]{1,${maxIndent}}"${name}": ?true,$`, 'u').test(addedLine))
     )
   }
+  if (effect.kind === 'add-dependency')
+    return (
+      'name' in preview &&
+      exactly(preview, fields.dependency) &&
+      preview.name === effect.name &&
+      preview.version === effect.version &&
+      preview.risk === installRisk
+    )
   if (effect.kind === 'load-config')
     return (
       'addedLines' in preview &&

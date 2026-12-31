@@ -25,6 +25,11 @@ const restore = 'packages/apply/src/restore.ts'
 const rederive = 'packages/assessment/src/rederive.ts'
 const change = 'packages/core/src/change.ts'
 const cli = 'packages/apply-cli/src/index.ts'
+const states = 'packages/apply/src/states.ts'
+const check = 'packages/core/src/install-check.ts'
+const install = 'packages/apply/src/install.ts'
+const asking = 'packages/apply-cli/src/install.ts'
+const npm = 'packages/sandbox/src/npm.ts'
 
 const mutations: readonly Mutation[] = [
   of(insert, 'size limit before', 'if (input.bytes.byteLength > maxBytes)', 'if (false)'),
@@ -94,6 +99,22 @@ const mutations: readonly Mutation[] = [
   of(journal, 'a state is whole or absent', 'publish(join(attempt, name)', 'store(join(attempt, name)'),
   of(journal, 'intended bytes as planned', "if (intended && (await sha256(intended)) !== afterDigest) throw", 'if (false) throw'),
   of(journal, 'intended read back', "if ((await sha256(bytes)) !== found.afterDigest) throw", 'if (false) throw'),
+  of(npm, 'install: no scripts', "  '--ignore-scripts',\n", ''),
+  of(npm, 'install: nothing from Git', "  '--allow-git=none',\n", ''),
+  of(npm, 'install: offline', "...(request.network ? [] : ['--offline'])", '...[]'),
+  of(npm, 'install: the project npmrc is hidden', "['--ro-bind', files.empty, '/work/.npmrc']", '[]'),
+  of(npm, 'install: a linked npmrc', "return unavailable('npmrc-is-a-link')", 'void 0'),
+  of(check, 'install: production stays', "return 'production-changes'", 'void 0'),
+  of(check, 'install: no new script', "return 'install-script'", 'void 0'),
+  of(check, 'install: unnamed package', "if (!packages[location]) return 'unnamed-package'", "if (!packages[location]) continue"),
+  of(check, 'install: other manager', "if (state.otherManager) return 'other-package-manager'", ''),
+  of(check, 'install: a credential', "return { refusal: 'registry-needs-credential' }", 'continue'),
+  of(asking, 'install: first answer', `if ((await io.ask('Type "yes" to contact them: ')) !== 'yes') return`, `if (!(await io.ask('Type "yes" to contact them: '))) return`),
+  of(asking, 'install: second answer', `if ((await io.ask('Type "install" to continue: ')) !== 'install') {`, `if (!(await io.ask('Type "install" to continue: '))) {`),
+  of(asking, 'install: a refused resolution goes', 'discardInstall(record, resolution)\n', ''),
+  of(install, 'install: an edited file stays', "if (!intended || !halfWritten(found, original, intended)) throw Error('altered-since')", ''),
+  of(install, 'install: rules first', "if (needed(subject.root, ['', ...files.map(({ path }) => folderOf(path))])) throw Error('still-loaded')", ''),
+  of(install, 'install: only a finished one is complete', "mark(reason ? 'indeterminate' : 'completed')", "mark('completed')"),
   of(journal, 'other project', "if (intent.directory !== current.directory) throw Error('journal-other-project')", ''),
   of(journal, 'record moved', "throw Error('journal-moved')", 'void 0'),
   of(apply, 'record place', "  checkRecord(root, request.journal)\n  const { baseline", '  const { baseline'),
@@ -106,7 +127,7 @@ const mutations: readonly Mutation[] = [
   of(restore, 'half written only while unfinished', 'if (open.includes(operation.state)) {', 'if (true) {'),
   of(restore, 'a half written restoration is kept', "if (await holdsHalfWritten(looked, target)) throw Error('restore-the-change-first')", ''),
   of(restore, 'writes over what was judged', "const current = found === 'missing' ? undefined : bytes", "const current = found === 'missing' ? undefined : target.read()"),
-  of(restore, 'half written from the right bytes', 'return tail <= head', 'return true'),
+  of(states, 'half written from the right bytes', 'return tail <= head', 'return true'),
   of(restore, 'restoration as consented', 'granted.attempt !== subject.attempt || granted.operationId !== subject.operationId', 'false'),
   of(cli, 'no writing in CI', "  if (io.ci) {\n    io.out(noCi)\n    return 1\n  }\n  if (!io.interactive) {\n    io.out('Refused: applying", "  if (!io.interactive) {\n    io.out('Refused: applying"),
   of(cli, 'a person applies', "  if (!io.interactive) {\n    io.out('Refused: applying", "  if (false) {\n    io.out('Refused: applying"),

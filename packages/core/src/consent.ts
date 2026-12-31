@@ -57,7 +57,15 @@ export interface Restoration {
    * What the person was told when asked. The first three write the original back, or remove a
    * file EFT created, and `created` removes one; the others only settle the record.
    */
-  readonly found: 'applied' | 'partial' | 'missing' | 'created' | 'original' | 'altered' | 'untouched'
+  readonly found:
+    | 'applied'
+    | 'partial'
+    | 'missing'
+    | 'created'
+    | 'installed'
+    | 'original'
+    | 'altered'
+    | 'untouched'
 }
 export interface RestoreDesk {
   grant(restoration: Restoration): Restoration

@@ -16,7 +16,7 @@ function applied(journal: ReturnType<typeof openJournal>): [string, Stored][] {
   for (const id of journal.attempts()) {
     try {
       const stored = journal.open(id)
-      if (stored.restorationOf === null) found.push([id, stored])
+      if (stored.restorationOf === null && stored.installation === null) found.push([id, stored])
     } catch (error) {
       const code = (error as Error).message
       if (code !== 'journal-other-project' && code !== 'journal-unknown-attempt')
