@@ -86,10 +86,16 @@ function holdsRepository(directory: string): boolean {
 /**
  * The repository a directory belongs to, found without running git, whose configuration can name
  * programs. The home directory and what is above it do not count: a repository of personal files
- * would make every folder pass.
+ * would make every folder pass. Without a home directory to stop at, it refuses.
  */
 export function repositoryOf(root: string): string | null {
-  const home = process.env['HOME'] ? realpathSync.native(process.env['HOME']) : null
+  let home: string
+  try {
+    if (!process.env['HOME']) throw Error('HOME is not set')
+    home = realpathSync.native(process.env['HOME'])
+  } catch (error) {
+    throw Error('home-unknown', { cause: error })
+  }
   for (let directory = realpathSync.native(root); directory !== home; directory = dirname(directory)) {
     if (holdsRepository(directory)) return directory
     if (dirname(directory) === directory) break

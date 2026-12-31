@@ -372,7 +372,13 @@ function terminal(
   const child = spawn('script', ['-qefc', command, '/dev/null'], {
     cwd,
     // As npm would leave it in a script that changed directory: it must not be followed.
-    env: { PATH: dirname(process.execPath) + ':/usr/bin:/bin', SHELL: '/bin/sh', INIT_CWD: dirname(cwd), ...extra },
+    env: {
+      PATH: dirname(process.execPath) + ':/usr/bin:/bin',
+      HOME: dirname(cwd),
+      SHELL: '/bin/sh',
+      INIT_CWD: dirname(cwd),
+      ...extra
+    },
     stdio: ['pipe', 'pipe', 'pipe']
   })
   let out = ''
@@ -456,7 +462,7 @@ async function journey(root: string, bin: string, dir: string): Promise<void> {
   writeFileSync(join(copy, '.git/HEAD'), 'ref: refs/heads/main\n')
   const piped = (...args: string[]): { status: number | null; stdout: string } =>
     spawnSync(bin, ['setup', ...args], {
-      env: { PATH: dirname(process.execPath) },
+      env: { PATH: dirname(process.execPath), HOME: root },
       input: 'apply 1\n',
       encoding: 'utf8'
     })

@@ -33,7 +33,7 @@ written.
 ## 3. Apply it
 
 ```sh
-git -C /tmp/eft-demo init -q
+git -C /tmp/eft-demo init -q && git -C /tmp/eft-demo add -A
 corepack pnpm safe-apply apply /tmp/eft-demo --record /tmp/eft-record
 ```
 

@@ -63,7 +63,9 @@ const usage = (command: string): string =>
 const reasons: Record<string, string> = {
   'not-a-git-repository':
     'This directory is not in a Git repository, so there would be no way to review the changes. Nothing is written.',
-  'journal-inside-repository': 'The record folder is inside the repository. Choose one outside it.',
+  'home-unknown':
+    'The HOME variable names no directory, and EFT needs it to set aside a repository of personal files.',
+  'journal-inside-repository': 'The record folder is inside a Git repository. Choose one outside any.',
   'unsupported-platform': 'Writing is only supported on Linux.',
   'unsupported-filesystem': 'Writing is only supported on ext4.',
   'mount-inside-project': 'A directory is mounted inside the project.',
@@ -542,7 +544,7 @@ function parse(args: readonly string[], cwd: string): Command | null {
 /** EFT never runs git, so it cannot say what is uncommitted or ignored there. */
 const reviewed = (root: string): string[] => [
   `Repository: ${printable(requireRepository(root))}`,
-  '  Uncommitted changes stay. Review what EFT does with git diff; a file Git ignores does not show there.'
+  '  Uncommitted changes stay. Review with git diff; a file Git ignores or does not track yet is not in it.'
 ]
 
 async function apply(command: Command, planner: ChangePlanner, io: Terminal): Promise<ExitCode> {

@@ -514,7 +514,7 @@ describe('safe-apply in CI and on hostile projects', () => {
     await run(['apply', root, '--record', join(temporary(), 'record')], s.io)
     expect(s.text()).toMatch(/Directory: .*copy\?\[2J/u)
     expect(s.text()).toMatch(/Repository: .*copy\?\[2J/u)
-    expect(s.text()).toContain('Review what EFT does with git diff')
+    expect(s.text()).toContain('Review with git diff')
     expect(s.text()).not.toContain(escape)
   })
   test('shows no secret a project planted, and follows no instruction in it', async () => {

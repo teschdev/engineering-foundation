@@ -73,4 +73,27 @@ describe('the repository of a directory', () => {
     expect(() => requireRepository(project, 'record')).toThrow('journal-path-not-absolute')
     expect(() => requireRepository(project, at('home/missing/record'))).toThrow('journal-parent-missing')
   })
+
+  test('keeps the record out of every other repository too', () => {
+    head('home/main/.git')
+    head('home/main/.git/worktrees/other')
+    const worktree = folder('home/other')
+    writeFileSync(at('home/other/.git'), `gitdir: ${at('home/main/.git/worktrees/other')}\n`)
+    head('home/unrelated/.git')
+    for (const record of [
+      'home/main/record',
+      'home/main/.git/record',
+      'home/main/.git/worktrees/other/record',
+      'home/unrelated/record'
+    ])
+      expect(() => requireRepository(worktree, at(record))).toThrow('journal-inside-repository')
+  })
+
+  test('is not looked for without a home directory to stop at', () => {
+    head('home/app/.git')
+    for (const home of ['', at('nowhere')]) {
+      vi.stubEnv('HOME', home)
+      expect(() => repositoryOf(at('home/app'))).toThrow('home-unknown')
+    }
+  })
 })
