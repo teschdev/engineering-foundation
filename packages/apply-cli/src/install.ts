@@ -36,7 +36,9 @@ const folderOf = (path: string): string => (path === 'package.json' ? '' : path.
 /** What a person runs when EFT does not install. */
 export const byHand = ({ path, name, version }: Dependency): string => {
   const folder = folderOf(path)
-  return `npm install --save-dev --save-exact ${name}@${version}` + (folder ? ` --workspace=${printable(folder)}` : '')
+  // The folder is named by the project, which may be anyone's: it reaches the shell as one word.
+  const word = /^[\w@./-]+$/u.test(folder) ? folder : `'${printable(folder).replaceAll("'", `'\\''`)}'`
+  return `npm install --save-dev --save-exact ${name}@${version}` + (folder ? ` --workspace=${word}` : '')
 }
 
 interface Talk {

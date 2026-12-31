@@ -20,6 +20,7 @@ import {
 } from '@eft/core'
 import {
   createStore,
+  hasStore,
   installedTree,
   installMarkers,
   readProjectFile,
@@ -30,7 +31,7 @@ import {
 import { openJournal, type Journal, type OperationState, type Stored } from '@eft/infrastructure/journal'
 import { checkFilesystem, openTarget, rootIdentity, type Step, type Target } from '@eft/infrastructure/writer'
 import { checkRecord } from './record.js'
-import { digest, halfWritten, loaded, settleRestorations } from './states.js'
+import { digest, halfWritten, leftBy, loaded, settleRestorations } from './states.js'
 
 export interface NpmCall {
   readonly directory: string
@@ -46,6 +47,8 @@ export type NpmAnswer =
 export type Npm = (call: NpmCall) => Promise<NpmAnswer>
 
 const lockfile = 'package-lock.json'
+/** A little under what the record keeps of originals. */
+const maxRecorded = 8_000_000
 const join = (folder: string, name: string): string => (folder ? `${folder}/${name}` : name)
 const decode = (bytes: Uint8Array): unknown => JSON.parse(new TextDecoder().decode(bytes))
 const same = (a: Uint8Array | null, b: Uint8Array): boolean =>
@@ -63,6 +66,7 @@ export interface Installable {
 /** Whether EFT may install into the project as it is now. It reads only. */
 export function inspectInstall(root: string): Installable | { readonly refusal: Refusal } {
   try {
+    if (installMarkers(root).otherManager) return { refusal: 'other-package-manager' }
     const lock = readProjectFile(root, lockfile)
     if (!lock) return { refusal: 'no-lockfile' }
     const read = lockedPackages(decode(lock))
@@ -83,6 +87,12 @@ export function inspectInstall(root: string): Installable | { readonly refusal: 
     } catch {
       return { refusal: 'registry-unreadable' }
     }
+    const root_ = parsed.get('')
+    // npm would name the lockfile after whatever folder it runs in.
+    if (!(root_ as { name?: unknown } | undefined)?.name) return { refusal: 'unnamed-project' }
+    // Found out now, not when the record cannot hold the files.
+    const largest = Math.max(...[...manifests.values()].map((bytes) => bytes.length))
+    if (lock.length + largest > maxRecorded) return { refusal: 'too-large' }
     const registries = registriesFrom(npmrc && new TextDecoder().decode(npmrc))
     if ('refusal' in registries) return registries
     const refusal = refuseProject({
@@ -176,6 +186,8 @@ export async function prepareInstall(
     if (earlier.state !== 'passed') return { failed: earlier }
     for (const [file, bytes] of project.manifests)
       if (!same(readProjectFile(store.work, file), bytes)) return { refusal: 'unexpected-change' }
+    // One that npm would write again could not be put back and installed from as it was.
+    if (!same(readProjectFile(store.work, lockfile), project.lock)) return { refusal: 'lockfile-disagrees' }
     const folder = path === 'package.json' ? '' : path.slice(0, -'/package.json'.length)
     const added = await run([
       'install',
@@ -302,6 +314,7 @@ export async function installResolved(
   const anchor = rootIdentity(root)
   checkRecord(root, record)
   const store = storeOf(record, resolution.store)
+  if (!hasStore(store)) throw Error('stale-or-altered-plan')
   const journal = openJournal(record, root)
   if (journal.unresolved().length) throw Error('unresolved-attempt')
   const project = inspectInstall(root)
@@ -417,8 +430,9 @@ function needed(root: string, folders: readonly string[]): boolean {
 
 /** Each file, with what it holds now and what it is put back to. It throws when a person changed one. */
 async function judge(
-  { stored }: Looked,
-  targets: readonly Target[]
+  { journal, stored }: Looked,
+  targets: readonly Target[],
+  attempt: string
 ): Promise<{ id: string; path: string; original: Uint8Array; found: Uint8Array }[]> {
   const files = []
   for (const [index, operation] of stored.operations.entries()) {
@@ -427,11 +441,47 @@ async function judge(
     const current = await digest(found)
     if (current !== operation.beforeDigest && current !== operation.afterDigest) {
       const intended = await stored.intended(operation.id)
-      if (!intended || !halfWritten(found, original, intended)) throw Error('altered-since')
+      // Left by the installation, or by an earlier undo of it, stopped while writing.
+      let ours = !!intended && halfWritten(found, original, intended)
+      for (const id of ours ? [] : journal.attempts()) {
+        let other: Stored
+        try {
+          other = journal.open(id)
+        } catch {
+          continue
+        }
+        if (other.restorationOf === attempt && (await leftBy(other, operation.path, original, found))) {
+          ours = true
+          break
+        }
+      }
+      if (!ours) throw Error('altered-since')
     }
     files.push({ id: operation.id, path: operation.path, original, found })
   }
   return files
+}
+
+/**
+ * The offline install removes what the lockfile does not name. A package that neither lockfile of
+ * this installation names is the person's, put there since, and nothing is undone over it.
+ */
+async function nothingOfTheirs(root: string, { stored }: Looked): Promise<void> {
+  const lock = stored.operations.find((o) => o.path === lockfile)
+  if (!lock) throw Error('journal-damaged')
+  const named: Locked[] = []
+  for (const bytes of [await stored.original(lock.id), await stored.intended(lock.id)]) {
+    const read = bytes && lockedPackages(decode(bytes))
+    if (!read || 'refusal' in read) throw Error('journal-damaged')
+    named.push(read.packages)
+  }
+  const folders = manifestFolders(named[0]!)
+  if ('refusal' in folders) throw Error(folders.refusal)
+  const { packages, links } = installedTree(root, folders)
+  const unnamed =
+    [...packages.keys()].some((at) => !named.some((lock) => lock[at])) ||
+    [...links].some((at) => !named.some((lock) => lock[at]?.['link'] === true))
+  if (unnamed) throw Error('unnamed-package')
 }
 
 /** Holds the two files of an installation while `work` runs. */
@@ -456,8 +506,9 @@ const folderOf = (path: string): string => path.slice(0, Math.max(0, path.lastIn
 /** What undoing an installation would meet, for a person to consent to. It changes nothing. */
 export async function inspectUninstall(subject: InstallSubject): Promise<{ path: string }> {
   return holding(subject, async (looked, targets) => {
-    const files = await judge(looked, targets)
+    const files = await judge(looked, targets, subject.attempt)
     if (needed(subject.root, ['', ...files.map(({ path }) => folderOf(path))])) throw Error('still-loaded')
+    await nothingOfTheirs(subject.root, looked)
     return { path: files[0]!.path }
   })
 }
@@ -476,7 +527,8 @@ export async function uninstall(
     throw Error('consent-for-another-restoration')
   return holding(subject, async (looked, targets) => {
     const { journal, stored, store } = looked
-    const files = await judge(looked, targets)
+    const files = await judge(looked, targets, subject.attempt)
+    await nothingOfTheirs(subject.root, looked)
     const path = files[0]!.path
     if (needed(subject.root, ['', ...files.map((file) => folderOf(file.path))])) throw Error('still-loaded')
     const registries = registriesFrom(

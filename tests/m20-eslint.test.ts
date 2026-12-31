@@ -178,9 +178,6 @@ describe('the plan', () => {
     const plugin = '@eslint-community/eslint-plugin-eslint-comments'
     const declared = `{"name":"s","devDependencies":{"eslint":"9.39.1","${plugin}":"4.8.1"}}`
     expect(await plan(project({ 'package.json': declared }, false))).toEqual({ kinds: [], lint: ['manual'] })
-    const unlocked = project({}, false)
-    rmSync(join(unlocked, 'package-lock.json'))
-    expect(await plan(unlocked)).toEqual({ kinds: [], lint: ['manual'] })
     const unknown = project({ 'eslint.config.mjs': 'const c = []\nexport default c\n' })
     expect((await plan(unknown)).kinds).toEqual([])
   })

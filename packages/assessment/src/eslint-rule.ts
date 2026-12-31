@@ -29,7 +29,7 @@ function installed(data: Inventory, directory: string): boolean {
 
 /**
  * Where the plugin would be added: the project's manifest, or else the root's. 'declared' is one that
- * names it already, where installing is for the person. Without a lockfile nothing is added.
+ * names it already, where installing is for the person. What stops an installation is said when applying.
  */
 function toInstall(data: Inventory, directory: string): Extract<Effect, { kind: 'add-dependency' }> | 'declared' {
   const own = join(directory, 'package.json')
@@ -40,7 +40,7 @@ function toInstall(data: Inventory, directory: string): Extract<Effect, { kind: 
       Object.hasOwn(record(data.files.get(file)?.[section]), plugin)
     )
   )
-  if (!manifest || declares || !data.files.has('package-lock.json')) return 'declared'
+  if (!manifest || declares) return 'declared'
   return { kind: 'add-dependency', path, name: plugin, version: installable[plugin] }
 }
 

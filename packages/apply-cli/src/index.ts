@@ -89,6 +89,8 @@ const reasons: Record<string, string> = {
   'nothing-to-restore': 'There is nothing left to restore there. Something else may have just done it.',
   'journal-original-mismatch': 'The kept original is not the one recorded. Nothing is written from it.',
   'journal-damaged': 'The record is damaged.',
+  'unnamed-project': 'package.json has no name, and npm would name the lockfile after another folder',
+  'too-large': 'package-lock.json is too large for the record to keep',
   'journal-too-large': 'the files are too large for the record',
   'altered-by-installation': 'npm changed package.json or the lockfile while installing',
   'npm-failed': 'npm did not finish',
@@ -668,7 +670,16 @@ async function apply(command: Command, planner: ChangePlanner, io: Terminal): Pr
     // Stops at the first that leaves something a person has to look at.
     if (codes.includes(3)) break
     // A unit that is the whole plan was just shown.
-    const code = await installUnit(command, planner, io, group, groups.length > 1)
+    let code: ExitCode
+    try {
+      code = await installUnit(command, planner, io, group, groups.length > 1)
+    } catch (error) {
+      // With nothing changed so far, it is the refusal it looks like.
+      if (codes.every((c) => c === 1)) throw error
+      const reason = error instanceof Error ? error.message : 'unknown'
+      io.out(`Stopped: ${reasons[reason] ?? printable(reason)}. What is listed above as done stays.`)
+      code = 3
+    }
     if (code === 0) applied.add(group)
     codes.push(code)
   }
@@ -780,7 +791,11 @@ async function installUnit(
       return 3
     }
     io.out(`EFT does not install it here: ${why}.`)
-    io.out(`To do it yourself, run this and then apply again:\n    ${byHand(dependency)}`)
+    io.out(
+      answer.reason === 'other-package-manager'
+        ? `To do it yourself, add ${dependency.name}@${dependency.version} as a development dependency with your package manager, and apply again.`
+        : `To do it yourself, run this and then apply again:\n    ${byHand(dependency)}`
+    )
     return 1
   }
   io.out(`installed: ${dependency.name}@${dependency.version}`)

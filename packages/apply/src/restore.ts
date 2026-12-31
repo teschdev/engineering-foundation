@@ -17,7 +17,7 @@ import {
 export { halfWritten } from './states.js'
 import { inspectUninstall } from './install.js'
 import { checkRecord } from './record.js'
-import { digest, halfWritten, loaded, nameOf, open, same, settleRestorations } from './states.js'
+import { digest, halfWritten, leftBy, loaded, nameOf, open, same, settleRestorations } from './states.js'
 
 export interface RestoreSubject {
   readonly root: string
@@ -75,23 +75,6 @@ function look({ root, journal: directory, attempt, operationId }: RestoreSubject
   // The files of an installation go back together, with the packages.
   if (!operation || installs(journal, stored)) throw Error('nothing-to-restore')
   return { root, journal, stored, operation, attempt }
-}
-
-/** Whether this restoration, stopped part way, can have left the content while writing the original. */
-async function leftBy(
-  restoration: Stored,
-  path: string,
-  original: Uint8Array,
-  found: Uint8Array
-): Promise<boolean> {
-  for (const o of restoration.operations) {
-    if (o.path !== path || !open.includes(o.state)) continue
-    // A restoration with nothing kept was creating the file again, so even an empty file is its own.
-    const from = o.backup ? await restoration.original(o.id) : new Uint8Array()
-    if (o.backup && same(found, from)) continue
-    if (!same(found, original) && halfWritten(found, from, original)) return true
-  }
-  return false
 }
 
 /**
