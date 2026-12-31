@@ -52,6 +52,7 @@ async function digest(bytes: Uint8Array): Promise<string> {
 }
 
 interface Looked {
+  readonly root: string
   readonly journal: Journal
   readonly stored: Stored
   readonly operation: Operation
@@ -64,7 +65,7 @@ function look({ root, journal: directory, attempt, operationId }: RestoreSubject
   const stored = journal.open(attempt)
   const operation = stored.operations.find((o) => o.id === operationId)
   if (!operation) throw Error('nothing-to-restore')
-  return { journal, stored, operation, attempt }
+  return { root, journal, stored, operation, attempt }
 }
 const nameOf = (path: string): string => path.slice(path.lastIndexOf('/') + 1)
 
@@ -163,6 +164,25 @@ async function state(looked: Looked, target: Target): Promise<State> {
 }
 
 /**
+ * Whether an ESLint configuration beside the file of rules still names it. It is read from the
+ * project as it is now: the person, a formatter or a later run may have moved the line.
+ */
+function loaded(root: string, path: string): boolean {
+  if (nameOf(path) !== 'eslint.eft.mjs') return false
+  const directory = path.slice(0, path.length - nameOf(path).length)
+  const anchor = rootIdentity(root)
+  return ['js', 'mjs', 'cjs', 'ts', 'mts', 'cts'].some((extension) => {
+    const name = `eslint.config.${extension}`
+    const config = openTarget(root, directory + name, anchor)
+    try {
+      return config.has(name) && Buffer.from(config.read()).includes('eslint.eft')
+    } finally {
+      config.close(false)
+    }
+  })
+}
+
+/**
  * A file EFT created is removed only while it holds what EFT wrote. When the record does not say
  * the creation finished, the file also has to still be the one EFT linked there: a file of the
  * same content that a person made is left.
@@ -175,13 +195,11 @@ async function created(looked: Looked, target: Target): Promise<State> {
     throw Error('nothing-to-restore')
   // Not there: nothing was created, or it is already gone.
   if (!target.has(nameOf(operation.path))) return { found: 'original' }
-  // What was applied after it may load it: that is put back first.
-  for (const other of stored.operations.slice(stored.operations.findIndex((o) => o.id === operation.id) + 1))
-    if (published.includes(other.state) && (await stored.current(other.id)) === other.afterDigest)
-      throw Error('restore-the-later-change-first')
   const bytes = target.read()
-  if (same(intended, bytes) && (operation.state === 'completed' || target.own()))
+  if (same(intended, bytes) && (operation.state === 'completed' || target.own())) {
+    if (loaded(looked.root, operation.path)) throw Error('still-loaded')
     return { found: 'created', bytes }
+  }
   if (operation.state === 'completed') throw Error('altered-since')
   return { found: 'altered' }
 }

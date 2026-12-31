@@ -158,6 +158,24 @@ describe.skipIf(!supported)('the command', () => {
     expect(existsSync(join(root, 'eslint.eft.mjs'))).toBe(false)
   })
 
+  test('keeps the rules while the configuration loads them, however it was changed since', async () => {
+    const root = project()
+    const record = join(mkdtempSync(join(tmpdir(), 'eft-record-')), 'record')
+    made.push(join(record, '..'))
+    expect(await run(['apply', root, '--record', record], session('apply 2').io)).toBe(0)
+    const file = join(root, 'eslint.config.mjs')
+    writeFileSync(file, readFileSync(file, 'utf8') + '// mine\n')
+    const s = session('restore 1')
+    await run(['restore', root, '--record', record], s.io)
+    expect(s.text()).toContain('still loads it')
+    expect(existsSync(join(root, 'eslint.eft.mjs'))).toBe(true)
+    // With the line gone by hand, the file is offered.
+    writeFileSync(file, config)
+    const after = session('restore 1')
+    await run(['restore', root, '--record', record], after.io)
+    expect(existsSync(join(root, 'eslint.eft.mjs')), after.text()).toBe(false)
+  })
+
   test('asks for each of two unrelated changes and writes only what was accepted', async () => {
     const root = project({
       'package.json': '{"name":"s","devDependencies":{"eslint":"9.39.1","typescript":"5.9.3"}}',
