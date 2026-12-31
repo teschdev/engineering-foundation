@@ -41,8 +41,9 @@ configuration of yours or of the project: only the `registry` lines and `legacy-
 EFT does not install, and says why and what to run yourself, when: there is no `package-lock.json` of version 3,
 or it disagrees with the manifests or with `node_modules`; `node_modules` holds links or packages the lockfile
 does not name; packages are patched; the project uses pnpm or Yarn; a dependency comes from Git or outside the
-named registries; the registry needs a credential; a new package needs an install script; or a production
-dependency would change version. Proxies and private certificate authorities are not supported, so a network
+named registries; the registry needs a credential; a new package needs an install script; a production
+dependency would change version; `package.json` has no name; the lockfile is one npm would write again, or one
+too large for the record. Proxies and private certificate authorities are not supported, so a network
 that inspects HTTPS with its own certificate cannot be installed through.
 
 Without bubblewrap EFT offers to install it, with its own typed answer. After a no, everything that does not
@@ -50,7 +51,8 @@ need it is still applied, and the rule is listed as **not applied**, and so not 
 
 `restore` takes the installation out in one step, after the files that load the plugin: it puts both files back
 and installs them again without a network, from the packages kept in `<record folder>.packages`, which `clean`
-deletes with the record. `node_modules` is not restored byte for byte. `setup verify` reports the files of the
+deletes with the record. It refuses while `node_modules` holds a package added since, which it would remove.
+`node_modules` is not restored byte for byte. `setup verify` reports the files of the
 rule, not the installation.
 
 ## Consent

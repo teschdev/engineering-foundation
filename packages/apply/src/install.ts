@@ -296,7 +296,8 @@ async function offline(
   if (!files.every(({ path, content }) => same(readProjectFile(root, path), content)))
     return { reason: 'altered-by-installation', output: run.output }
   const now = inspectInstall(root)
-  return { reason: 'refusal' in now ? now.refusal : null, output: run.output }
+  // The lockfile grew by what was added: its size was settled before, and says nothing here.
+  return { reason: 'refusal' in now && now.refusal !== 'too-large' ? now.refusal : null, output: run.output }
 }
 
 /**
@@ -305,10 +306,25 @@ async function offline(
  * in between leaves an attempt that undo settles.
  */
 export async function installResolved(
-  { root, record, resolution }: { root: string; record: string; resolution: Resolution },
+  request: { root: string; record: string; resolution: Resolution },
   services: InstallServices
 ): Promise<Installed> {
-  if (!made.delete(resolution)) throw Error('consent-unknown-or-spent')
+  if (!made.delete(request.resolution)) throw Error('consent-unknown-or-spent')
+  let begun = false
+  try {
+    return await installing(request, services, () => (begun = true))
+  } catch (error) {
+    // Refused before the record names them: nothing will ever need these packages.
+    if (!begun) removeStore(request.record, request.resolution.store)
+    throw error
+  }
+}
+
+async function installing(
+  { root, record, resolution }: { root: string; record: string; resolution: Resolution },
+  services: InstallServices,
+  begin: () => void
+): Promise<Installed> {
   const { manifest, lock, userConfig } = resolution
   checkFilesystem(root)
   const anchor = rootIdentity(root)
@@ -337,6 +353,7 @@ export async function installResolved(
       }))
     )
     const attempt = await journal.begin('install:' + store.id, changes)
+    begin()
     let recorded = true
     const mark = (state: OperationState): void => {
       for (const { id } of changes)

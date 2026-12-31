@@ -141,5 +141,3 @@ export const hasStore = (store: Store): boolean =>
 export function removeStore(record: string, id: string): void {
   rmSync(dirname(storeOf(record, id).work), { recursive: true, force: true })
 }
-
-
