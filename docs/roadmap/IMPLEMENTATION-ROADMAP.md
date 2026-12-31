@@ -41,21 +41,30 @@ uncertainty and the cost of failure, without a schedule commitment.
 | M17B Before a release | M17A | High. Several applications in `setup check`, memory and process limits for the build where the system allows, other Ubuntu versions and kernels | Those tested, limits not available stated, bubblewrap installation exercised, versions and kernels tried recorded, power loss simulated in a virtual machine or recorded as not tried, a new private 0.3.0 candidate |
 | M18 Newer versions | M17B | High. Angular 22 and TypeScript 6 assessed and changed, with their new defaults. TypeScript 7 and other ecosystems stay out | Trials on copies of real projects, a real build in `setup check`, and a CI job that fails when a release EFT does not cover appears |
 
-The Product Owner asked for rules that fail instead of advice alone. These rows are planned, not
-authorized, and each needs its own decision. EFT requires the tools to be installed and recommends rules,
-and whoever answers for the application accepts each one or not. An `eslint-disable` needs a written reason,
-for a reviewer to accept. EFT writes in a repository with uncommitted changes too, and shows its own
-differences. Today it writes only in a directory marked as a disposable copy, and installs no package
-(ADR-029): M19 has to record the decisions that change either.
+The Product Owner asked for rules that fail instead of advice alone, and on 31 December 2026 accepted the
+order below. Each milestone still needs its own plan and authorization. EFT requires the tools to be
+installed and recommends rules, and whoever answers for the application accepts each one or not. What
+exists is recorded and only improves. An exception needs a written reason, for a reviewer to accept. EFT
+writes in a repository with uncommitted changes too, and shows its own differences. What has no
+deterministic check is reported as not verifiable. Angular and TypeScript come first. Packages are installed
+only after a yes and without install scripts, a change to ADR-029 that M19 records. Today EFT writes only in
+a directory marked as a disposable copy.
 
 | Milestone | Depends on | Scope | Exit evidence |
 |---|---|---|---|
-| M19 Writing foundation | M18 | Design of creating and changing files in the project, with review and undo, of whether the disposable-copy rule is lifted and of how packages are installed | Design review and decisions recorded |
-| M19A Writer | M19 | The design built: files created and changed, shown before and undone after | Tried on copies, with interruption and recovery proofs, as M12 was |
-| M20 Lint ratchet | M19A | Lint rules set up with first limits, such as complexity and file size, and existing violations recorded. Limits only tighten and the number only falls | Loosening a limit, raising the number, weakening a rule or disabling it without a reason fails |
-| M21 Module boundaries | M20 | First limits taken from the present imports, with the same ratchet | A new import across a limit fails |
-| M22 Verification | M19A | Types, tests and a coverage floor required in CI | Lowering any of them fails |
-| M23 Text and rules | M20 | Find guidance for agents that nothing checks, and offer the check | A fixed catalogue with the same answer every time. Unrecognized guidance is listed as not checkable |
+| M19 Writing design | M18 | Creating and changing files and installing packages, with review and undo, the disposable-copy rule and configuration shared between applications | Design review and decisions recorded |
+| M20 Writer | M19 | The design built | Interruption and recovery proofs, as in M12 |
+| M21 Governance protection | M20 | A CI check against loosening lint, TypeScript, CI, coverage, tests or the recorded baseline, and against an exception with no reason | Each loosening, made on purpose, fails |
+| M22 Lint and quality | M21 | Static analysis, type safety, formatting, complexity, size, duplication, unused code and template accessibility, with a ratchet | More violations fail, fewer lower the limit |
+| M23 Architecture rules | M21 | Module boundaries, cycles, dependency direction, encapsulation and side effects, from the layers the project declares | A new import across a limit fails |
+| M24 Tests and verification | M21 | Unit tests and a coverage floor in CI, reproducible build, smoke test, pinned versions, required checks | A broken test or less coverage fails |
+| M25 Security and dependencies | M21 | Secrets, vulnerabilities, licenses and unsafe patterns | A planted secret or forbidden dependency fails |
+| M26 Text and rules | M22 | Project documents, and guidance for agents that nothing checks, with the check where one exists | A fixed catalogue with the same answer every time |
+| M27 Maturity level | M22–M25 | A level from evidence, with what is missing | The same project gives the same level |
+| M28 Budgets | M24 | Bundle size and performance | Exceeding a budget fails |
+
+Integration, contract and end-to-end tests, preview environments, deployment verification and rollback have
+no milestone yet. EFT asks for evidence of them before trying to set them up.
 
 Use representative Angular examples during design and synthetic inputs in M11–12
 so the writer can be evaluated independently of a framework. M12 must detect an
