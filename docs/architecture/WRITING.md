@@ -83,7 +83,9 @@ configuration, when something is fetched from Git. So installation is fenced by 
 
 **Steps,** with an npm that EFT knows the version of, never one found through the project's path, an environment
 EFT sets and two separate empty files as the person's and the global configuration. npm always reads the
-project's `.npmrc`, so in every sandbox an empty file is mounted over it, and a link there is refused. Only
+project's `.npmrc`, so where a sandbox sees one, an empty file is mounted over it, and a link there is
+refused. Where there is none, nothing is mounted, because the mount point would be left in the project; its
+absence is checked again just before npm starts. Only
 `registry` lines and `legacy-peer-deps` are carried over, and the consent names them. Git is turned off
 (`--allow-git=none`) and the flags that change what an installation does are given explicitly: `--ignore-scripts`, `--include=dev`,
 `--package-lock=true`, `--global=false`, `--dry-run=false`.
@@ -152,6 +154,7 @@ Each with a test that fails when the control is removed:
    unit added stays in `node_modules`, without network.
 9. A project with links, extra packages, patches or no lockfile is refused and nothing changes.
 10. A workspace keeps every entry of its lockfile.
+11. A project without `.npmrc` gains no file from the sandbox.
 
 ## Open for M20
 
