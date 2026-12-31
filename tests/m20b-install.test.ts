@@ -8,6 +8,7 @@ import { promisify } from 'node:util'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from 'vitest'
 import { Ajv2020 } from 'ajv/dist/2020.js'
 import { run, type Terminal } from '../packages/apply-cli/src/index.js'
+import { system } from '../packages/apply-cli/src/check.js'
 import { sandboxed, type Installer } from '../packages/apply-cli/src/install.js'
 import { findNpm, knownNpm, runNpm, sandboxProgram } from '../packages/sandbox/src/index.js'
 import { startRegistry, type Registry } from './helpers/registry.js'
@@ -35,6 +36,7 @@ describe.skipIf(!runs)('installing', { timeout: 180_000 }, () => {
     registry.publish({ name: 'eslint', version: '9.39.1' })
     registry.publish({ name: plugin, version: '4.8.1' })
     registry.publish({ name: 'left', version: '1.0.0' })
+    registry.publish({ name: 'typescript', version: '5.9.3' })
     registry.publish({
       name: 'built',
       version: '1.0.0',
@@ -258,6 +260,42 @@ describe.skipIf(!runs)('installing', { timeout: 180_000 }, () => {
     for (let turn = 0; turn < 3; turn++)
       expect(await run(['restore', root, '--record', journal], session(yes).io)).toBe(0)
     expect(files(root)).toEqual(before)
+  })
+
+  /** M20B, part 7: the tool that is missing is offered, and a no costs only what needs it. */
+  test.each<[string, boolean, string]>([
+    ['refused', false, 'Nothing was installed.'],
+    ['accepted', true, `installed: ${plugin}`]
+  ])('offers bubblewrap when it is missing: %s', async (_name, accepted, said) => {
+    const root = await project({
+      'tsconfig.json': '{\n  "compilerOptions": {\n    "target": "es2022"\n  }\n}\n',
+      'src/main.ts': 'export const a = 1\n'
+    }, { devDependencies: { eslint: '9.39.1', typescript: '5.9.3' } })
+    let present = false
+    const commands: string[][] = []
+    const installer: Installer = {
+      unavailable: () => (present ? null : 'bubblewrap-missing'),
+      npm: runNpm
+    }
+    const answer = session((question) => (question.includes('"install" to continue') && !present && !accepted ? 'no' : yes(question)), installer)
+    const io: Terminal = {
+      ...answer.io,
+      builder: {
+        ...system,
+        installCommand: () => ['/usr/bin/sudo', '/usr/bin/apt-get', 'install', 'bubblewrap'],
+        install: (command) => {
+          commands.push([...command])
+          return (present = true)
+        }
+      }
+    }
+    await run(['apply', root, '--record', record()], io)
+    expect(answer.text()).toContain('bubblewrap is needed to run npm isolated')
+    expect(answer.text()).toContain(said)
+    expect(commands).toHaveLength(accepted ? 1 : 0)
+    expect(installed(root, plugin)).toBe(accepted)
+    expect(existsSync(join(root, 'eslint.eft.mjs'))).toBe(accepted)
+    expect(answer.text().includes('Not applied, and so not met:')).toBe(!accepted)
   })
 
   test('clean deletes the packages with the record', async () => {

@@ -8,6 +8,7 @@ import {
   listRestorable,
   preflight,
   removeAttempts,
+  inspectInstall,
   checkRecord,
   restore,
   uninstall,
@@ -253,13 +254,18 @@ const cannot: Record<string, string> = {
 }
 
 /** Installs only what the person was shown and agreed to. */
-async function installBubblewrap(builder: Builder, io: Terminal): Promise<boolean> {
+async function installBubblewrap(
+  builder: Builder,
+  io: Terminal,
+  need = 'to run the build isolated',
+  again = 'check'
+): Promise<boolean> {
   const command = builder.installCommand()
   if (!command) {
-    io.out('Install bubblewrap with the package manager of your system, then run check again.')
+    io.out(`Install bubblewrap with the package manager of your system, then run ${again} again.`)
     return false
   }
-  io.out('bubblewrap is needed to run the build isolated, and is not installed. To install it, EFT runs:')
+  io.out(`bubblewrap is needed ${need}, and is not installed. To install it, EFT runs:`)
   io.out('    ' + command.join(' '))
   io.out('This changes your system. sudo asks for your password.')
   if ((await io.ask('Type "install" to continue: ')) !== 'install') {
@@ -655,12 +661,24 @@ async function apply(command: Command, planner: ChangePlanner, io: Terminal): Pr
   const installing = groups.filter((group) => dependencyOf(group))
   const plain = groups.filter((group) => !dependencyOf(group))
   const codes: ExitCode[] = []
+  const applied = new Set<Unit>()
   if (plain.length) codes.push(await edit(command, planner, io, plan, plain, installing.length === 0))
   for (const group of installing) {
     // Stops at the first that leaves something a person has to look at.
     if (codes.includes(3)) break
-    codes.push(await installUnit(command, planner, io, group))
+    const code = await installUnit(command, planner, io, group)
+    if (code === 0) applied.add(group)
+    codes.push(code)
   }
+  const notApplied = installing.filter((group) => !applied.has(group))
+  if (notApplied.length)
+    io.out(
+      [
+        '',
+        'Not applied, and so not met:',
+        ...notApplied.map((group) => `  ${group[0]!.targets.map((t) => t.capabilityId).join(', ')}: needs ${dependencyOf(group)!.name}`)
+      ].join('\n')
+    )
   if (codes.includes(3)) return 3
   if (codes.includes(0) && plan.content.intents.some((i) => i.deferred))
     io.out('More changes are waiting. Run apply again to see them.')
@@ -735,9 +753,13 @@ async function installUnit(
   const { root, record } = command
   const dependency = dependencyOf(group)!
   io.out(['', `Needs ${dependency.name}:`, ...group.flatMap((o) => shownChange(o.preview))].join('\n'))
-  const answer = await install(root, record!, dependency, io.installer ?? sandboxed, io)
+  const installer = io.installer ?? sandboxed
+  // The one tool of the system that EFT offers to install. A no leaves the rest of the run as it is.
+  if (installer.unavailable() === 'bubblewrap-missing' && !('refusal' in inspectInstall(root)))
+    await installBubblewrap(io.builder ?? system, io, 'to run npm isolated', 'apply')
+  const answer = await install(root, record!, dependency, installer, io)
   if (answer.state === 'declined') {
-    io.out('Nothing was installed, and the rule is not applied.')
+    io.out('Nothing was installed.')
     return 1
   }
   if (answer.state !== 'installed') {
@@ -746,7 +768,7 @@ async function installUnit(
       io.out(`The installation did not finish: ${why}. Run restore to put the project back.`)
       return 3
     }
-    io.out(`EFT does not install it here: ${why}. The rule is not applied.`)
+    io.out(`EFT does not install it here: ${why}.`)
     io.out(`To do it yourself, run this and then apply again:\n    ${byHand(dependency)}`)
     return 1
   }
