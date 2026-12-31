@@ -118,3 +118,25 @@ test('TypeScript 6 reads several bases', async () => {
   }
   expect((await read(types, files, 'strict')).flag).toMatchObject({ value: true })
 })
+
+test('a configuration in no detected project follows the root release', async () => {
+  const entry = await evaluate(types, {
+    ...project('6.0.3', '22.0.0'),
+    'angular.json': {
+      version: 1,
+      projects: {
+        app: {
+          root: 'projects/app',
+          architect: {
+            build: { builder: '@angular/build:application', options: { tsConfig: 'tsconfig.app.json' } }
+          }
+        }
+      }
+    },
+    'tsconfig.app.json': { extends: './tsconfig.json' }
+  })
+  const outside = entry.result.evidence.filter(
+    (e) => e.payload?.key === 'strict' && e.source === 'tsconfig.app.json'
+  )
+  expect(outside.length).toBeGreaterThan(0)
+})
