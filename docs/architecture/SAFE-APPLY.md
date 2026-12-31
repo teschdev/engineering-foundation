@@ -10,6 +10,12 @@ A plan presented for application is only a claim. EFT reads the project again an
 it derives itself. An edited or outdated plan, or one whose content differs from this project's, is refused, and so is any change that the
 assessment can see, related to the selected operations or not.
 
+## A configuration several applications use
+
+As the root `tsconfig.json` of an Angular CLI workspace. It is changed only when every project that uses it is
+known, each has a release for which the setting means the same, and none says otherwise. The preview names
+them, and `setup check` builds the applications of `angular.json`.
+
 ## The first rule
 
 Every `eslint-disable` comment has to say why. EFT creates `eslint.eft.mjs` and adds to `eslint.config.mjs`,

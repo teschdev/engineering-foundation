@@ -128,6 +128,7 @@ function shownChange(preview: ChangePlan['content']['operations'][number]['previ
       `  ${printable(preview.path)}:${preview.line}`,
       ...(preview.before === false ? [`    - ${printable(`"${preview.key.split('.')[1]!}": false`)}`] : []),
       `    + ${printable(preview.addedLine.trim())}`,
+      ...(preview.usedBy ? [`    Used by: ${preview.usedBy.map(printable).join(', ')}`] : []),
       `    Risk: ${preview.risk}`
     ]
   if ('addedLines' in preview)

@@ -56,7 +56,9 @@ async function shows(operation: PlannedOperation): Promise<boolean> {
   const { effect, preview } = operation
   if (preview.path !== effect.path) return false
   if (effect.kind === 'insert-boolean' || effect.kind === 'replace-boolean') {
-    if (!('addedLine' in preview) || !exactly(preview, fields.insert) || preview.key !== effect.key)
+    if (!('addedLine' in preview) || preview.key !== effect.key) return false
+    const { usedBy, ...shown } = preview
+    if (!exactly(shown, fields.insert) || (usedBy !== undefined && !(Array.isArray(usedBy) && usedBy.length)))
       return false
     const { line, before, after, risk, addedLine } = preview
     const name = effect.key.split('.')[1]!

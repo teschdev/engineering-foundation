@@ -177,7 +177,7 @@ function evaluator(
 }
 
 /** The deepest project that holds a file, or none. */
-function owner(projects: readonly Project[], path: string): string | null {
+function owner(projects: readonly Project[], path: string): Project['id'] | null {
   const holding = projects.filter((p) => p.relativePath === '.' || path.startsWith(p.relativePath + '/'))
   return holding.sort((a, b) => b.relativePath.length - a.relativePath.length)[0]?.id ?? null
 }
@@ -189,8 +189,11 @@ async function propose(
   setting: (typeof settings)[number]
 ): Promise<{ state: Observed['state']; editable: boolean; proposal?: InsertProposal }> {
   const unknown = { state: 'unknown', editable: false } as const
-  // Only a project's own file is edited. Falling back to another one would be a guess.
-  const path = join(project.relativePath, 'tsconfig.json')
+  // A project's own file, or the one at the root that every configuration of the project inherits,
+  // as in an Angular CLI workspace.
+  const own = join(project.relativePath, 'tsconfig.json')
+  const configs = [...data.originals.keys()].filter((file) => owner(projects, file) === project.id)
+  const path = data.originals.has(own) || !configs.length ? own : 'tsconfig.json'
   const bytes = data.originals.get(path)
   const left = absence(project, setting.technology)
   if (!bytes || !left || !readable(data)) return unknown
@@ -200,8 +203,9 @@ async function propose(
     .filter((other) => other !== path)
     .map((other) => ({ other, ...evaluate(other) }))
     .filter((config) => config.heir)
+  if (path !== own && !configs.every((file) => heirs.some((h) => h.other === file))) return unknown
   // A script project below a root configuration, with none of its own, uses the root one.
-  const borrowed = projects.some(
+  const borrowed = projects.filter(
     (p) =>
       p.id !== project.id &&
       path === 'tsconfig.json' &&
@@ -209,7 +213,30 @@ async function propose(
         [...data.texts.keys()].some((f) => f.startsWith(p.relativePath + '/') && /\.[cm]?tsx?$/u.test(f))) &&
       ![...data.originals.keys()].some((config) => config.startsWith(p.relativePath + '/'))
   )
-  const shared = borrowed || heirs.some((h) => owner(projects, h.other) !== project.id)
+  const users = new Set<Project['id']>(borrowed.map((p) => p.id))
+  let stranger = false
+  for (const file of [path, ...heirs.map((h) => h.other)]) {
+    const id = owner(projects, file)
+    // The file itself at the root may belong to no project: it compiles nothing of its own.
+    if (id) users.add(id)
+    else if (file !== path) stranger = true
+  }
+  users.add(project.id)
+  const others = [...users].filter((id) => id !== project.id)
+  // A shared file is changed only when every project that uses it is known, and the setting
+  // would mean the same to each of them.
+  const known =
+    !stranger &&
+    [...users].every((id) => {
+      const used = projects.find((p) => p.id === id)!
+      const has = used.technologies.some((t) => t.id === setting.technology)
+      return has ? absence(used, setting.technology) === left : setting.technology === 'angular'
+    })
+  const shared = stranger || (others.length > 0 && !known)
+  const usedBy =
+    others.length && known
+      ? [...users].map((id) => projects.find((p) => p.id === id)!.relativePath).sort()
+      : undefined
   // Any value but true, null included, leaves the setting off in an heir.
   const watched = [name, ...settingMembers[setting.key]]
   if (setting.technology === 'angular') watched.push('fullTemplateTypeCheck')
@@ -220,7 +247,15 @@ async function propose(
     const covered = covers(data, path, (file) => heirs.some((h) => h.other === file))
     // Where leaving it out means on, only a written `false` is worth changing.
     const replace = left === 'on'
-    const proposal = await proposeBooleanInsert({ path, key: setting.key, bytes, shared, covered, replace })
+    const proposal = await proposeBooleanInsert({
+      path,
+      key: setting.key,
+      bytes,
+      shared,
+      covered,
+      replace,
+      ...(usedBy ? { usedBy } : {})
+    })
     return { state: proposal.state, editable: proposal.editable, proposal }
   } catch (error) {
     // A directory name the plan vocabulary refuses leaves the change to a person.
