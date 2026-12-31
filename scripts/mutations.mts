@@ -112,7 +112,7 @@ const mutations: readonly Mutation[] = [
   of(asking, 'install: first answer', `if ((await io.ask('Type "yes" to contact them: ')) !== 'yes') return`, `if (!(await io.ask('Type "yes" to contact them: '))) return`),
   of(asking, 'install: second answer', `if ((await io.ask('Type "install" to continue: ')) !== 'install') {`, `if (!(await io.ask('Type "install" to continue: '))) {`),
   of(asking, 'install: a refused resolution goes', 'discardInstall(record, resolution)\n', ''),
-  of(install, 'install: an edited file stays', "if (!intended || !halfWritten(found, original, intended)) throw Error('altered-since')", ''),
+  of(install, 'install: an edited file stays', "if (!ours) throw Error('altered-since')", ''),
   of(install, 'install: rules first', "if (needed(subject.root, ['', ...files.map(({ path }) => folderOf(path))])) throw Error('still-loaded')", ''),
   of(install, 'install: only a finished one is complete', "mark(reason ? 'indeterminate' : 'completed')", "mark('completed')"),
   of(install, 'install: a stopped undo is ours', 'other.restorationOf === attempt', 'false'),

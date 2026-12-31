@@ -450,6 +450,9 @@ describe.skipIf(!runs)('installing', { timeout: 180_000 }, () => {
     const journal = record()
     expect(await run(['apply', root, '--record', journal], session(yes).io)).toBe(0)
     expect(readdirSync(journal + '.packages')).toHaveLength(1)
+    // With nothing removed, nothing of a record that stays goes.
+    removeAttempts(journal, [])
+    expect(readdirSync(journal + '.packages')).toHaveLength(1)
     const clean = session((question) => /"(clean \d+)"/u.exec(question)?.[1] ?? 'no')
     expect(await run(['clean', '--record', journal], clean.io), clean.text()).toBe(0)
     expect(readdirSync(journal + '.packages')).toEqual([])
