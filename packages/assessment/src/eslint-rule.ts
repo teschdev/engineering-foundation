@@ -3,7 +3,8 @@ import { flatConfig } from '@eft/adapter-typescript'
 import type { Project } from '@eft/contracts'
 import {
   documentTemplates,
-  loadedModule,
+  loadedModules,
+  type ModuleStyle,
   proposeConfigLoad,
   proposeDocument,
   type ChangeCandidate,
@@ -22,16 +23,21 @@ function installed(data: Inventory, directory: string): boolean {
   return [directory, '.'].some((at) => data.files.has(join(at, `node_modules/${plugin}/package.json`)))
 }
 
-/** The configuration ESLint reads here, when it is an ES module whose bytes were read. */
-function configuration(data: Inventory, directory: string): string | null {
-  const module = join(directory, 'eslint.config.mjs')
-  const script = join(directory, 'eslint.config.js')
-  // ESLint takes the `.js` name first. It is an ES module only when the package says so.
-  if (data.lintConfigs.has(script) || data.blocked.has(script))
-    return data.files.get(join(directory, 'package.json'))?.['type'] === 'module' && data.lintConfigs.has(script)
-      ? script
-      : null
-  return data.lintConfigs.has(module) ? module : null
+/**
+ * The configuration ESLint reads here, and how it is written, when its bytes were read. ESLint takes
+ * the `.js` name first, then `.mjs`, then `.cjs`. A `.js` file is what its package says it is.
+ */
+function configuration(data: Inventory, directory: string): { path: string; style: ModuleStyle } | null {
+  for (const extension of ['js', 'mjs', 'cjs'] as const) {
+    const path = join(directory, `eslint.config.${extension}`)
+    if (data.blocked.has(path)) return null
+    if (!data.lintConfigs.has(path)) continue
+    if (extension !== 'js') return { path, style: extension === 'mjs' ? 'esm' : 'commonjs' }
+    // The nearest manifest decides: the project's own, or else the one at the root.
+    const manifest = data.files.get(join(directory, 'package.json')) ?? data.files.get('package.json')
+    return { path, style: manifest?.['type'] === 'module' ? 'esm' : 'commonjs' }
+  }
+  return null
 }
 
 export interface Rule {
@@ -45,7 +51,7 @@ export interface Rule {
  */
 export async function disableReason(
   data: Inventory,
-  project: Project,
+  project: Pick<Project, 'relativePath' | 'technologies'>,
   target: ChangeTarget,
   applicability: Observed['applicability']
 ): Promise<Rule> {
@@ -63,22 +69,24 @@ export async function disableReason(
     candidates: [{ target, observed: observed(state, false) }],
     previews: []
   })
-  const path = configuration(data, directory)
-  if (!path) return left('unknown')
+  const config = configuration(data, directory)
+  if (!config) return left('unknown')
+  const { path, style } = config
+  const template = style === 'esm' ? 'eslint-disable-reason' : 'eslint-disable-reason-commonjs'
   const text = data.texts.get(path) ?? new TextDecoder().decode(data.lintConfigs.get(path)!)
-  const rules = join(directory, loadedModule.slice(2))
+  const rules = join(directory, loadedModules[style].file)
   const kept = data.lintConfigs.get(rules)
-  const ours = kept !== undefined && new TextDecoder().decode(kept) === documentTemplates['eslint-disable-reason']
-  if (text.includes(loadedModule)) return ours ? nothing : left('unknown')
+  const ours = kept !== undefined && new TextDecoder().decode(kept) === documentTemplates[template]
+  if (text.includes(loadedModules[style].file)) return ours ? nothing : left('unknown')
   // A file of another content, or one that cannot be read, or the plugin already named by the project.
   if ((kept && !ours) || data.blocked.has(rules) || text.includes('eslint-comments')) return left('unknown')
-  const load = await proposeConfigLoad({ path, bytes: data.lintConfigs.get(path)!, points: flatConfig(text) })
+  const load = await proposeConfigLoad({ path, bytes: data.lintConfigs.get(path)!, points: flatConfig(text, style) })
   if (!load.effect || !installed(data, directory)) return left('absent')
   const create = ours
     ? null
     : await proposeDocument({
         path: rules,
-        template: 'eslint-disable-reason',
+        template,
         destination: 'absent',
         directory: 'present'
       })

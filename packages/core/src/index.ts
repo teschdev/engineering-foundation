@@ -58,10 +58,11 @@ export {
   type InsertProposal,
   type BooleanEffect
 } from './boolean-insert.js'
+export type { ModuleStyle } from './change.js'
 export {
   proposeConfigLoad,
   loadedBytes,
-  loadedModule,
+  loadedModules,
   type LoadEffect,
   type LoadPoints,
   type LoadPreview,

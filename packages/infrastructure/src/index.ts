@@ -178,7 +178,7 @@ export function snapshot(
         }
         verifyDescriptor()
         if (/(^|\/)tsconfig[\w.-]*\.json$/.test(relative)) originals.set(relative, bytes)
-        if (/(^|\/)eslint\.(config|eft)\.m?js$/.test(relative)) lintConfigs.set(relative, bytes)
+        if (/(^|\/)eslint\.(config|eft)\.[mc]?js$/.test(relative)) lintConfigs.set(relative, bytes)
         const text = new TextDecoder('utf-8', { fatal: true }).decode(bytes)
         if (audit && inputKind(relative) === 'text') texts.set(relative, text)
         else files.set(relative, declarative(text, relative, issues))

@@ -2,7 +2,7 @@
 import { canonicalJson, checkBaseline, type Baseline } from './baseline.js'
 import { fold, operationId, type ChangeSet, type Operation } from './change.js'
 import { insertRisk, maxIndent, type InsertPreview } from './boolean-insert.js'
-import { importLine, loadRisk, spreadEntry, type LoadPreview } from './config-load.js'
+import { loadedModules, loadRisk, spreadEntry, type LoadPreview } from './config-load.js'
 import { documentTemplates, type DocumentPreview } from './document.js'
 
 export type Preview = InsertPreview | DocumentPreview | LoadPreview
@@ -81,7 +81,7 @@ async function shows(operation: PlannedOperation): Promise<boolean> {
       Number.isSafeInteger(preview.line) &&
       preview.line > 0 &&
       preview.risk === loadRisk &&
-      canonicalJson(preview.addedLines) === canonicalJson([importLine, spreadEntry])
+      canonicalJson(preview.addedLines) === canonicalJson([loadedModules[effect.style].line, spreadEntry])
     )
   return (
     'content' in preview &&

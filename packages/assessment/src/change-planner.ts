@@ -303,7 +303,8 @@ export function createChangePlanner(
     async plan(request: CaptureRequest): Promise<{ baseline: Baseline; plan: ChangePlan }> {
       const baseline = await createBaselines(domainSchema, clock).capture(request)
       const data = inventory(request.root)
-      const projects = identify(data).workspace?.projects ?? []
+      const workspace = identify(data).workspace
+      const projects = workspace?.projects ?? []
       const candidates: ChangeCandidate[] = []
       const previews: Preview[] = []
       const seen = new Set<string>()
@@ -328,8 +329,15 @@ export function createChangePlanner(
           })
           if (proposal?.preview) previews.push(proposal.preview)
         }
-        if (capabilityId === 'quality.lint' && scope.kind === 'project') {
-          const project = projects.find((p) => p.id === scope.projectId)
+        if (capabilityId === 'quality.lint') {
+          // One linter for the whole workspace, as Angular CLI sets up, is installed at the root,
+          // where no project is.
+          const project =
+            scope.kind === 'project'
+              ? projects.find((p) => p.id === scope.projectId)
+              : workspace && !projects.some((p) => p.relativePath === '.')
+                ? { relativePath: '.', technologies: workspace.technologies }
+                : undefined
           if (project) {
             const rule = await disableReason(data, project, target, applies)
             candidates.push(...rule.candidates)

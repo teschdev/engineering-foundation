@@ -34,6 +34,7 @@ const offset = { type: 'integer', minimum: 0 }
 const load = closed({
   kind: { const: 'load-config' },
   path: text,
+  style: { enum: ['esm', 'commonjs'] },
   importAt: offset,
   spreadAt: offset,
   beforeDigest: id,

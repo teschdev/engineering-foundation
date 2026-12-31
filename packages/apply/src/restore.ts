@@ -168,7 +168,7 @@ async function state(looked: Looked, target: Target): Promise<State> {
  * project as it is now: the person, a formatter or a later run may have moved the line.
  */
 function loaded(root: string, path: string): boolean {
-  if (nameOf(path) !== 'eslint.eft.mjs') return false
+  if (!/^eslint\.eft\.[mc]js$/u.test(nameOf(path))) return false
   const directory = path.slice(0, path.length - nameOf(path).length)
   const anchor = rootIdentity(root)
   return ['js', 'mjs', 'cjs', 'ts', 'mts', 'cts'].some((extension) => {

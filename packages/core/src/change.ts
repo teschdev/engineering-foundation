@@ -19,6 +19,9 @@ export interface Observed {
   /** The effect has been qualified for writing on this platform and version. */
   readonly qualified: boolean
 }
+export const moduleStyles = ['esm', 'commonjs'] as const
+/** How a configuration written as code takes in another file. */
+export type ModuleStyle = (typeof moduleStyles)[number]
 export const booleanKeys = ['compilerOptions.strict', 'angularCompilerOptions.strictTemplates'] as const
 /**
  * The closed vocabulary. The only replacement is a written `false` by `true` in one of these
@@ -39,6 +42,7 @@ export type Effect =
       /** One import and one spread of the rules EFT keeps in their own file. */
       readonly kind: 'load-config'
       readonly path: string
+      readonly style: ModuleStyle
       readonly importAt: number
       readonly spreadAt: number
       readonly beforeDigest: string
@@ -139,9 +143,10 @@ function checked(effect: Effect): Effect {
     return { kind, path, key, value, beforeDigest, afterDigest }
   }
   if (effect.kind === 'load-config') {
-    const { kind, path, importAt, spreadAt, beforeDigest, afterDigest } = effect
+    const { kind, path, style, importAt, spreadAt, beforeDigest, afterDigest } = effect
     if (
-      !/(^|\/)eslint\.config\.m?js$/u.test(path) ||
+      !/(^|\/)eslint\.config\.[mc]?js$/u.test(path) ||
+      !moduleStyles.includes(style) ||
       !Number.isSafeInteger(importAt) ||
       !Number.isSafeInteger(spreadAt) ||
       importAt < 0 ||
@@ -150,11 +155,11 @@ function checked(effect: Effect): Effect {
       !digest.test(afterDigest)
     )
       throw Error('invalid-effect')
-    return { kind, path, importAt, spreadAt, beforeDigest, afterDigest }
+    return { kind, path, style, importAt, spreadAt, beforeDigest, afterDigest }
   }
   if (effect.kind !== 'create-document') throw Error('invalid-effect')
   const { kind, path, contentDigest } = effect
-  if (!digest.test(contentDigest) || !/(\.md|(^|\/)eslint\.eft\.mjs)$/u.test(path)) throw Error('invalid-effect')
+  if (!digest.test(contentDigest) || !/(\.md|(^|\/)eslint\.eft\.[mc]js)$/u.test(path)) throw Error('invalid-effect')
   return { kind, path, contentDigest }
 }
 export async function operationId(effect: Effect): Promise<string> {
