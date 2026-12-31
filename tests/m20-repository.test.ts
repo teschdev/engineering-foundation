@@ -3,9 +3,9 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSyn
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import { repositoryOf, requireRepository } from '../packages/apply/src/index.js'
+import { checkRecord, repositoryOf } from '../packages/apply/src/index.js'
 
-/** M20, part 1: EFT writes only inside a repository it can recognize without running git. */
+/** M20: a project needs no Git, and the record is kept out of the project and of any repository. */
 let base: string
 const at = (...parts: string[]): string => join(base, ...parts)
 const folder = (...parts: string[]): string => (mkdirSync(at(...parts), { recursive: true }), at(...parts))
@@ -61,17 +61,18 @@ describe('the repository of a directory', () => {
     const project = folder('home/project')
     expect(repositoryOf(project)).toBeNull()
     expect(repositoryOf(at('home'))).toBeNull()
-    expect(() => requireRepository(project)).toThrow('not-a-git-repository')
   })
 
-  test('keeps the record outside, also beside the project', () => {
+  test('keeps the record out of the project, with or without a repository', () => {
+    const plain = folder('home/plain/web')
+    expect(() => checkRecord(plain, at('home/record'))).not.toThrow()
+    expect(() => checkRecord(plain, at('home/plain/web/record'))).toThrow('journal-inside-project')
     head('home/app/.git')
     const project = folder('home/app/web')
-    expect(requireRepository(project, at('home/record'))).toBe(at('home/app'))
-    for (const inside of ['home/app/record', 'home/app/web/record'])
-      expect(() => requireRepository(project, at(inside))).toThrow('journal-inside-repository')
-    expect(() => requireRepository(project, 'record')).toThrow('journal-path-not-absolute')
-    expect(() => requireRepository(project, at('home/missing/record'))).toThrow('journal-parent-missing')
+    expect(() => checkRecord(project, at('home/record'))).not.toThrow()
+    expect(() => checkRecord(project, at('home/app/record'))).toThrow('journal-inside-repository')
+    expect(() => checkRecord(project, 'record')).toThrow('journal-path-not-absolute')
+    expect(() => checkRecord(project, at('home/missing/record'))).toThrow('journal-parent-missing')
   })
 
   test('keeps the record out of every other repository too', () => {
@@ -86,7 +87,7 @@ describe('the repository of a directory', () => {
       'home/main/.git/worktrees/other/record',
       'home/unrelated/record'
     ])
-      expect(() => requireRepository(worktree, at(record))).toThrow('journal-inside-repository')
+      expect(() => checkRecord(worktree, at(record))).toThrow('journal-inside-repository')
   })
 
   test('is not looked for without a home directory to stop at', () => {

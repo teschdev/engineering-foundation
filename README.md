@@ -55,9 +55,8 @@ record=/absolute/path/to/a/record/folder
 "$eft" setup restore "$project" --record "$record"
 ```
 
-`apply` needs Linux ext4, a project inside a Git repository, and a person at a terminal. Uncommitted
-changes are fine: EFT never runs `git`, so review its changes with `git diff`, which does not show files Git
-ignores or does not track yet. The record folder is outside any Git repository.
+`apply` needs Linux ext4 and a person at a terminal. The project needs no Git, and EFT never runs `git`. The
+originals are kept in the record folder, outside the project and any Git repository.
 
 `check` answers whether an Angular project still builds. It is the only command that runs code of the
 project: after a typed confirmation, it runs the production build, without downloading fonts, on a temporary copy inside

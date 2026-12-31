@@ -65,8 +65,10 @@ function copyLink(root: string, from: string, to: string): void {
   symlinkSync(link, to)
 }
 
+const versionControl = new Set(['.git', '.hg', '.svn'])
+
 /**
- * A copy, without `.git` at any depth, that shares no file with the original. Names that are one file there are one file here.
+ * A copy, without the folders of a version control at any depth, that shares no file with the original. Names that are one file there are one file here.
  * Anything but files, folders and links, or more than the limits, stops it.
  */
 export function copyProject(project: string, destination: string, limits: CopyLimits = generous): void {
@@ -81,8 +83,8 @@ export function copyProject(project: string, destination: string, limits: CopyLi
   const walk = (from: string, to: string): void => {
     mkdirSync(to, { mode: 0o700 })
     for (const name of readdirSync(from)) {
-      // The history and settings of Git stay out: they can hold credentials, and no build needs them copied.
-      if (name === '.git') continue
+      // History and settings of a version control stay out: they can hold credentials, and no build needs them.
+      if (versionControl.has(name)) continue
       const source = join(from, name)
       const target = join(to, name)
       const stats = lstatSync(source, { bigint: true })

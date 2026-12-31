@@ -67,7 +67,7 @@ describe.skipIf(!ext4)('the executor', () => {
     expect(readFileSync(join(root, 'p/old/tsconfig.json'), 'utf8')).toBe(before)
   })
 
-  test('restores only on a marked copy, and only what the person was told', async () => {
+  test('restores only what the person was told, with or without Git', async () => {
     const { root, journal } = await apply()
     const [entry] = (await listRestorable(root, journal)).entries
     const { attempt, operationId, path } = entry!
@@ -78,8 +78,9 @@ describe.skipIf(!ext4)('the executor', () => {
       return restore({ root, journal, attempt, operationId }, consent, { desk })
     }
     await expect(ask('original')).rejects.toThrow('altered-since')
+    // Git has no part in it: without the repository the file is restored all the same.
     rmSync(join(root, '.git'), { recursive: true })
-    await expect(ask('applied')).rejects.toThrow('not-a-git-repository')
-    expect(readFileSync(join(root, path), 'utf8')).toBe(written)
+    expect((await ask('applied')).state).toBe('restored')
+    expect(readFileSync(join(root, path), 'utf8')).not.toBe(written)
   })
 })

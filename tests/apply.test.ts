@@ -146,12 +146,12 @@ describe.skipIf(!supported)('apply', () => {
     await expect(run.apply()).rejects.toThrow('stale-or-altered-plan')
     expect(read(run.root, first)).toBe(before)
   })
-  test('writes only inside a Git repository', async () => {
+  test('writes with no Git repository, and creates none', async () => {
     const root = copy()
     rmSync(join(root, '.git'), { recursive: true })
     const run = await ready(root)
-    await expect(run.apply()).rejects.toThrow('not-a-git-repository')
-    expect([read(root, first), existsSync(join(root, '.git'))]).toEqual([before, false])
+    await run.apply()
+    expect([read(root, first) === before, existsSync(join(root, '.git'))]).toEqual([false, false])
   })
   test('refuses a second name, a read only file or a lock, before changing anything', async () => {
     const cases: readonly [(root: string) => void, string][] = [

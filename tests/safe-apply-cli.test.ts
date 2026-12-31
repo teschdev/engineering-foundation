@@ -141,16 +141,21 @@ describe.skipIf(!supported)('safe-apply apply', () => {
       expect(snapshot(root)).toEqual(state)
     }
   )
-  test('asks nothing without a terminal or outside a Git repository', async () => {
-    for (const [root, interactive] of [
-      [copy(), false],
-      [copy(false), true]
-    ] as const) {
-      const state = snapshot(root)
-      const s = session('apply 1', interactive)
-      expect(await run(start(root), s.io)).toBe(1)
-      expect([s.questions, snapshot(root)]).toEqual([[], state])
-    }
+  test('asks nothing without a terminal', async () => {
+    const root = copy()
+    const state = snapshot(root)
+    const s = session('apply 1', false)
+    expect(await run(start(root), s.io)).toBe(1)
+    expect([s.questions, snapshot(root)]).toEqual([[], state])
+  })
+  test.skipIf(!supported)('writes in a directory that is in no Git repository', async () => {
+    const root = copy(false)
+    const state = snapshot(root)
+    const s = session()
+    expect(await run(start(root), s.io), s.text()).toBe(0)
+    expect(s.questions).toHaveLength(1)
+    expect(snapshot(root)).not.toEqual(state)
+    expect(s.text()).not.toMatch(/git/iu)
   })
   test('refuses a bad record folder before asking', async () => {
     const root = copy()
@@ -513,8 +518,6 @@ describe('safe-apply in CI and on hostile projects', () => {
     const s = session('')
     await run(['apply', root, '--record', join(temporary(), 'record')], s.io)
     expect(s.text()).toMatch(/Directory: .*copy\?\[2J/u)
-    expect(s.text()).toMatch(/Repository: .*copy\?\[2J/u)
-    expect(s.text()).toContain('Review with git diff')
     expect(s.text()).not.toContain(escape)
   })
   test('shows no secret a project planted, and follows no instruction in it', async () => {

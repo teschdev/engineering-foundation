@@ -197,7 +197,7 @@ const outside = (directory: string, project: string): boolean =>
  * The record holds original files. Anywhere inside the repository it could be committed, so it is
  * refused there, before anything is created.
  */
-export function checkRecordOutside(directory: string, repository: string): void {
+export function checkRecordOutside(directory: string, project: string): void {
   if (!isAbsolute(directory)) throw Error('journal-path-not-absolute')
   let target: string
   try {
@@ -206,7 +206,7 @@ export function checkRecordOutside(directory: string, repository: string): void 
     if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
     throw Error('journal-parent-missing', { cause: error })
   }
-  if (!outside(target, repository)) throw Error('journal-inside-repository')
+  if (!outside(target, realpathSync.native(project))) throw Error('journal-inside-project')
 }
 
 /** The journal directory is created if its parent exists, and has to be this user's alone. */
