@@ -20,16 +20,21 @@ export interface Observed {
   readonly qualified: boolean
 }
 export const booleanKeys = ['compilerOptions.strict', 'angularCompilerOptions.strictTemplates'] as const
-/** The closed vocabulary. There is no update, delete, move, replace, install or run. */
+/**
+ * The closed vocabulary. The only replacement is a written `false` by `true` in one of these
+ * settings. There is no other update, and no delete, move, install or run.
+ */
+interface Setting<Kind extends string> {
+  readonly kind: Kind
+  readonly path: string
+  readonly key: (typeof booleanKeys)[number]
+  readonly value: true
+  readonly beforeDigest: string
+  readonly afterDigest: string
+}
 export type Effect =
-  | {
-      readonly kind: 'insert-boolean'
-      readonly path: string
-      readonly key: (typeof booleanKeys)[number]
-      readonly value: true
-      readonly beforeDigest: string
-      readonly afterDigest: string
-    }
+  | Setting<'insert-boolean'>
+  | Setting<'replace-boolean'>
   | {
       readonly kind: 'create-document'
       readonly path: string
@@ -112,7 +117,7 @@ function safeSegment(part: string): boolean {
 }
 function checked(effect: Effect): Effect {
   if (!safePath(effect.path)) throw Error('invalid-effect')
-  if (effect.kind === 'insert-boolean') {
+  if (effect.kind === 'insert-boolean' || effect.kind === 'replace-boolean') {
     const { kind, path, key, value, beforeDigest, afterDigest } = effect
     if (
       !booleanKeys.includes(key) ||
@@ -220,8 +225,8 @@ export async function composeChanges(candidates: readonly Candidate[]): Promise<
     const ids = files.get(key)!
     if (ids.length < 2) continue
     const effects = ids.map((id) => drafts.get(id)!.effect)
-    const inserts = effects.flatMap((e) => (e.kind === 'insert-boolean' ? [e] : []))
-    // Inserts of different keys over the same bytes of the same file are compatible.
+    const inserts = effects.flatMap((e) => (e.kind === 'create-document' ? [] : [e]))
+    // Settings of different keys over the same bytes of the same file are compatible.
     const compatible =
       inserts.length === effects.length &&
       new Set(inserts.map((e) => e.path)).size === 1 &&

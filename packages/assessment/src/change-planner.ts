@@ -27,18 +27,22 @@ const settings = [
     technology: 'angular'
   }
 ] as const
-// Where an absent setting still means off. Newer majors turn these on by default.
-const majors = { typescript: [5], angular: [17, 18, 19, 20, 21] } as const
+// Where an absent setting still means off, and where it means on.
+const releases = {
+  typescript: { off: /^5\./u, on: /^6\.0\./u },
+  angular: { off: /^(?:17|18|19|20|21)\./u, on: /^22\./u }
+} as const
 
 const join = (dir: string, name: string): string => (dir === '.' ? name : dir + '/' + name)
 
-/** Every version that is known has to be supported, and at least one has to be known. */
-function proven(project: Project, technology: 'typescript' | 'angular'): boolean {
+/** What leaving the setting out means, when every known version agrees and at least one is known. */
+function absence(project: Project, technology: 'typescript' | 'angular'): 'off' | 'on' | null {
   const found = project.technologies.find((t) => t.id === technology)
   const known = [found?.installedVersion, found?.resolvedVersion].flatMap(
-    (v: TechnologyVersion | undefined) => (v?.state === 'known' ? [Number(v.value.split('.')[0])] : [])
+    (v: TechnologyVersion | undefined) => (v?.state === 'known' ? [v.value] : [])
   )
-  return known.length > 0 && known.every((major) => (majors[technology] as readonly number[]).includes(major))
+  const all = (release: RegExp): boolean => known.length > 0 && known.every((v) => release.test(v))
+  return all(releases[technology].off) ? 'off' : all(releases[technology].on) ? 'on' : null
 }
 
 const isConfig = (path: string): boolean => /(^|\/)tsconfig[\w.-]*\.json$/u.test(path)
@@ -191,7 +195,8 @@ async function propose(
   // Only a project's own file is edited. Falling back to another one would be a guess.
   const path = join(project.relativePath, 'tsconfig.json')
   const bytes = data.originals.get(path)
-  if (!bytes || !proven(project, setting.technology) || !readable(data)) return unknown
+  const left = absence(project, setting.technology)
+  if (!bytes || !left || !readable(data)) return unknown
   const [section, name] = setting.key.split('.') as [string, string]
   const evaluate = evaluator(data, path, section, name)
   const heirs = [...data.originals.keys()]
@@ -216,7 +221,9 @@ async function propose(
   if (heirs.some((h) => h.packaged)) return unknown
   try {
     const covered = covers(data, path, (file) => heirs.some((h) => h.other === file))
-    const proposal = await proposeBooleanInsert({ path, key: setting.key, bytes, shared, covered })
+    // Where leaving it out means on, only a written `false` is worth changing.
+    const replace = left === 'on'
+    const proposal = await proposeBooleanInsert({ path, key: setting.key, bytes, shared, covered, replace })
     return { state: proposal.state, editable: proposal.editable, proposal }
   } catch (error) {
     // A directory name the plan vocabulary refuses leaves the change to a person.

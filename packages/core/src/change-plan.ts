@@ -53,18 +53,21 @@ const exactly = (value: object, names: readonly string[]): boolean =>
 async function shows(operation: PlannedOperation): Promise<boolean> {
   const { effect, preview } = operation
   if (preview.path !== effect.path) return false
-  if (effect.kind === 'insert-boolean') {
+  if (effect.kind === 'insert-boolean' || effect.kind === 'replace-boolean') {
     if (!('addedLine' in preview) || !exactly(preview, fields.insert) || preview.key !== effect.key)
       return false
     const { line, before, after, risk, addedLine } = preview
     const name = effect.key.split('.')[1]!
+    const replaced = effect.kind === 'replace-boolean'
     return (
       Number.isSafeInteger(line) &&
-      line > 1 &&
-      before === 'absent' &&
+      line > (replaced ? 0 : 1) &&
+      before === (replaced ? false : 'absent') &&
       after === true &&
       risk === insertRisk &&
-      new RegExp(`^[ \\t]{1,${maxIndent}}"${name}": ?true,$`, 'u').test(addedLine)
+      (replaced
+        ? addedLine === `"${name}": true`
+        : new RegExp(`^[ \\t]{1,${maxIndent}}"${name}": ?true,$`, 'u').test(addedLine))
     )
   }
   return (

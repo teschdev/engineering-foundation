@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MPL-2.0
 import { booleanKeys, operationId, type Effect, type Observed } from './change.js'
 
+export type BooleanEffect = Extract<Effect, { kind: 'insert-boolean' | 'replace-boolean' }>
+
 export type InsertBlocker =
   | 'too-large'
   | 'not-utf8'
@@ -20,7 +22,8 @@ export interface InsertPreview {
   readonly path: string
   readonly key: (typeof booleanKeys)[number]
   readonly line: number
-  readonly before: 'absent'
+  /** `false` when a written value is replaced. */
+  readonly before: 'absent' | false
   readonly after: true
   readonly addedLine: string
   readonly risk: string
@@ -29,7 +32,7 @@ export interface InsertProposal {
   readonly state: Observed['state']
   readonly editable: boolean
   readonly blocker: InsertBlocker | null
-  readonly effect: Extract<Effect, { kind: 'insert-boolean' }> | null
+  readonly effect: BooleanEffect | null
   readonly preview: InsertPreview | null
 }
 
@@ -68,6 +71,8 @@ export const settingMembers: Record<(typeof booleanKeys)[number], readonly strin
 interface Found {
   /** Offset of the opening brace of each top-level object member. */
   readonly objects: Map<string, number>
+  /** Offset of each value of a member of those objects, as `parent.name`. */
+  readonly values: Map<string, number>
   readonly duplicate: boolean
   readonly deep: boolean
 }
@@ -123,6 +128,7 @@ function styleOf(text: string, json: string, comments: [number, number][], open:
 /** Positions only. The text has no comments or trailing commas and has already been accepted by JSON.parse. */
 function locate(text: string): Found {
   const objects = new Map<string, number>()
+  const values = new Map<string, number>()
   let at = 0
   let duplicate = false
   let deep = false
@@ -164,6 +170,10 @@ function locate(text: string): Found {
         space()
         at++ // colon
       }
+      if (depth === 1 && name !== null && key !== null) {
+        space()
+        values.set(name + '.' + key, at)
+      }
       value(depth + 1, depth === 0 ? key : null)
       space()
       if (text[at] === ',') at++
@@ -172,7 +182,7 @@ function locate(text: string): Found {
     at++
   }
   value(0, null)
-  return { objects, duplicate, deep }
+  return { objects, values, duplicate, deep }
 }
 
 const record = (value: unknown): value is Record<string, unknown> =>
@@ -200,18 +210,26 @@ interface Insert {
   readonly shared: boolean
   /** The caller found that every configuration this solution file points to inherits it. */
   readonly covered?: boolean
+  /**
+   * A written `false` may be replaced. The caller allows it only for releases where the setting
+   * is on by default, so that the `false` is what turns it off.
+   */
+  readonly replace?: boolean
 }
 
 /** The bytes the effect stands for, derived again from the file as it is now. */
-export async function insertedBytes(
-  effect: Extract<Effect, { kind: 'insert-boolean' }>,
-  bytes: Uint8Array
-): Promise<Uint8Array> {
+export async function insertedBytes(effect: BooleanEffect, bytes: Uint8Array): Promise<Uint8Array> {
   // Who else uses the file is for the planner, which the writer runs again before this.
-  const input = { path: effect.path, key: effect.key, bytes, shared: false, covered: true }
+  const replace = effect.kind === 'replace-boolean'
+  const input = { path: effect.path, key: effect.key, bytes, shared: false, covered: true, replace }
   const { proposal, result } = await analyse(input)
   const derived = proposal.effect
-  if (!result || derived?.beforeDigest !== effect.beforeDigest || derived.afterDigest !== effect.afterDigest)
+  if (
+    !result ||
+    derived?.kind !== effect.kind ||
+    derived.beforeDigest !== effect.beforeDigest ||
+    derived.afterDigest !== effect.afterDigest
+  )
     throw Error('effect-does-not-match-file')
   return new TextEncoder().encode(result)
 }
@@ -254,7 +272,11 @@ async function analyse(input: Insert): Promise<{ proposal: InsertProposal; resul
   const options = record(parent) ? parent : {}
   if (parent !== undefined && !record(parent)) return { proposal: stop('contrary', 'contrary-value') }
   const current = own(options, name)
-  if (current === false || settingMembers[key].some((member) => own(options, member) === false))
+  const replacing = input.replace === true && current === false
+  if (
+    (current === false && !replacing) ||
+    settingMembers[key].some((member) => own(options, member) === false)
+  )
     return { proposal: stop('contrary', 'contrary-value') }
   // Angular rejects strict templates together with the full check turned off.
   if (parentName === 'angularCompilerOptions' && own(options, 'fullTemplateTypeCheck') === false)
@@ -272,10 +294,21 @@ async function analyse(input: Insert): Promise<{ proposal: InsertProposal; resul
     if (uncovered) return { proposal: stop('unknown', 'solution-configuration') }
     return { proposal: stop('satisfied', null, !shared) }
   }
-  if (current !== undefined) return { proposal: stop('contrary', 'contrary-value') }
+  if (current !== undefined && !replacing) return { proposal: stop('contrary', 'contrary-value') }
   // What the file inherits is not visible here, so absence proves nothing.
   if (inherits) return { proposal: stop('unknown', 'inherited-configuration') }
   if (uncovered) return { proposal: stop('unknown', 'solution-configuration') }
+  if (replacing) {
+    const at = found.values.get(key)
+    if (shared) return { proposal: stop('contrary', 'shared-file') }
+    if (at === undefined || text.slice(at, at + 5) !== 'false')
+      return { proposal: stop('contrary', 'unsupported-layout') }
+    // Only the word changes.
+    const result = text.slice(0, at) + 'true' + text.slice(at + 5)
+    return propose('replace-boolean', at, `"${name}": true`, result)
+  }
+  // Where the caller says the setting is on by default, leaving it out satisfies it.
+  if (input.replace && !replacing) return { proposal: stop('satisfied', null, !shared) }
   const open = found.objects.get(parentName)
   if (open === undefined) return { proposal: stop('absent', 'missing-parent-object') }
   if (shared) return { proposal: stop('absent', 'shared-file') }
@@ -287,30 +320,44 @@ async function analyse(input: Insert): Promise<{ proposal: InsertProposal; resul
   const { at, newline, indent, colon } = style
   const addedLine = `${indent}"${name}"${colon}true,`
   const result = text.slice(0, at) + newline + addedLine + text.slice(at)
-  const after = (JSON.parse(uncomment(result).json) as Record<string, Record<string, unknown>>)[parentName]
-  if (after?.[name] !== true) return { proposal: stop('absent', 'unsupported-layout') }
-  // The changed file has to stay one that can be read again.
-  const changed = new TextEncoder().encode(result)
-  if (changed.byteLength > maxBytes) return { proposal: stop('absent', 'too-large') }
+  return propose('insert-boolean', at, addedLine, result, 1)
 
-  const effect: InsertProposal['effect'] = {
-    kind: 'insert-boolean',
-    path,
-    key,
-    value: true,
-    beforeDigest: await sha256(bytes),
-    afterDigest: await sha256(changed)
+  /** `at` is where the change is made, and `below` how many lines under it the new text is. */
+  async function propose(
+    kind: BooleanEffect['kind'],
+    at: number,
+    addedLine: string,
+    result: string,
+    below = 0
+  ): Promise<{ proposal: InsertProposal; result?: string }> {
+    const before = kind === 'replace-boolean' ? false : 'absent'
+    const unchanged = before === false ? 'contrary' : 'absent'
+    const after = (JSON.parse(uncomment(result).json) as Record<string, Record<string, unknown>>)[parentName]
+    if (after?.[name] !== true) return { proposal: stop(unchanged, 'unsupported-layout') }
+    // The changed file has to stay one that can be read again.
+    const changed = new TextEncoder().encode(result)
+    if (changed.byteLength > maxBytes) return { proposal: stop(unchanged, 'too-large') }
+
+    const effect: BooleanEffect = {
+      kind,
+      path,
+      key,
+      value: true,
+      beforeDigest: await sha256(bytes),
+      afterDigest: await sha256(changed)
+    }
+    await operationId(effect) // rejects an unsafe path
+    const preview: InsertPreview = {
+      path,
+      key,
+      // Counted as editors and TypeScript count: a lone CR ends a line too.
+      line: text.slice(0, at).split(/\r\n|[\r\n\u2028\u2029]/u).length + below,
+      before,
+      after: true,
+      addedLine,
+      risk: insertRisk
+    }
+    // Either way the protection is not there yet, and a change can put it there.
+    return { proposal: { state: 'absent', editable: true, blocker: null, effect, preview }, result }
   }
-  await operationId(effect) // rejects an unsafe path
-  const preview: InsertPreview = {
-    path,
-    key,
-    // Counted as editors and TypeScript count: a lone CR ends a line too.
-    line: text.slice(0, at).split(/\r\n|[\r\n\u2028\u2029]/u).length + 1,
-    before: 'absent',
-    after: true,
-    addedLine,
-    risk: insertRisk
-  }
-  return { proposal: { state: 'absent', editable: true, blocker: null, effect, preview }, result }
 }

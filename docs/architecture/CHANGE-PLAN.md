@@ -7,6 +7,9 @@ proposal: it is not consent. Applying one is described in [safe apply](SAFE-APPL
 - **Operations:** insert one absent boolean (`compilerOptions.strict` or
   `angularCompilerOptions.strictTemplates`) as one new line in a JSON file, comments kept, or create one guidance
   document from a fixed template. Anything else is manual work.
+- **Replacement:** from TypeScript 6 and Angular 22, where these settings are on when not written, a written
+  `false` can be replaced by `true`, changing that word alone. On earlier releases a written `false` stays a
+  decision someone made, and is preserved. See [ADR-031](../adr/DECISION-REGISTER.md).
 - **Envelope:** `urn:eft:change-plan` 1.0.0, bound to the baseline, policy, EFT version and
   projects. `semanticId` covers the content and `digest` the whole document. Neither is a signature.
 - **Preview:** one per operation, holding only fixed text, position and risk.
