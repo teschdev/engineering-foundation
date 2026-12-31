@@ -115,6 +115,24 @@ describe('a configuration two applications use', () => {
     ])
       expect(await changes(workspace(files))).toEqual([])
   })
+  test('stays with a person when a user of the file may not have been seen', async () => {
+    const child = '{ "extends": "../../tsconfig.json" }'
+    for (const files of [
+      { 'tools/build/tsconfig.json': child },
+      { 'libs/coverage/tsconfig.json': child },
+      { 'libs/my lib/tsconfig.json': child },
+      { 'libs/c/package.json': '{"name":"c"}', 'libs/c/tsconfig.json': '{ "extends": "w/tsconfig.json" }' }
+    ])
+      expect(await changes(workspace(files)), Object.keys(files)[0]).toEqual([])
+  })
+  test('names a project that uses the root file and has another configuration below it', async () => {
+    const files = {
+      'libs/c/package.json': '{"name":"c","devDependencies":{"typescript":"5.9.3"}}',
+      'libs/c/x.ts': 'export {}\n',
+      'libs/c/cypress/tsconfig.json': '{}'
+    }
+    expect((await changes(workspace(files)))[0]?.[1]).toContain('libs/c')
+  })
   test('is left alone by an application with a configuration that does not inherit it', async () => {
     const files = { 'projects/a/tsconfig.app.json': '{}', 'projects/b/tsconfig.app.json': '{}' }
     expect(await changes(workspace(files))).toEqual([])

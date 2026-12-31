@@ -140,6 +140,22 @@ function covers(data: Inventory, path: string, inherits: (file: string) => boole
   })
 }
 
+/** Whether a configuration names a package of this repository as its base, which makes it a user unseen. */
+function extendsOwnPackage(data: Inventory): boolean {
+  const own = [...data.files].flatMap(([path, content]) =>
+    /(^|\/)package\.json$/u.test(path) && !path.includes('node_modules/') && typeof content['name'] === 'string'
+      ? [content['name']]
+      : []
+  )
+  return [...data.originals.keys()].some((path) => {
+    const declared = data.files.get(path)?.['extends']
+    const refs: unknown[] = Array.isArray(declared) ? declared : [declared]
+    return refs.some(
+      (ref) => typeof ref === 'string' && own.some((name) => ref === name || ref.startsWith(name + '/'))
+    )
+  })
+}
+
 /** One evaluation per file, so repeated and shared bases cost nothing more. */
 function evaluator(
   data: Inventory,
@@ -211,7 +227,7 @@ async function propose(
       path === 'tsconfig.json' &&
       (p.technologies.some((t) => t.id === 'typescript' || t.id === 'angular') ||
         [...data.texts.keys()].some((f) => f.startsWith(p.relativePath + '/') && /\.[cm]?tsx?$/u.test(f))) &&
-      ![...data.originals.keys()].some((config) => config.startsWith(p.relativePath + '/'))
+      !data.originals.has(join(p.relativePath, 'tsconfig.json'))
   )
   const users = new Set<Project['id']>(borrowed.map((p) => p.id))
   let stranger = false
@@ -232,6 +248,8 @@ async function propose(
       const has = used.technologies.some((t) => t.id === setting.technology)
       return has ? absence(used, setting.technology) === left : setting.technology === 'angular'
     })
+  // A change that reaches beyond the project needs the whole repository to have been seen.
+  if ((path !== own || others.length) && (data.unseen.size || extendsOwnPackage(data))) return unknown
   const shared = stranger || (others.length > 0 && !known)
   const usedBy =
     others.length && known
