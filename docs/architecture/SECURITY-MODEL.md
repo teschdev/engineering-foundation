@@ -163,6 +163,11 @@ distributions that restrict user namespaces, and arm64.
 The product owner approved running the build isolated, and installing bubblewrap after a yes, on
 2026-12-30, after rejecting a build without isolation.
 
+## Writing in the repository
+
+Designed in M19 and not implemented: [the threats and controls](WRITING.md#threats) of writing and installing
+in a real repository. What runs today is [safe apply](SAFE-APPLY.md).
+
 ## Physical read protocol
 
 Reject symbolic root components including those before parent traversal.
