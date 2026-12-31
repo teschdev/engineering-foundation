@@ -163,8 +163,9 @@ async function state(looked: Looked, target: Target): Promise<State> {
 }
 
 /**
- * A file EFT created is removed only while it holds what EFT wrote, or the beginning of it when
- * the record shows the creation as unfinished.
+ * A file EFT created is removed only while it holds what EFT wrote. When the record does not say
+ * the creation finished, the file also has to still be the one EFT linked there: a file of the
+ * same content that a person made is left.
  */
 async function created(looked: Looked, target: Target): Promise<State> {
   const { operation, stored } = looked
@@ -175,9 +176,8 @@ async function created(looked: Looked, target: Target): Promise<State> {
   // Not there: nothing was created, or it is already gone.
   if (!target.has(nameOf(operation.path))) return { found: 'original' }
   const bytes = target.read()
-  if (same(intended, bytes)) return { found: 'created', bytes }
-  if (open.includes(operation.state) && same(intended.subarray(0, bytes.length), bytes))
-    return { found: 'partial', bytes }
+  if (same(intended, bytes) && (operation.state === 'completed' || target.own()))
+    return { found: 'created', bytes }
   if (operation.state === 'completed') throw Error('altered-since')
   return { found: 'altered' }
 }
@@ -329,6 +329,8 @@ export async function restore(
       }
       return { path, state: result, reason, replaced, recorded, locked: close() }
     }
+    // What an interrupted creation left beside the file is cleared with the file it was for.
+    if (operation.created) target.settle((await stored.intended(operation.id)) ?? undefined)
     if (found === 'altered' || found === 'untouched') return finish('left-as-is', null, false)
     if (found === 'original') return finish('restored', null, false)
     // A created file is put back by removing it.

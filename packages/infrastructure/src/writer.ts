@@ -7,6 +7,7 @@ import {
   fstatSync,
   fsyncSync,
   ftruncateSync,
+  linkSync,
   lstatSync,
   openSync,
   readFileSync,
@@ -32,10 +33,16 @@ export interface Target {
   /** `at` is called between steps. What it throws stands for the process stopping there. */
   replace(expected: Uint8Array, next: Uint8Array, at?: (step: Step) => void): Outcome
   /**
-   * Puts content where there is no file, without overwriting. A new file of the project is
-   * `shared`, with the usual mode; one brought back is readable by its owner alone.
+   * Puts content where there is no file, without overwriting: it is written beside and then
+   * linked to the name, so the file is whole or absent. A new file of the project is `shared`,
+   * with the usual mode, and keeps the second name until `settle`; one brought back is readable
+   * by its owner alone.
    */
   create(content: Uint8Array, at?: (step: Step) => void, shared?: boolean): 'created' | 'occupied'
+  /** Whether the file is the one a creation of EFT linked there and has not settled. */
+  own(): boolean
+  /** Drops the second name of a created file, or what an interrupted creation of `content` left. */
+  settle(content?: Uint8Array): void
   /** Removes the file only while it holds `expected`. */
   discard(expected: Uint8Array, at?: (step: Step) => void): 'removed' | 'changed'
   /** Whether a name beside the target exists, asked of the folder that was opened. */
@@ -131,6 +138,7 @@ export function openTarget(root: string, path: string, anchor: string): Target {
   if (!name || [...parts, name].some((part) => part === '' || part === '.' || part === '..'))
     throw Error('unsafe-target')
   const lock = `${name}.eft-lock`
+  const beside = `${name}.eft-new`
   let parent: number
   try {
     const opened = walk(root, parts)
@@ -172,11 +180,31 @@ export function openTarget(root: string, path: string, anchor: string): Target {
     readonly gid: number
     readonly mode: number
   }
+  /** Whether the name and the one beside it are one file, which only a creation here leaves. */
+  function own(): boolean {
+    const [at, second] = [name, beside].map((file) => {
+      try {
+        return lstatSync(within(file), { bigint: true })
+      } catch (error) {
+        if (code(error) === 'ENOENT') return null
+        throw error
+      }
+    })
+    return !!at && !!second && at.isFile() && at.dev === second.dev && at.ino === second.ino
+  }
+  function settle(content?: Uint8Array): void {
+    if (own()) remove(beside)
+    else if (content && has(beside)) {
+      const found = readFileSync(within(beside))
+      // Only the beginning of what was being created, or all of it, is ours to delete.
+      if (Buffer.from(content.subarray(0, found.length)).equals(found)) remove(beside)
+    }
+  }
   /** A plain file of this user with one name: writing into it reaches nothing else. */
   function sound(found: Found): void {
     if (
       !found.isFile() ||
-      found.nlink !== 1 ||
+      (found.nlink !== 1 && !(found.nlink === 2 && own())) ||
       found.uid !== process.getuid?.() ||
       found.gid !== process.getgid?.() ||
       !(found.mode & 0o200)
@@ -231,12 +259,18 @@ export function openTarget(root: string, path: string, anchor: string): Target {
       }
     },
     create(bytes, at = (): void => {}, shared = false): 'created' | 'occupied' {
+      if (has(name)) return 'occupied'
+      // A file made in such a folder takes its group, and could then never be written or removed.
+      const folder = fstatSync(parent)
+      if (shared && folder.mode & 0o2000 && folder.gid !== process.getgid?.()) throw Error('unsafe-target')
+      // A file brought back is written in place, where an interrupted write is recognized. A new
+      // one is written beside: the mask of the person applies to it, as to any file they create.
       let handle: number
       try {
-        // The mask of the person applies to a shared file, as to any file they create.
-        handle = openSync(within(name), 'wx', shared ? 0o644 : 0o600)
+        handle = openSync(within(shared ? beside : name), 'wx', shared ? 0o644 : 0o600)
       } catch (error) {
-        if (code(error) !== 'EEXIST') throw error
+        if (code(error) !== 'EEXIST') throw Error('unsafe-target', { cause: error })
+        if (shared) throw Error('leftover-file', { cause: error })
         return 'occupied'
       }
       try {
@@ -246,14 +280,25 @@ export function openTarget(root: string, path: string, anchor: string): Target {
       } finally {
         closeSync(handle)
       }
+      if (shared)
+        try {
+          linkSync(within(beside), within(name))
+        } catch (error) {
+          if (code(error) !== 'EEXIST') throw error
+          remove(beside)
+          return 'occupied'
+        }
       fsyncSync(parent)
       return 'created'
     },
+    own,
+    settle,
     discard(expected, at = (): void => {}): 'removed' | 'changed' {
       if (!Buffer.from(inspect()).equals(expected)) return 'changed'
       at('ready')
       // Asked again at the last moment. A save in between these two calls would be lost.
       if (!Buffer.from(inspect()).equals(expected)) return 'changed'
+      settle()
       unlinkSync(within(name))
       fsyncSync(parent)
       return 'removed'

@@ -68,6 +68,7 @@ const reasons: Record<string, string> = {
   'journal-inside-repository': 'The record folder is inside a Git repository. Choose one outside any.',
   'unsupported-platform': 'Writing is only supported on Linux.',
   'unsupported-filesystem': 'Writing is only supported on ext4.',
+  'leftover-file': 'A file ending in .eft-new is left from an earlier creation. Run restore, or delete it.',
   'destination-exists': 'A file EFT would create is already there.',
   'mount-inside-project': 'A directory is mounted inside the project.',
   'unresolved-attempt': 'An earlier attempt on this project is unresolved. Run restore to settle it.',

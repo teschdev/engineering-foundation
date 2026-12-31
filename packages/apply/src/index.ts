@@ -206,7 +206,9 @@ export async function applyPlan(request: ApplyRequest, services: ApplyServices):
       if (!mark(id, state)) {
         stopped = true
         reason ??= 'record-failed'
-      }
+      } else if (before === null && state === 'completed')
+        // The record now says it was created, so the proof of it is not needed any more.
+        target.settle()
       report.push({ id, path, state, reason, written })
     }
     attempt.keepNote()

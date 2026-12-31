@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: MPL-2.0
 import {
   existsSync,
+  linkSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   rmSync,
   statSync,
@@ -123,6 +125,7 @@ describe.skipIf(!supported)('creating a file', () => {
     expect(readFileSync(at(root), 'utf8')).toBe(written)
     // A file of the project like any other, not one only its owner reads.
     expect(statSync(at(root)).mode & 0o777).toBe(0o644 & ~process.umask())
+    expect([statSync(at(root)).nlink, existsSync(at(root) + '.eft-new')]).toEqual([1, false])
     const verified = await verify(
       { root, journal, eftVersion: '1.0.0' },
       { baselines: createBaselines(domain) }
@@ -164,21 +167,44 @@ describe.skipIf(!supported)('creating a file', () => {
     expect(readFileSync(at(root), 'utf8')).toBe(written + 'mine\n')
   })
 
-  for (const stop of ['ready', 'partial'] as const)
-    test(`removes what was left by a stop at "${stop}"`, async () => {
+  for (const stop of ['ready', 'partial', 'written'] as const)
+    test(`leaves no file, and nothing beside it after restore, when stopped at "${stop}"`, async () => {
       const { root, journal, apply } = await ready()
       const report = await apply((step) => {
         if (step === stop) throw Error('stopped')
       })
       expect(report.operations).toMatchObject([{ state: 'indeterminate' }])
-      const left = readFileSync(at(root), 'utf8')
-      expect(written.startsWith(left)).toBe(true)
-      expect(left).not.toBe(written)
-      rmSync(at(root) + '.eft-lock')
-      expect(await undo(root, journal)).toEqual({ found: 'partial', state: 'restored' })
+      // Whole or absent: it is written beside and linked to the name only when complete.
       expect(existsSync(at(root))).toBe(false)
+      rmSync(at(root) + '.eft-lock')
+      expect(await undo(root, journal)).toEqual({ found: 'original', state: 'restored' })
+      expect(existsSync(at(root) + '.eft-new')).toBe(false)
       expect(openJournal(journal, root).unresolved()).toEqual([])
     })
+
+  test('keeps a file a person made after a creation that stopped, whatever it holds', async () => {
+    for (const content of ['', written.slice(0, 5), written]) {
+      const { root, journal, apply } = await ready()
+      await apply((step) => {
+        if (step === 'ready') throw Error('stopped')
+      })
+      rmSync(at(root) + '.eft-lock')
+      writeFileSync(at(root), content)
+      expect((await undo(root, journal)).found).toBe('altered')
+      expect(readFileSync(at(root), 'utf8')).toBe(content)
+    }
+  })
+
+  test('removes a file it linked but never recorded as created', async () => {
+    const { root, journal, apply } = await ready()
+    const { attempt } = await apply()
+    // As a process that died between the link and the record would leave it.
+    linkSync(at(root), at(root) + '.eft-new')
+    for (const name of readdirSync(join(journal, attempt)).filter((n) => n.startsWith('event-')).slice(1))
+      rmSync(join(journal, attempt, name))
+    expect(await undo(root, journal)).toEqual({ found: 'created', state: 'restored' })
+    expect([existsSync(at(root)), existsSync(at(root) + '.eft-new')]).toEqual([false, false])
+  })
 
   test('does not remove a file that changed between the question and the removal', async () => {
     const { root, journal, apply } = await ready()
