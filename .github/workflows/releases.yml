@@ -1,0 +1,26 @@
+# SPDX-License-Identifier: MPL-2.0
+# Fails when a release EFT does not cover appears. It runs on a schedule, so a new release
+# does not block unrelated pull requests.
+name: Releases
+on:
+  schedule:
+    - cron: '41 7 * * 2'
+  workflow_dispatch:
+  pull_request:
+    paths: [scripts/releases.mts, packages/assessment/src/releases.ts, .github/workflows/releases.yml]
+permissions:
+  contents: read
+jobs:
+  covered:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - run: corepack pnpm install --frozen-lockfile --ignore-scripts
+      - run: node scripts/releases.mts

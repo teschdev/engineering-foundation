@@ -73,6 +73,7 @@ See it catch a template error in an [Angular project](SAFE-APPLY-ANGULAR.md).
 
 ## What it does not do yet
 
-Only `strict` (TypeScript 5) and `strictTemplates` (Angular 17 to 21) are applied. Other findings
+Only `strict` (TypeScript 5 and 6) and `strictTemplates` (Angular 17 to 22) are applied. From TypeScript 6
+and Angular 22 both are on by default, so only a written `false` is changed. Other findings
 are listed for you. See [safe apply](architecture/SAFE-APPLY.md) for the limits, and
 [contributing](../CONTRIBUTING.md) to add a framework.
