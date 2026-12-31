@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 import { execFile } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
@@ -159,7 +159,7 @@ describe.skipIf(!runs)('installing', { timeout: 180_000 }, () => {
     registry.asked.length = 0
     const blocked = session(() => 'no')
     await run(['restore', root, '--record', journal], blocked.io)
-    expect(blocked.text()).toContain('still loads it')
+    expect(blocked.text()).toContain('Not available: package.json. An ESLint configuration beside it still loads it')
     for (let turn = 0; turn < 3; turn++) {
       const undo = session(yes)
       expect(await run(['restore', root, '--record', journal], undo.io), undo.text()).toBe(0)
@@ -296,6 +296,34 @@ describe.skipIf(!runs)('installing', { timeout: 180_000 }, () => {
     expect(installed(root, plugin)).toBe(accepted)
     expect(existsSync(join(root, 'eslint.eft.mjs'))).toBe(accepted)
     expect(answer.text().includes('Not applied, and so not met:')).toBe(!accepted)
+  })
+
+  test('installs nothing when a file of the unit cannot be written', async () => {
+    const root = await project()
+    // A file its owner cannot write, which is read and planned all the same.
+    chmodSync(join(root, 'eslint.config.mjs'), 0o444)
+    const before = files(root)
+    const answer = session(yes)
+    expect(await run(['apply', root, '--record', record()], answer.io), answer.text()).toBe(1)
+    expect(answer.questions).toEqual([])
+    expect(registry.asked).toEqual([])
+    expect(files(root)).toEqual(before)
+  })
+
+  test('does not say nothing changed when the files fail after installing', async () => {
+    const root = await project()
+    const installer: Installer = {
+      unavailable: () => null,
+      npm: async (call) => {
+        const answer = await runNpm(call)
+        if (!call.network) chmodSync(join(root, 'eslint.config.mjs'), 0o444)
+        return answer
+      }
+    }
+    const answer = session(yes, installer)
+    expect(await run(['apply', root, '--record', record()], answer.io), answer.text()).toBe(3)
+    expect(answer.text()).toContain('The package is installed and the files were not written')
+    expect(answer.text()).not.toContain('nothing was changed')
   })
 
   test('clean deletes the packages with the record', async () => {

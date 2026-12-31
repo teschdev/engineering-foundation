@@ -213,6 +213,24 @@ export async function prepareInstall(
   }
 }
 
+/**
+ * That the files a unit writes after installing can be written: found out before anything is
+ * installed. It changes nothing but the lock it takes and gives back.
+ */
+export function checkWritable(root: string, files: readonly { path: string; exists: boolean }[]): void {
+  checkFilesystem(root)
+  const anchor = rootIdentity(root)
+  for (const { path, exists } of files) {
+    const target = openTarget(root, path, anchor)
+    try {
+      if (exists) target.read()
+      else if (target.has(path.slice(path.lastIndexOf('/') + 1))) throw Error('destination-exists')
+    } finally {
+      target.close(false)
+    }
+  }
+}
+
 /** A resolution the person did not accept. */
 export function discardInstall(record: string, resolution: Resolution): void {
   if (made.delete(resolution)) removeStore(record, resolution.store)
