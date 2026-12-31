@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-import { local, relative, record, type Observer, type View } from '@eft/adapter-repository'
+import { local, relative, record, type Observer, type View, onRelease } from '@eft/adapter-repository'
 
 function ordered(value: unknown): unknown[] {
   const data = record(value)
@@ -53,9 +53,18 @@ interface TemplateConfig {
   options: ReadonlyMap<string, { value: unknown; source: string }>
   issues: readonly string[]
 }
-export function templates(configs: readonly TemplateConfig[], out: Observer): void {
+/** From Angular 22, templates are checked strictly when nothing says otherwise. */
+export function strictByDefault(view: View): (path: string) => boolean {
+  return (path) => onRelease(view, path, 'angular', /^22\.\d+\.\d+$/)
+}
+export function templates(
+  configs: readonly TemplateConfig[],
+  out: Observer,
+  onByDefault: (path: string) => boolean = () => false
+): void {
   for (const cfg of configs) {
-    if (!cfg.options.has('strictTemplates')) out.limit('template-strictness-unspecified')
+    const stated = cfg.options.has('strictTemplates') || onByDefault(cfg.path)
+    if (!stated) out.limit('template-strictness-unspecified')
     if (cfg.issues.length) {
       out.limit('template-inheritance-incomplete')
       continue
@@ -82,8 +91,19 @@ export function templates(configs: readonly TemplateConfig[], out: Observer): vo
       )
       if (key === 'strictTemplates') out.control('present', 'verified')
     }
+    if (stated && !cfg.options.has('strictTemplates')) {
+      out.fact(
+        cfg.path,
+        'effective-template-option',
+        { key: 'strictTemplates', value: true, origin: cfg.path, byDefault: true },
+        'static-analysis',
+        'angularCompilerOptions.strictTemplates'
+      )
+      out.control('present', 'verified')
+    }
   }
-  if (!configs.some((c) => c.options.has('strictTemplates'))) out.limit('template-strictness-unspecified')
+  if (!configs.some((c) => c.options.has('strictTemplates') || onByDefault(c.path)))
+    out.limit('template-strictness-unspecified')
 }
 
 // Match complete executor IDs only. A shared workspace dependency cannot identify an app.

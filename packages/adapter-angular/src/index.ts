@@ -36,4 +36,4 @@ export function angularProjects(config: Record<string, unknown>, issues: Set<str
   return result
 }
 export { compatibility } from './compatibility.js'
-export { configPaths, templates, targets, hasAngularExecutor } from './targets.js'
+export { configPaths, templates, strictByDefault, targets, hasAngularExecutor } from './targets.js'

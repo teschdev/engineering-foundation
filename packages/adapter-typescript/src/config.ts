@@ -44,7 +44,7 @@ export function resolveConfig(
       version?.installedVersion.state === 'known' ? version.installedVersion : version?.resolvedVersion
     if (
       Array.isArray(bases) &&
-      (section !== 'compilerOptions' || known?.state !== 'known' || !/^5\.\d+\.\d+$/.test(known.value))
+      (section !== 'compilerOptions' || known?.state !== 'known' || !/^(?:5\.\d+|6\.0)\.\d+$/.test(known.value))
     ) {
       issues.add('unsupported-multiple-bases')
     } else if (bases !== undefined) {

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-import { local, relative, record, type Observer, type View } from '@eft/adapter-repository'
+import { local, onRelease, relative, record, type Observer, type View } from '@eft/adapter-repository'
 import { resolveConfig, type Config } from './config.js'
 
 export function configurations(
@@ -43,7 +43,7 @@ export function configurations(
 export function strictness(view: View, out: Observer, targets: readonly string[]): void {
   const version = view.technologies.find((t) => t.id === 'typescript')
   const ts = version?.installedVersion.state === 'known' ? version.installedVersion : version?.resolvedVersion
-  if (ts?.state === 'known' && !/^5\.[0-9]\.\d+$/.test(ts.value)) {
+  if (ts?.state === 'known' && !/^(?:5\.\d|6\.0)\.\d+$/.test(ts.value)) {
     out.limit('unsupported-typescript-version')
     return
   }
@@ -57,10 +57,13 @@ export function strictness(view: View, out: Observer, targets: readonly string[]
     'noImplicitThis',
     'useUnknownInCatchVariables'
   ]
-  if (ts?.state === 'known' && /^5\.[6-9]\./.test(ts.value)) keys.push('strictBuiltinIteratorReturn')
+  if (ts?.state === 'known' && /^(?:5\.[6-9]|6)\./.test(ts.value)) keys.push('strictBuiltinIteratorReturn')
   const checked = [...keys, 'exactOptionalPropertyTypes']
   for (const cfg of configurations(view, out, false, targets)) {
-    const group = cfg.options.get('strict')
+    // From TypeScript 6, `strict` is on when nothing says otherwise.
+    const onByDefault = onRelease(view, cfg.path, 'typescript', /^6\.0\.\d+$/)
+    const written = cfg.options.get('strict')
+    const group = written ?? (onByDefault ? { value: true, source: cfg.path } : undefined)
     if (
       cfg.issues.length ||
       checked.some((k) => cfg.options.has(k) && typeof cfg.options.get(k)?.value !== 'boolean')
@@ -91,7 +94,7 @@ export function strictness(view: View, out: Observer, targets: readonly string[]
       }
       continue
     }
-    if (!keys.some((k) => cfg.options.has(k))) {
+    if (!onByDefault && !keys.some((k) => cfg.options.has(k))) {
       out.limit('strictness-unspecified')
       continue
     }
@@ -110,6 +113,7 @@ export function strictness(view: View, out: Observer, targets: readonly string[]
           value,
           origin: option.source,
           fromGroup: !direct,
+          ...(!direct && !written ? { byDefault: true } : {}),
           ...(initialization && nullOption ? { nullChecksOrigin: nullOption.source } : {})
         },
         'static-analysis',
