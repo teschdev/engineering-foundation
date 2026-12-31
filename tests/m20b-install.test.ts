@@ -82,7 +82,8 @@ describe.skipIf(!runs)('installing', { timeout: 180_000 }, () => {
     await promisify(execFile)(
       process.execPath,
       [join(findNpm()!.directory, 'bin', 'npm-cli.js'), 'install', '--ignore-scripts', '--no-audit', '--no-fund', `--cache=${temporary()}`],
-      { cwd: root }
+      // The settings pnpm puts in the environment of a test would win over the file of the project.
+      { cwd: root, env: { PATH: process.env['PATH'], HOME: temporary() } }
     )
     registry.asked.length = 0
     return root
