@@ -123,6 +123,11 @@ describe('what an installation changes', () => {
   ])('is refused: %s', (reason, after) => {
     expect(refuseChanges(packages, after, registries)).toBe(reason)
   })
+  test('a package said to be inside another still has its address checked', () => {
+    const hidden = { version: '2.0.0', dev: true, inBundle: true, resolved: 'git+ssh://git@x/c.git' }
+    expect(refuseProject(state({ packages: { ...packages, 'node_modules/b': hidden } }))).toBe('outside-registry')
+    expect(refuseChanges(packages, { ...added, 'node_modules/c': hidden }, registries)).toBe('outside-registry')
+  })
   test('production packages may move, keeping their versions', () => {
     const moved: Locked = { ...added }
     delete (moved as Record<string, unknown>)['node_modules/a']

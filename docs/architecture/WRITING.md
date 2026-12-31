@@ -1,9 +1,9 @@
 <!-- SPDX-License-Identifier: CC-BY-4.0 -->
 # Writing in a repository (M19 design)
 
-**Status: accepted design, built in two steps.** M20A builds writing in the real project, creating and editing
-files, undo and shared configuration. Installation waits for M20B. [Safe apply](SAFE-APPLY.md) describes what
-runs today.
+**Status: accepted design, built in two steps.** M20A built writing in the real project, creating and editing
+files, undo and shared configuration. M20B built installation and the offer of a missing tool.
+[Safe apply](SAFE-APPLY.md) describes what runs today.
 
 ## What the Product Owner decided
 
@@ -109,7 +109,7 @@ absence is checked again just before npm starts. Only
 `npm ci` is not used: it deletes `node_modules` and leaves existing packages without the results of their own
 install scripts. A package that needs an install script to work cannot be part of a unit.
 
-This sandbox does not exist yet: the compilation check has no network, no npm and no system certificates. With
+This is a sandbox of its own: the compilation check has no network and no npm. With
 network, a sandbox also reaches services on this machine, local sockets and cloud metadata addresses. Proxies
 and private certificate authorities are not supported at first. Where the sandbox cannot start, as on Ubuntu
 24.04 without the change it needs, installation is refused.

@@ -12,6 +12,7 @@ import {
 import { openJournal, type OperationState } from '@eft/infrastructure/journal'
 export { removeAttempts, surveyRecord, type Survey } from './clean.js'
 export {
+  checkWritable,
   discardInstall,
   inspectInstall,
   inspectUninstall,

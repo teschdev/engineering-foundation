@@ -135,12 +135,9 @@ export function createStore(record: string, files: ReadonlyMap<string, Uint8Arra
   return store
 }
 
+export const hasStore = (store: Store): boolean =>
+  [store.work, store.cache].every((path) => lstatSync(path, { throwIfNoEntry: false })?.isDirectory())
+
 export function removeStore(record: string, id: string): void {
   rmSync(dirname(storeOf(record, id).work), { recursive: true, force: true })
-}
-
-/** Removes the folders that no record needs any more. */
-export function sweepStores(record: string, keep: ReadonlySet<string>): void {
-  for (const entry of entries(packagesOf(record)))
-    if (storeId.test(entry.name) && !keep.has(entry.name)) removeStore(record, entry.name)
 }

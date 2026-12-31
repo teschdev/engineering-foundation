@@ -18,6 +18,8 @@ export type Refusal =
   | 'registry-unreadable'
   | 'install-script'
   | 'production-changes'
+  | 'unnamed-project'
+  | 'too-large'
 
 export const defaultRegistry = 'https://registry.npmjs.org/'
 type Entry = Readonly<Record<string, unknown>>
@@ -116,6 +118,9 @@ export interface ProjectState {
 
 const named = (url: unknown, registries: readonly string[]): boolean =>
   typeof url === 'string' && [...registries, defaultRegistry].some((base) => url.startsWith(base))
+/** An address is checked wherever there is one. Only a package inside another may have none. */
+const elsewhere = (entry: Entry, registries: readonly string[]): boolean =>
+  entry['resolved'] === undefined ? entry['inBundle'] !== true : !named(entry['resolved'], registries)
 
 /** Why nothing may be installed into the project as it is, or null. */
 export function refuseProject(state: ProjectState): Refusal | null {
@@ -143,8 +148,7 @@ export function refuseProject(state: ProjectState): Refusal | null {
       if (!installed.links.has(location)) return 'not-installed-as-locked'
       continue
     }
-    // A package that only comes with another is named by it.
-    if (entry['inBundle'] !== true && !named(entry['resolved'], registries)) return 'outside-registry'
+    if (elsewhere(entry, registries)) return 'outside-registry'
     const version = installed.packages.get(location)
     // An optional package for another system is not installed.
     if (version === undefined ? entry['optional'] !== true && entry['devOptional'] !== true : version !== entry['version'])
@@ -202,8 +206,7 @@ export function refuseChanges(before: Locked, after: Locked, registries: readonl
     if (to === null) continue
     const entry = after[location]!
     if (entry['hasInstallScript'] === true) return 'install-script'
-    if (entry['link'] !== true && entry['inBundle'] !== true && !named(entry['resolved'], registries))
-      return 'outside-registry'
+    if (entry['link'] !== true && elsewhere(entry, registries)) return 'outside-registry'
   }
   // Nothing may come to point elsewhere without its version changing.
   for (const [location, entry] of Object.entries(after)) {

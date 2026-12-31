@@ -20,10 +20,40 @@ them, and `setup check` builds the applications of `angular.json`.
 
 Every `eslint-disable` comment has to say why. EFT creates `eslint.eft.mjs`, or `eslint.eft.cjs` for a
 CommonJS configuration as Angular generates, and adds to `eslint.config.*` the line that loads it and `...eft,`. It does so only when
-`@eslint-community/eslint-plugin-eslint-comments` is installed, the project does not already name it, and the
-configuration exports an array, `defineConfig(...)` of `eslint/config` or `config(...)` of `typescript-eslint`.
+the configuration does not already name `@eslint-community/eslint-plugin-eslint-comments` and
+exports an array, `defineConfig(...)` of `eslint/config` or `config(...)` of `typescript-eslint`.
 Otherwise it stays with a person. The new file is written beside its name and linked there, so that it is whole
 or absent. EFT does not run ESLint: `verify` says the files hold the rule, not that the linter accepts them.
+
+## Installing the plugin
+
+When the plugin is not installed, the rule comes with it, at a version fixed in EFT, as a development
+dependency of the project or of the root. A first yes allows contacting the registries, which are named. npm
+then resolves on a copy of the manifests and lockfile, in a sandbox. The package changes are shown, and a second
+yes writes `package.json` and `package-lock.json` and installs in a second sandbox, **without a network**, with
+the project as the only folder it can write and `.git` read only. The rules and the line that loads them are
+written only after that, planned again and required to be what was shown.
+
+No install script runs and nothing is fetched from Git. npm is the one beside Node, 11.10 or later, and reads no
+configuration of yours or of the project: only the `registry` lines and `legacy-peer-deps` of the project's
+`.npmrc` are carried over.
+
+EFT does not install, and says why and what to run yourself, when: there is no `package-lock.json` of version 3,
+or it disagrees with the manifests or with `node_modules`; `node_modules` holds links or packages the lockfile
+does not name; packages are patched; the project uses pnpm or Yarn; a dependency comes from Git or outside the
+named registries; the registry needs a credential; a new package needs an install script; a production
+dependency would change version; `package.json` has no name; the lockfile is one npm would write again, or one
+too large for the record. Proxies and private certificate authorities are not supported, so a network
+that inspects HTTPS with its own certificate cannot be installed through.
+
+Without bubblewrap EFT offers to install it, with its own typed answer. After a no, everything that does not
+need it is still applied, and the rule is listed as **not applied**, and so not met.
+
+`restore` takes the installation out in one step, after the files that load the plugin: it puts both files back
+and installs them again without a network, from the packages kept in `<record folder>.packages`, which `clean`
+deletes with the record. It refuses while `node_modules` holds a package added since, which it would remove.
+`node_modules` is not restored byte for byte. `setup verify` reports the files of the
+rule, not the installation.
 
 ## Consent
 

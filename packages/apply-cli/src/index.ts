@@ -9,6 +9,7 @@ import {
   preflight,
   removeAttempts,
   inspectInstall,
+  checkWritable,
   checkRecord,
   restore,
   uninstall,
@@ -88,6 +89,8 @@ const reasons: Record<string, string> = {
   'nothing-to-restore': 'There is nothing left to restore there. Something else may have just done it.',
   'journal-original-mismatch': 'The kept original is not the one recorded. Nothing is written from it.',
   'journal-damaged': 'The record is damaged.',
+  'unnamed-project': 'package.json has no name, and npm would name the lockfile after another folder',
+  'too-large': 'package-lock.json is too large for the record to keep',
   'journal-too-large': 'the files are too large for the record',
   'altered-by-installation': 'npm changed package.json or the lockfile while installing',
   'npm-failed': 'npm did not finish',
@@ -666,7 +669,17 @@ async function apply(command: Command, planner: ChangePlanner, io: Terminal): Pr
   for (const group of installing) {
     // Stops at the first that leaves something a person has to look at.
     if (codes.includes(3)) break
-    const code = await installUnit(command, planner, io, group)
+    // A unit that is the whole plan was just shown.
+    let code: ExitCode
+    try {
+      code = await installUnit(command, planner, io, group, groups.length > 1)
+    } catch (error) {
+      // With nothing changed so far, it is the refusal it looks like.
+      if (codes.every((c) => c === 1)) throw error
+      const reason = error instanceof Error ? error.message : 'unknown'
+      io.out(`Stopped: ${reasons[reason] ?? printable(reason)}. What is listed above as done stays.`)
+      code = 3
+    }
     if (code === 0) applied.add(group)
     codes.push(code)
   }
@@ -748,11 +761,20 @@ async function installUnit(
   command: Command,
   planner: ChangePlanner,
   io: Terminal,
-  group: Unit
+  group: Unit,
+  show: boolean
 ): Promise<ExitCode> {
   const { root, record } = command
   const dependency = dependencyOf(group)!
-  io.out(['', `Needs ${dependency.name}:`, ...group.flatMap((o) => shownChange(o.preview))].join('\n'))
+  if (show)
+    io.out(['', `Needs ${dependency.name}:`, ...group.flatMap((o) => shownChange(o.preview))].join('\n'))
+  // Found out now, so that a package is not installed for files that cannot be written.
+  checkWritable(
+    root,
+    group.flatMap(({ effect }) =>
+      effect.kind === 'add-dependency' ? [] : [{ path: effect.path, exists: effect.kind !== 'create-document' }]
+    )
+  )
   const installer = io.installer ?? sandboxed
   // The one tool of the system that EFT offers to install. A no leaves the rest of the run as it is.
   if (installer.unavailable() === 'bubblewrap-missing' && !('refusal' in inspectInstall(root)))
@@ -769,18 +791,29 @@ async function installUnit(
       return 3
     }
     io.out(`EFT does not install it here: ${why}.`)
-    io.out(`To do it yourself, run this and then apply again:\n    ${byHand(dependency)}`)
+    io.out(
+      answer.reason === 'other-package-manager'
+        ? `To do it yourself, add ${dependency.name}@${dependency.version} as a development dependency with your package manager, and apply again.`
+        : `To do it yourself, run this and then apply again:\n    ${byHand(dependency)}`
+    )
     return 1
   }
   io.out(`installed: ${dependency.name}@${dependency.version}`)
   const rest = group.filter((o) => o.effect.kind !== 'add-dependency').map((o) => o.id)
-  const { plan } = await planner.plan({ root, eftVersion: io.version })
-  if (!rest.every((id) => plan.content.operations.some((o) => o.id === id))) {
-    io.out('The project changed while installing, so the files were not written. Run apply again.')
+  // From here on something has changed, and nothing may say otherwise.
+  const incomplete = (why: string): ExitCode => {
+    io.out(`The package is installed and the files were not written: ${why}. Run apply again, or restore.`)
     return 3
   }
-  const code = await write(command, planner, io, plan, rest)
-  return code === 0 ? 0 : 3
+  try {
+    const { plan } = await planner.plan({ root, eftVersion: io.version })
+    if (!rest.every((id) => plan.content.operations.some((o) => o.id === id)))
+      return incomplete('the project changed while installing')
+    return (await write(command, planner, io, plan, rest)) === 0 ? 0 : 3
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : 'unknown'
+    return incomplete(reasons[reason] ?? printable(reason))
+  }
 }
 
 export async function run(args: readonly string[], io: Terminal): Promise<ExitCode> {

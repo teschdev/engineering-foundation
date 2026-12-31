@@ -86,6 +86,9 @@ For help, see [troubleshooting](architecture/CLI.md#troubleshooting). Report the
   leaves `.git`, `.hg` and `.svn` out of the copy it builds. The notes above describe 0.3.0.
 - A `tsconfig.json` that several applications use, as at the root of an Angular workspace, can be changed when
   all of them are known. The preview names them.
-- **Experimental:** a first ESLint rule, a reason on every `eslint-disable`, added to a flat configuration when
-  the plugin is installed. Unrelated changes are accepted one by one. `setup plan --format json` lists new
+- **Experimental:** a first ESLint rule, a reason on every `eslint-disable`, added to a flat configuration. Unrelated changes are accepted one by one. `setup plan --format json` lists new
   files and added lines under `files`, as schema version 1.2.0.
+- **Experimental:** the plugin of that rule is installed with npm when it is missing, after two typed answers,
+  without install scripts and, once resolved, without a network. `restore` takes it out offline.
+  `setup plan --format json` lists it under `dependencies`, as schema version 1.3.0. Without bubblewrap, `apply`
+  offers to install it, and otherwise lists the rule as not applied.

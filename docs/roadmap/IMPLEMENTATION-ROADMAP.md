@@ -54,7 +54,7 @@ with or without Git; before it, only in a directory marked as a disposable copy.
 |---|---|---|---|
 | M19 Writing design | M18 | Creating and changing files and installing packages, with review and undo, the disposable-copy rule and configuration shared between applications | Design review and decisions recorded |
 | M20 Writer | M19 | The design built | Interruption and recovery proofs, as in M12 |
-| M21 Governance protection | M20 | A CI check against loosening lint, TypeScript, CI, coverage, tests or the recorded baseline, and against an exception with no reason | Each loosening, made on purpose, fails |
+| M21 Governance protection | M20 | A CI check against loosening lint, TypeScript, CI, coverage, tests or the recorded baseline, and against an exception with no reason. The checks also run before the code leaves the machine, in pre-commit and pre-push hooks, offered and accepted like any rule. CI stays, since a hook can be skipped | Each loosening, made on purpose, fails, and a failing check stops the commit or the push |
 | M22 Lint and quality | M21 | Static analysis, type safety, formatting, complexity, size, duplication, unused code and template accessibility, with a ratchet | More violations fail, fewer lower the limit |
 | M23 Architecture rules | M21 | Module boundaries, cycles, dependency direction, encapsulation and side effects, from the layers the project declares | A new import across a limit fails |
 | M24 Tests and verification | M21 | Unit tests and a coverage floor in CI, reproducible build, smoke test, pinned versions, required checks | A broken test or less coverage fails |
