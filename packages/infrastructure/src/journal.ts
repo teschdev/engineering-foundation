@@ -43,6 +43,8 @@ export interface JournalOperation {
   readonly original?: Uint8Array
   readonly beforeDigest?: string
   readonly afterDigest: string
+  /** Said of a file that did not exist: undo removes it, so it is never inferred from what is missing. */
+  readonly created?: boolean
   /** The bytes about to be written, kept so that a write that stopped half way is recognized. */
   readonly intended?: Uint8Array
 }
@@ -55,6 +57,7 @@ export interface Recorded {
   readonly backup: string | null
   /** File in the attempt holding the bytes about to be written. */
   readonly planned: string | null
+  readonly created?: true
 }
 export interface Attempt {
   readonly id: string
@@ -248,7 +251,13 @@ function load(directory: string): { intent: Intent; last: Map<string, OperationS
     !Array.isArray(intent.operations) ||
     !intent.operations.length ||
     typeof intent.planId !== 'string' ||
-    !intent.operations.every((o) => typeof o?.id === 'string' && typeof o.path === 'string')
+    !intent.operations.every(
+      (o) =>
+        typeof o?.id === 'string' &&
+        typeof o.path === 'string' &&
+        // Written as text or as null. A name that was damaged reads as neither.
+        [o.beforeDigest, o.backup].every((v) => v === null || typeof v === 'string')
+    )
   )
     throw Error('journal-damaged')
   const last = new Map<string, OperationState>(intent.operations.map((o) => [o.id, 'pending']))
@@ -546,7 +555,8 @@ export function openJournal(
     },
     async begin(planId, operations, note): Promise<Attempt> {
       // Everything is copied before the first wait, so that the checks hold for what is kept.
-      const wanted = operations.map(({ id, path, original, beforeDigest, afterDigest, intended }) => ({
+      const wanted = operations.map(({ id, path, original, beforeDigest, afterDigest, intended, created }) => ({
+        created,
         id,
         path,
         original: original && new Uint8Array(original),
@@ -574,7 +584,8 @@ export function openJournal(
         beforeDigest: operation.beforeDigest ?? null,
         afterDigest: operation.afterDigest,
         backup: operation.original ? `original-${index}` : null,
-        planned: operation.intended ? `intended-${index}` : null
+        planned: operation.intended ? `intended-${index}` : null,
+        ...(operation.created ? { created: true as const } : {})
       }))
       // No waiting from here on.
       stillOutside()

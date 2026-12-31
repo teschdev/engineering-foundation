@@ -1,6 +1,13 @@
 // SPDX-License-Identifier: MPL-2.0
 import { rederive, type ChangePlanner } from '@eft/assessment'
-import { insertedBytes, type ChangePlan, type Consent, type ConsentDesk } from '@eft/core'
+import {
+  documentTemplates,
+  insertedBytes,
+  type ChangePlan,
+  type Consent,
+  type ConsentDesk,
+  type Preview
+} from '@eft/core'
 import { openJournal, type OperationState } from '@eft/infrastructure/journal'
 export { removeAttempts, surveyRecord, type Survey } from './clean.js'
 import {
@@ -78,11 +85,18 @@ export interface ApplyReport {
 interface Prepared {
   readonly id: string
   readonly path: string
-  readonly before: Uint8Array
+  /** Null for a file that does not exist yet. */
+  readonly before: Uint8Array | null
   readonly after: Uint8Array
-  readonly beforeDigest: string
+  readonly beforeDigest?: string
   readonly afterDigest: string
   readonly target: Target
+}
+
+/** What a new file holds: the template its preview showed, which the plan was checked against. */
+function content(preview: Preview): Uint8Array {
+  if (!('template' in preview)) throw Error('unsupported-operation')
+  return new TextEncoder().encode(documentTemplates[preview.template])
 }
 
 /**
@@ -107,13 +121,19 @@ export async function applyPlan(request: ApplyRequest, services: ApplyServices):
   try {
     // Everything is checked and locked before the first change.
     for (const { id, effect } of operations) {
-      if (effect.kind === 'create-document') throw Error('unsupported-operation')
-      const { path, beforeDigest, afterDigest } = effect
+      const { path } = effect
       const target = openTarget(root, path, anchor)
       try {
-        const before = target.read()
-        const after = await insertedBytes(effect, before)
-        prepared.push({ id, path, before, after, beforeDigest, afterDigest, target })
+        if (effect.kind === 'create-document') {
+          if (target.has(path.slice(path.lastIndexOf('/') + 1))) throw Error('destination-exists')
+          const after = content(fresh.content.operations.find((o) => o.id === id)!.preview)
+          prepared.push({ id, path, before: null, after, afterDigest: effect.contentDigest, target })
+        } else {
+          const { beforeDigest, afterDigest } = effect
+          const before = target.read()
+          const after = await insertedBytes(effect, before)
+          prepared.push({ id, path, before, after, beforeDigest, afterDigest, target })
+        }
       } catch (error) {
         target.close(false)
         throw error
@@ -126,9 +146,8 @@ export async function applyPlan(request: ApplyRequest, services: ApplyServices):
       prepared.map(({ id, path, before, after, beforeDigest, afterDigest }) => ({
         id,
         path,
-        original: before,
+        ...(before ? { original: before, beforeDigest: beforeDigest! } : { created: true }),
         intended: after,
-        beforeDigest,
         afterDigest
       })),
       // What the project looked like before, and what each change was meant to meet.
@@ -157,12 +176,17 @@ export async function applyPlan(request: ApplyRequest, services: ApplyServices):
         try {
           checkFilesystem(root)
           if (!target.inPlace()) throw Error('moved')
-          const outcome = target.replace(before, after, (step) => {
+          const step = (value: Step): void => {
             begun = true
-            at?.(step, path)
-          })
-          written = outcome !== 'changed'
-          if (outcome !== 'replaced') {
+            at?.(value, path)
+          }
+          const outcome = before ? target.replace(before, after, step) : target.create(after, step, true)
+          // Neither a file that changed nor one that appeared was written.
+          written = outcome !== 'changed' && outcome !== 'occupied'
+          if (before === null && outcome === 'occupied') {
+            state = 'failed'
+            reason = outcome
+          } else if (outcome !== 'replaced' && outcome !== 'created') {
             state = outcome === 'changed' ? 'failed' : 'indeterminate'
             reason = outcome
           } else if (target.inPlace()) state = 'completed'
@@ -182,7 +206,9 @@ export async function applyPlan(request: ApplyRequest, services: ApplyServices):
       if (!mark(id, state)) {
         stopped = true
         reason ??= 'record-failed'
-      }
+      } else if (before === null && state === 'completed')
+        // The record now says it was created, so the proof of it is not needed any more.
+        target.settle()
       report.push({ id, path, state, reason, written })
     }
     attempt.keepNote()

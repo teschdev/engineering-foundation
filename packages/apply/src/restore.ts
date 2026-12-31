@@ -149,7 +149,8 @@ async function state(looked: Looked, target: Target): Promise<State> {
     if (await holdsHalfWritten(looked, target)) throw Error('restore-the-change-first')
     return { found: 'untouched' }
   }
-  if (!published.includes(operation.state) || !operation.beforeDigest) throw Error('nothing-to-restore')
+  if (!published.includes(operation.state)) throw Error('nothing-to-restore')
+  if (!operation.beforeDigest) return created(looked, target)
   if (!target.has(nameOf(operation.path))) return { found: 'missing' }
   const bytes = target.read()
   const current = await digest(bytes)
@@ -157,6 +158,26 @@ async function state(looked: Looked, target: Target): Promise<State> {
   if (current === operation.afterDigest) return { found: 'applied', bytes }
   if (await interrupted(looked, bytes)) return { found: 'partial', bytes }
   // Someone else's work. A finished attempt needs nothing; an open one can only be let go.
+  if (operation.state === 'completed') throw Error('altered-since')
+  return { found: 'altered' }
+}
+
+/**
+ * A file EFT created is removed only while it holds what EFT wrote. When the record does not say
+ * the creation finished, the file also has to still be the one EFT linked there: a file of the
+ * same content that a person made is left.
+ */
+async function created(looked: Looked, target: Target): Promise<State> {
+  const { operation, stored } = looked
+  // Only a record that says so, and still holds what was written, lets a file be removed.
+  const intended = operation.created === true ? await stored.intended(operation.id) : null
+  if (!intended || operation.beforeDigest !== null || operation.backup !== null)
+    throw Error('nothing-to-restore')
+  // Not there: nothing was created, or it is already gone.
+  if (!target.has(nameOf(operation.path))) return { found: 'original' }
+  const bytes = target.read()
+  if (same(intended, bytes) && (operation.state === 'completed' || target.own()))
+    return { found: 'created', bytes }
   if (operation.state === 'completed') throw Error('altered-since')
   return { found: 'altered' }
 }
@@ -221,7 +242,7 @@ export async function listRestorable(root: string, record: string): Promise<List
     }
   }
   const writes = (entry: Restorable): number =>
-    Number(entry.found === 'applied' || entry.found === 'partial' || entry.found === 'missing')
+    Number(['applied', 'partial', 'missing', 'created'].includes(entry.found ?? ''))
   const stuck = journal.unresolved().filter(({ attempt }) => {
     try {
       journal.open(attempt)
@@ -308,11 +329,14 @@ export async function restore(
       }
       return { path, state: result, reason, replaced, recorded, locked: close() }
     }
+    // What an interrupted creation left beside the file is cleared with the file it was for.
+    if (operation.created) target.settle((await stored.intended(operation.id)) ?? undefined)
     if (found === 'altered' || found === 'untouched') return finish('left-as-is', null, false)
     if (found === 'original') return finish('restored', null, false)
-    const original = await stored.original(operation.id)
+    // A created file is put back by removing it.
+    const original = operation.beforeDigest ? await stored.original(operation.id) : null
     const current = found === 'missing' ? undefined : bytes
-    const wanted = operation.beforeDigest!
+    const wanted = operation.beforeDigest ?? 'absent'
     // The restoration is an attempt like any other, recorded before it changes anything.
     const attempt = await journal.begin('restore:' + subject.attempt, [
       {
@@ -334,7 +358,12 @@ export async function restore(
       attempt.mark(operation.id, 'prepared')
       checkFilesystem(subject.root)
       if (!target.inPlace()) throw Error('moved')
-      if (current) {
+      if (original === null) {
+        const outcome = target.discard(current!, step)
+        replaced = outcome === 'removed'
+        result = outcome === 'removed' ? 'restored' : 'failed'
+        reason = outcome === 'removed' ? null : outcome
+      } else if (current) {
         const outcome = target.replace(current, original, step)
         replaced = outcome !== 'changed'
         if (outcome === 'replaced') result = 'restored'
