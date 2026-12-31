@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 import { createHash } from 'node:crypto'
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync, mkdirSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, test } from 'vitest'
@@ -40,7 +40,10 @@ function copy(marked = true): string {
     JSON.stringify({ lockfileVersion: 3, packages: { 'node_modules/typescript': { version: '5.9.3' } } })
   )
   writeFileSync(join(root, 'tsconfig.json'), before)
-  if (marked) writeFileSync(join(root, '.eft-disposable-copy'), '')
+  if (marked) {
+    mkdirSync(join(root, '.git'), { recursive: true })
+    writeFileSync(join(root, '.git/HEAD'), 'ref: refs/heads/main\n')
+  }
   return root
 }
 
@@ -143,7 +146,7 @@ describe('check asks before running anything', () => {
     }
   })
 
-  test('a directory that is not marked as disposable is refused', async () => {
+  test('a directory outside a Git repository is refused', async () => {
     const made = fake(['passed'])
     expect(await check(copy(false), record(), session(made.builder, ['check']).io)).toBe(1)
     expect(made.builds).toEqual([])

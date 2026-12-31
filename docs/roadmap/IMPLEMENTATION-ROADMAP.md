@@ -47,8 +47,8 @@ installed and recommends rules, and whoever answers for the application accepts 
 exists is recorded and only improves. An exception needs a written reason, for a reviewer to accept. EFT
 writes in a repository with uncommitted changes too, and shows its own differences. What has no
 deterministic check is reported as not verifiable. Angular and TypeScript come first. Packages are installed
-only after a yes and without install scripts, a change to ADR-029 that M19 records. Today EFT writes only in
-a directory marked as a disposable copy.
+only after a yes and without install scripts, a change to ADR-029 that M19 records. Since M20A EFT writes
+inside a Git repository; before it, only in a directory marked as a disposable copy.
 
 | Milestone | Depends on | Scope | Exit evidence |
 |---|---|---|---|

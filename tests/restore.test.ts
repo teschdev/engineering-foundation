@@ -18,7 +18,6 @@ import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { afterEach, describe, expect, test } from 'vitest'
 import {
-  disposableMarker,
   inspectRestore,
   restore,
   type RestoreSubject
@@ -105,7 +104,8 @@ function sample(fill = padding): Sample {
   const config = join(root, 'tsconfig.json')
   writeFileSync(config, before.replace(padding, fill))
   chmodSync(config, 0o640)
-  writeFileSync(join(root, disposableMarker), '')
+  mkdirSync(join(root, '.git'), { recursive: true })
+  writeFileSync(join(root, '.git/HEAD'), 'ref: refs/heads/main\n')
   return {
     root,
     journal,
@@ -342,7 +342,8 @@ describe.skipIf(!supported)('restoration', { timeout: 30000 }, () => {
     renameSync(s.root, s.root + '-old')
     created.push(s.root + '-old')
     mkdirSync(s.root)
-    writeFileSync(join(s.root, disposableMarker), '')
+    mkdirSync(join(s.root, '.git'), { recursive: true })
+    writeFileSync(join(s.root, '.git/HEAD'), 'ref: refs/heads/main\n')
     await expect(inspectRestore(subject)).rejects.toThrow('journal-other-project')
   })
   test('leaves a file someone else changed exactly as it is', async () => {

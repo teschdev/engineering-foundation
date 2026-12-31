@@ -5,19 +5,16 @@ import { openJournal, type OperationState } from '@eft/infrastructure/journal'
 export { removeAttempts, surveyRecord, type Survey } from './clean.js'
 import {
   checkFilesystem,
-  hasMarker,
   openTarget,
   rootIdentity,
   type Step,
   type Target
 } from '@eft/infrastructure/writer'
-import { disposableMarker } from './marker.js'
 import { noteOf } from './note.js'
+import { requireRepository } from './repository.js'
 
-export { disposableMarker }
+export { repositoryOf, requireRepository } from './repository.js'
 export { earlierState, type Earlier } from './earlier.js'
-/** Whether a person marked this directory as one that may be lost. */
-export const isDisposable = (root: string): boolean => hasMarker(root, disposableMarker)
 export { verify, type Answer, type Verification, type Verified, type VerifyServices } from './verify.js'
 
 /**
@@ -26,7 +23,7 @@ export { verify, type Answer, type Verification, type Verified, type VerifyServi
  */
 export function preflight(root: string, record: string): void {
   checkFilesystem(root)
-  if (!hasMarker(root, disposableMarker)) throw Error('not-a-disposable-copy')
+  requireRepository(root, record)
   let unresolved: number
   try {
     unresolved = openJournal(record, root).unresolved().length
@@ -98,8 +95,8 @@ export async function applyPlan(request: ApplyRequest, services: ApplyServices):
   const { planner, desk, at } = services
   checkFilesystem(root)
   const anchor = rootIdentity(root)
-  // Before anything is created in the tree, the lock files included.
-  if (!hasMarker(root, disposableMarker)) throw Error('not-a-disposable-copy')
+  // Before anything is created, the lock files included.
+  requireRepository(root, request.journal)
   const { baseline, plan: fresh } = await rederive(planner, presented, { root, eftVersion })
   const operations = desk.redeem(consent, fresh)
   const journal = openJournal(request.journal, root)

@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: MPL-2.0
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync, mkdirSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, test } from 'vitest'
-import { applyPlan, disposableMarker, inspectRestore, restore } from '../packages/apply/src/index.js'
+import { applyPlan, inspectRestore, restore } from '../packages/apply/src/index.js'
 import { createChangePlanner } from '../packages/assessment/src/index.js'
 import { createConsentDesk, createRestoreDesk } from '../packages/core/src/index.js'
 import { checkFilesystem } from '../packages/infrastructure/src/writer.js'
@@ -43,7 +43,8 @@ describe.skipIf(!supported())('replacing a written false', () => {
       JSON.stringify({ lockfileVersion: 3, packages: { 'node_modules/typescript': { version: '6.0.3' } } })
     )
     writeFileSync(join(root, 'tsconfig.json'), off)
-    writeFileSync(join(root, disposableMarker), '')
+    mkdirSync(join(root, '.git'), { recursive: true })
+    writeFileSync(join(root, '.git/HEAD'), 'ref: refs/heads/main\n')
     const planner = createChangePlanner(schema)
     const desk = createConsentDesk()
     const { plan } = await planner.plan({ root, eftVersion: '1.0.0' })

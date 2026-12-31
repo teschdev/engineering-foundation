@@ -19,7 +19,7 @@ const rules: Record<string, string[]> = {
   'adapter-javascript': [repository], 'adapter-typescript': [repository, 'typescript'],
   'adapter-angular': [repository, 'semver'],
   // Only apply imports the writing modules, and only the separate command imports apply.
-  apply: ['@eft/core', '@eft/assessment', '@eft/infrastructure/journal', '@eft/infrastructure/writer'],
+  apply: ['node:path', '@eft/core', '@eft/assessment', '@eft/infrastructure/journal', '@eft/infrastructure/writer'],
   'apply-cli': ['@eft/apply', '@eft/assessment', '@eft/core', '@eft/sandbox', 'jsonc-parser', 'node:fs', 'node:util', 'node:path', 'node:readline/promises'],
   // The only package that starts a process: bubblewrap, around the build of a project.
   sandbox: ['node:child_process', 'node:fs', 'node:os', 'node:path'],

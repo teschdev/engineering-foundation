@@ -36,7 +36,8 @@ async function apply(
     put(`p/${name}/package.json`, `{"name":"${name}","devDependencies":{"typescript":"5.9.3"}}`)
     put(`p/${name}/tsconfig.json`, before)
   }
-  put('.eft-disposable-copy', '')
+  mkdirSync(join(root, '.git'), { recursive: true })
+  put('.git/HEAD', 'ref: refs/heads/main\n')
   const schema = JSON.parse(readFileSync('schemas/v1/domain.schema.json', 'utf8')) as object
   const planner = createChangePlanner(schema)
   const request = { root, eftVersion: '1.0.0' }
@@ -77,8 +78,8 @@ describe.skipIf(!ext4)('the executor', () => {
       return restore({ root, journal, attempt, operationId }, consent, { desk })
     }
     await expect(ask('original')).rejects.toThrow('altered-since')
-    rmSync(join(root, '.eft-disposable-copy'))
-    await expect(ask('applied')).rejects.toThrow('not-a-disposable-copy')
+    rmSync(join(root, '.git'), { recursive: true })
+    await expect(ask('applied')).rejects.toThrow('not-a-git-repository')
     expect(readFileSync(join(root, path), 'utf8')).toBe(written)
   })
 })

@@ -190,6 +190,22 @@ export function overlaps(directory: string, project: string, mountinfo: string):
 const outside = (directory: string, project: string): boolean =>
   !overlaps(directory, project, readFileSync('/proc/self/mountinfo', 'utf8'))
 
+/**
+ * The record holds original files. Anywhere inside the repository it could be committed, so it is
+ * refused there, before anything is created.
+ */
+export function checkRecordOutside(directory: string, repository: string): void {
+  if (!isAbsolute(directory)) throw Error('journal-path-not-absolute')
+  let target: string
+  try {
+    target = join(realpathSync.native(dirname(directory)), basename(directory))
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
+    throw Error('journal-parent-missing', { cause: error })
+  }
+  if (!outside(target, repository)) throw Error('journal-inside-repository')
+}
+
 /** The journal directory is created if its parent exists, and has to be this user's alone. */
 function privateDirectory(directory: string, project: string): string {
   if (!isAbsolute(directory)) throw Error('journal-path-not-absolute')

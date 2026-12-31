@@ -77,3 +77,10 @@ Use a stable Linux tree with readable procfs and a trusted Node installation. Ta
 The [tested samples](testing/COMPATIBILITY-MATRIX.md) cover selected Angular 17–21 combinations. They do not establish universal compatibility. Native Windows and macOS inspection is unsupported. Links, incomplete version information, dynamic settings and bounded static analysis can produce partial results. No hard resource isolation, snapshot guarantee or complete secret detection. A past check cannot establish current branch protection. No automated remediation or compliance gate.
 
 For help, see [troubleshooting](architecture/CLI.md#troubleshooting). Report the candidate digest, platform, Node version, command, exit status and sanitized diagnostic through the authorized project channel. Avoid sharing raw reports or target sources. Contract changes require explicit review. No support SLA is implied.
+
+## Since 0.3.0, not released
+
+- **Changed, experimental writer:** `setup apply`, `restore` and `check` now work on a project inside a Git
+  repository, with or without uncommitted changes. The `.eft-disposable-copy` file means nothing any more: an
+  unmarked project in a repository can be written to, after the typed confirmation. The record folder has to be
+  outside any Git repository. `check` leaves `.git` out of the copy it builds. The notes above describe 0.3.0.

@@ -1,19 +1,9 @@
 // SPDX-License-Identifier: MPL-2.0
-import {
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readdirSync,
-  readFileSync,
-  rmSync,
-  statSync,
-  symlinkSync,
-  writeFileSync
-} from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, test } from 'vitest'
-import { applyPlan, disposableMarker, verify, type ApplyServices } from '../packages/apply/src/index.js'
+import { applyPlan, verify, type ApplyServices } from '../packages/apply/src/index.js'
 import { createBaselines, createChangePlanner } from '../packages/assessment/src/index.js'
 import { createConsentDesk } from '../packages/core/src/index.js'
 import { openJournal } from '../packages/infrastructure/src/journal.js'
@@ -46,7 +36,8 @@ function copy(): string {
   write(root, 'tsconfig.json', config)
   mkdirSync(join(root, 'src'))
   write(root, 'src/a.ts', 'export {}\n')
-  write(root, disposableMarker, '')
+  mkdirSync(join(root, '.git'), { recursive: true })
+  write(root, '.git/HEAD', 'ref: refs/heads/main\n')
   return root
 }
 async function applied(root = copy()): Promise<{ root: string; journal: string; attempt: string }> {

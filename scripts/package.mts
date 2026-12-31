@@ -372,7 +372,13 @@ function terminal(
   const child = spawn('script', ['-qefc', command, '/dev/null'], {
     cwd,
     // As npm would leave it in a script that changed directory: it must not be followed.
-    env: { PATH: dirname(process.execPath) + ':/usr/bin:/bin', SHELL: '/bin/sh', INIT_CWD: dirname(cwd), ...extra },
+    env: {
+      PATH: dirname(process.execPath) + ':/usr/bin:/bin',
+      HOME: dirname(cwd),
+      SHELL: '/bin/sh',
+      INIT_CWD: dirname(cwd),
+      ...extra
+    },
     stdio: ['pipe', 'pipe', 'pipe']
   })
   let out = ''
@@ -418,8 +424,10 @@ await applyPlan({ ...request, journal, presented: plan, consent }, { planner, de
     const copy = join(root, 'killed-' + step)
     const record = join(root, 'record-' + step)
     mkdirSync(copy)
-    for (const name of ['package.json', 'package-lock.json', '.eft-disposable-copy'])
+    for (const name of ['package.json', 'package-lock.json'])
       copyFileSync(join(root, 'journey', name), join(copy, name))
+    mkdirSync(join(copy, '.git'))
+    writeFileSync(join(copy, '.git/HEAD'), 'ref: refs/heads/main\n')
     const config = join(copy, 'tsconfig.json')
     writeFileSync(config, original)
     const child = spawnSync(process.execPath, [script, copy, record, step])
@@ -450,10 +458,11 @@ async function journey(root: string, bin: string, dir: string): Promise<void> {
     '{"lockfileVersion":3,"packages":{"node_modules/typescript":{"version":"5.9.3"}}}'
   )
   writeFileSync(join(copy, 'tsconfig.json'), original)
-  writeFileSync(join(copy, '.eft-disposable-copy'), '')
+  mkdirSync(join(copy, '.git'))
+  writeFileSync(join(copy, '.git/HEAD'), 'ref: refs/heads/main\n')
   const piped = (...args: string[]): { status: number | null; stdout: string } =>
     spawnSync(bin, ['setup', ...args], {
-      env: { PATH: dirname(process.execPath) },
+      env: { PATH: dirname(process.execPath), HOME: root },
       input: 'apply 1\n',
       encoding: 'utf8'
     })

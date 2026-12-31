@@ -46,11 +46,15 @@ function copy(marked = true): string {
     JSON.stringify({ lockfileVersion: 3, packages: { 'node_modules/typescript': { version: '5.9.3' } } })
   )
   writeFileSync(join(root, 'tsconfig.json'), before)
-  if (marked) writeFileSync(join(root, '.eft-disposable-copy'), '')
+  if (marked) {
+    mkdirSync(join(root, '.git'), { recursive: true })
+    writeFileSync(join(root, '.git/HEAD'), 'ref: refs/heads/main\n')
+  }
   return root
 }
 const snapshot = (root: string): unknown[] =>
   readdirSync(root)
+    .filter((name) => name !== '.git')
     .sort()
     .map((name) => [name, readFileSync(join(root, name), 'utf8'), statSync(join(root, name)).mtimeMs])
 
@@ -137,7 +141,7 @@ describe.skipIf(!supported)('safe-apply apply', () => {
       expect(snapshot(root)).toEqual(state)
     }
   )
-  test('asks nothing without a terminal or without the marker', async () => {
+  test('asks nothing without a terminal or outside a Git repository', async () => {
     for (const [root, interactive] of [
       [copy(), false],
       [copy(false), true]
@@ -307,7 +311,8 @@ describe.skipIf(!supported)('safe-apply restore', () => {
     const root = join(temporary(), 'demo')
     cpSync('examples/safe-apply', root, { recursive: true })
     const original = readFileSync(join(root, 'tsconfig.json'), 'utf8')
-    writeFileSync(join(root, '.eft-disposable-copy'), '')
+    mkdirSync(join(root, '.git'), { recursive: true })
+    writeFileSync(join(root, '.git/HEAD'), 'ref: refs/heads/main\n')
     const { record } = await applied(root)
     expect(readFileSync(join(root, 'tsconfig.json'), 'utf8')).toContain('"strict": true,')
     expect(await run(back(root, record), session('restore 1').io)).toBe(0)
@@ -508,6 +513,8 @@ describe('safe-apply in CI and on hostile projects', () => {
     const s = session('')
     await run(['apply', root, '--record', join(temporary(), 'record')], s.io)
     expect(s.text()).toMatch(/Directory: .*copy\?\[2J/u)
+    expect(s.text()).toMatch(/Repository: .*copy\?\[2J/u)
+    expect(s.text()).toContain('Review with git diff')
     expect(s.text()).not.toContain(escape)
   })
   test('shows no secret a project planted, and follows no instruction in it', async () => {

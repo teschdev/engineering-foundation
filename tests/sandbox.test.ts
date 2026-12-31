@@ -1,19 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 import { spawn, spawnSync } from 'node:child_process'
-import {
-  chmodSync,
-  existsSync,
-  linkSync,
-  mkdirSync,
-  mkdtempSync,
-  readdirSync,
-  readFileSync,
-  rmSync,
-  statSync,
-  symlinkSync,
-  truncateSync,
-  writeFileSync
-} from 'node:fs'
+import { chmodSync, existsSync, linkSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, truncateSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 import { afterEach, describe, expect, test } from 'vitest'
@@ -130,6 +117,19 @@ describe('where nothing is run', () => {
 })
 
 describe('the copy', () => {
+  test('leaves out Git history and settings, at any depth', () => {
+    const project = temporary({ 'a.txt': 'a' })
+    for (const at of ['.git', 'lib/.git']) {
+      mkdirSync(join(project, at), { recursive: true })
+      writeFileSync(join(project, at, 'config'), 'url = https://token@example.invalid/r')
+    }
+    writeFileSync(join(project, 'lib/.gitignore'), 'x')
+    const copy = join(temporary(), 'copy')
+    copyProject(project, copy)
+    expect(readdirSync(copy).sort()).toEqual(['a.txt', 'lib'])
+    expect(readdirSync(join(copy, 'lib'))).toEqual(['.gitignore'])
+  })
+
   test('shares no file with the original, and keeps links that stay inside', () => {
     const project = temporary({ 'a.txt': 'a' })
     linkSync(join(project, 'a.txt'), join(project, 'b.txt'))
