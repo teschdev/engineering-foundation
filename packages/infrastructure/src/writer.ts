@@ -19,9 +19,10 @@ import { dirname, join, resolve, sep } from 'node:path'
 import { mounts } from './journal.js'
 
 /**
- * Changes one existing file by writing into it, so that it is never absent and keeps its
- * permissions and attributes. What it replaces is in the record first. An edit saved into the
- * file while it is being written is lost. No passive command imports this module.
+ * Changes one file by writing into it, so that it is never absent and keeps its permissions and
+ * attributes, creates one where there is none, or removes one that EFT created. What it replaces
+ * or removes is in the record first. An edit saved into the file at that instant is lost. No
+ * passive command imports this module.
  */
 export type Outcome = 'replaced' | 'changed' | 'occupied' | 'late-write'
 /** Before the first byte, after the first half, and once the content is durable. */
@@ -30,8 +31,13 @@ export interface Target {
   read(): Uint8Array
   /** `at` is called between steps. What it throws stands for the process stopping there. */
   replace(expected: Uint8Array, next: Uint8Array, at?: (step: Step) => void): Outcome
-  /** Puts content where there is no file, readable by its owner alone, without overwriting. */
-  create(content: Uint8Array, at?: (step: Step) => void): 'created' | 'occupied'
+  /**
+   * Puts content where there is no file, without overwriting. A new file of the project is
+   * `shared`, with the usual mode; one brought back is readable by its owner alone.
+   */
+  create(content: Uint8Array, at?: (step: Step) => void, shared?: boolean): 'created' | 'occupied'
+  /** Removes the file only while it holds `expected`. */
+  discard(expected: Uint8Array, at?: (step: Step) => void): 'removed' | 'changed'
   /** Whether a name beside the target exists, asked of the folder that was opened. */
   has(name: string): boolean
   /** Whether the path of the target still leads to the folder that was opened. */
@@ -224,16 +230,17 @@ export function openTarget(root: string, path: string, anchor: string): Target {
         closeSync(handle)
       }
     },
-    create(bytes, at = (): void => {}): 'created' | 'occupied' {
+    create(bytes, at = (): void => {}, shared = false): 'created' | 'occupied' {
       let handle: number
       try {
-        handle = openSync(within(name), 'wx', 0o600)
+        // The mask of the person applies to a shared file, as to any file they create.
+        handle = openSync(within(name), 'wx', shared ? 0o644 : 0o600)
       } catch (error) {
         if (code(error) !== 'EEXIST') throw error
         return 'occupied'
       }
       try {
-        fchmodSync(handle, 0o600)
+        if (!shared) fchmodSync(handle, 0o600)
         at('ready')
         write(handle, bytes, at)
       } finally {
@@ -241,6 +248,15 @@ export function openTarget(root: string, path: string, anchor: string): Target {
       }
       fsyncSync(parent)
       return 'created'
+    },
+    discard(expected, at = (): void => {}): 'removed' | 'changed' {
+      if (!Buffer.from(inspect()).equals(expected)) return 'changed'
+      at('ready')
+      // Asked again at the last moment. A save in between these two calls would be lost.
+      if (!Buffer.from(inspect()).equals(expected)) return 'changed'
+      unlinkSync(within(name))
+      fsyncSync(parent)
+      return 'removed'
     },
     has,
     inPlace(): boolean {

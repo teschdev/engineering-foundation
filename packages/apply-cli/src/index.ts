@@ -68,6 +68,7 @@ const reasons: Record<string, string> = {
   'journal-inside-repository': 'The record folder is inside a Git repository. Choose one outside any.',
   'unsupported-platform': 'Writing is only supported on Linux.',
   'unsupported-filesystem': 'Writing is only supported on ext4.',
+  'destination-exists': 'A file EFT would create is already there.',
   'mount-inside-project': 'A directory is mounted inside the project.',
   'unresolved-attempt': 'An earlier attempt on this project is unresolved. Run restore to settle it.',
   'restore-the-change-first':
@@ -401,6 +402,7 @@ const actions: Record<NonNullable<Restorable['found']>, string> = {
   applied: 'put the original back',
   partial: 'put the original back over a write that stopped half way',
   missing: 'create the missing file again from the original',
+  created: 'remove the file EFT created',
   original: 'mark as settled, the file already holds the original',
   altered: 'mark as settled, the file was changed since and is not written',
   untouched: 'mark as settled, the file is not written'
