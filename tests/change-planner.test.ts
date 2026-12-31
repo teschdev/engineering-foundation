@@ -194,6 +194,30 @@ describe('planning from a real project', () => {
     const lock = { lockfileVersion: 3, packages: { '': {}, 'node_modules/typescript': { version: '6.0.3' } } }
     expect(paths(await plan(project({ 'package-lock.json': lock })))).toEqual([])
   })
+  const off = '{\n  "compilerOptions": {\n    "strict": false\n  }\n}\n'
+  test('TypeScript 6 with nothing written is already strict', async () => {
+    const result = await plan(project({}, '6.0.3'))
+    expect(strict(result)).toEqual([])
+    expect(paths(result)).toEqual([])
+  })
+  test('a false written on TypeScript 6 is proposed for replacement', async () => {
+    const result = await plan(project({ 'tsconfig.json': off }, '6.0.3'))
+    expect(strict(result)).toEqual(['assisted'])
+    expect(result.content.operations[0]).toMatchObject({
+      effect: { kind: 'replace-boolean', path: 'tsconfig.json' },
+      preview: { before: false, addedLine: '"strict": true', line: 3 }
+    })
+    await expect(checkPlan(result)).resolves.toBeUndefined()
+  })
+  test('the same false on TypeScript 5 stays a decision someone made', async () => {
+    const result = await plan(project({ 'tsconfig.json': off }))
+    expect(strict(result)).toEqual(['conflicting'])
+    expect(paths(result)).toEqual([])
+  })
+  test('a base that turns it off keeps it for a person', async () => {
+    const files = { 'tsconfig.json': off, 'tsconfig.app.json': heir({ strict: false }) }
+    expect(paths(await plan(project(files, '6.0.3')))).toEqual([])
+  })
   const solution = (references: unknown, more: Files = {}): Files => ({
     'tsconfig.json': JSON.stringify({ compilerOptions: { a: 1 }, files: [], references }, null, 2),
     'tsconfig.app.json': heir({}),
@@ -258,7 +282,7 @@ describe('planning from a real project', () => {
       '5.9.3',
       'investigation-required'
     ],
-    ['uses a newer major', {}, '6.0.3', 'investigation-required'],
+    ['uses a release that is not covered', {}, '7.0.0', 'investigation-required'],
     [
       'is used by another directory',
       {

@@ -45,11 +45,14 @@ and [CLI behavior](../architecture/CLI.md). Keep historical records intact.
 | ADR-028 (J6) Publication and recovery | Require qualified per-file publication, durable journal and conditional manual recovery over direct writes or assumed transactions | Limits damage but requires private storage. Some changes may be infeasible in the current runtime | ADR-014, 017, 018, 021 |
 | ADR-029 (J7) Installation and active verification | Choose configuration guidance and manual installation (A) with automation deferred (D). Reject manifest-only editing (B) and isolated installation (C) for v0.2 | Avoids stale lockfiles, network, lifecycle scripts and transitive execution. Setup may need human work and tool results stay unknown | ADR-014, 015, 017 |
 | ADR-030 Compilation check (risk 12) | Choose running the project's Angular build inside a sandbox (bubblewrap), with consent, over running it without isolation (rejected: it reaches the person's files and the EFT record), only warning (checks nothing) or type-checking with EFT's TypeScript (misses templates) | EFT executes project code for the first time, only inside the sandbox, and gains a system dependency it installs only after a yes. See [the security model](../architecture/SECURITY-MODEL.md#compilation-check) | ADR-017, 021, 027, 029 |
+| ADR-031 Replacing a written `false` (M18) | Choose proposing to replace a written `false` of `strict` or `strictTemplates` by `true`, from TypeScript 6 and Angular 22 only, over assessing without changing anything on these releases | The closed vocabulary gains one replacement of one word. It may undo a choice made on purpose, so it is only proposed: consent, a disposable copy, restore and `setup check` apply as to an insertion | ADR-017, 021, 030 |
 
 The Product Owner approved ADR-030 on 2026-12-30. `setup check` implements it, experimentally, running the
 production build without downloading fonts: in trials on 2026-12-30 two public projects needed the network for them. The same day, with Ubuntu 24.04 found not to let bubblewrap start, the Product Owner kept bubblewrap
 and had the choice and its cost [documented](../architecture/SECURITY-MODEL.md#why-bubblewrap-and-what-was-not-chosen). For this check alone it lifts
 the deferral of active verification in ADR-029.
+
+The Product Owner approved ADR-031 on 2026-12-31.
 
 J8 confirms the existing Open Core direction in the Community safety commitments below.
 Edition-dependent safety would weaken Community guarantees. Retain all

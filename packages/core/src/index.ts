@@ -55,7 +55,8 @@ export {
   settingMembers,
   type InsertBlocker,
   type InsertPreview,
-  type InsertProposal
+  type InsertProposal,
+  type BooleanEffect
 } from './boolean-insert.js'
 export {
   documentTemplates,

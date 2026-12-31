@@ -22,7 +22,7 @@ const scope = {
 }
 const target = closed({ scope, capabilityId: text })
 const insert = closed({
-  kind: { const: 'insert-boolean' },
+  kind: { enum: ['insert-boolean', 'replace-boolean'] },
   path: text,
   key: { enum: booleanKeys },
   value: { const: true },
@@ -34,7 +34,7 @@ const insertPreview = closed({
   path: text,
   key: { enum: booleanKeys },
   line: { type: 'integer', minimum: 1 },
-  before: { const: 'absent' },
+  before: { enum: ['absent', false] },
   after: { const: true },
   addedLine: text,
   risk: text

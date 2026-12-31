@@ -3,8 +3,8 @@ import type { Verification } from '@eft/apply'
 import type { ChangePlan } from '@eft/core'
 
 /** The shape of urn:eft:setup:v1. A change here that a reader could notice is a new version. */
-const head = (command: 'plan' | 'verify', toolVersion: string): object => ({
-  schemaVersion: '1.0.0',
+const head = (command: 'plan' | 'verify', toolVersion: string, schemaVersion = '1.0.0'): object => ({
+  schemaVersion,
   toolVersion,
   command
 })
@@ -24,15 +24,22 @@ export function planDocument(plan: ChangePlan, toolVersion: string): string {
   const planned = new Set(operations.map((o) => o.id))
   const others = intents.filter((i) => i.operationId === null || !planned.has(i.operationId))
   return document({
-    ...head('plan', toolVersion),
+    // A plan that replaces a written value says so, and is the only one with the newer version.
+    ...head(
+      'plan',
+      toolVersion,
+      operations.some(({ preview }) => 'before' in preview && preview.before === false) ? '1.1.0' : '1.0.0'
+    ),
     changes: operations.flatMap(({ id, preview }) => {
       if (!('addedLine' in preview)) return []
       const target = intents.find((i) => i.operationId === id)?.target
       const { path, line, addedLine, risk } = preview
+      const replaced = preview.before === false
       return [
         {
           path,
           line,
+          ...(replaced ? { replacedLine: `"${preview.key.split('.')[1]!}": false` } : {}),
           addedLine: addedLine.trim(),
           risk,
           capabilityId: target?.capabilityId ?? null,

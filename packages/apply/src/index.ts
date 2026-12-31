@@ -110,7 +110,7 @@ export async function applyPlan(request: ApplyRequest, services: ApplyServices):
   try {
     // Everything is checked and locked before the first change.
     for (const { id, effect } of operations) {
-      if (effect.kind !== 'insert-boolean') throw Error('unsupported-operation')
+      if (effect.kind === 'create-document') throw Error('unsupported-operation')
       const { path, beforeDigest, afterDigest } = effect
       const target = openTarget(root, path, anchor)
       try {
