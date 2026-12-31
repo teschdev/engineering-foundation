@@ -27,7 +27,8 @@ or one that cannot be read, is reported as unresolved for a person to look at.
 ## Executor
 
 It inserts one boolean into an existing JSON file, or replaces a written `false` by `true`, in at most 16
-files per run; the rest waits for the next one. Sizes are in [limits and budgets](../testing/SETUP-BUDGETS.md). Creating documents is refused. It runs only on
+files per run; the rest waits for the next one. A plan that replaces one says so: `setup plan --format json`
+adds `replacedLine` to the change and reports schema version 1.1.0. Sizes are in [limits and budgets](../testing/SETUP-BUDGETS.md). Creating documents is refused. It runs only on
 Linux ext4, on a tree with no mount inside it, whose root holds `.eft-disposable-copy`.
 
 Every target is opened without following links, locked and checked before the record is written,

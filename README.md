@@ -112,7 +112,7 @@ The 16 checks span code and architecture, lint/types/tests, verification declara
 
 Inspection reads bounded data. It never installs or executes target code, runs builds or tests, writes to the target, contacts a service during inspection, or follows instructions found there. Supply a real directory without symbolic path components. Do not use a tree being modified or a hostile mount environment. There is no atomic snapshot, hard memory or CPU isolation, or guaranteed immediate cancellation of synchronous work. Relative paths, identifiers and historical metadata may be sensitive. Sanitization cannot detect every secret.
 
-Native macOS and Windows inspection is unsupported. Angular 17–21 coverage comes from selected version pairs and samples. Dynamic configs, unresolved inheritance, incomplete graphs, linked dependencies, Nx layouts and unsupported lockfiles can leave facts unknown. No universal Yarn, Bun or plugin support is implied.
+Native macOS and Windows inspection is unsupported. Angular 17–22 coverage comes from selected version pairs and samples. Dynamic configs, unresolved inheritance, incomplete graphs, linked dependencies, Nx layouts and unsupported lockfiles can leave facts unknown. No universal Yarn, Bun or plugin support is implied.
 
 ## Reference and development
 

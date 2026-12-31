@@ -6,7 +6,7 @@ browser. After EFT adds two lines, the build reports the mistake; `strictTemplat
 that catches this one. You need the checkout and Linux setup of
 the [five-minute walkthrough](SAFE-APPLY-WALKTHROUGH.md), with dependencies installed.
 
-EFT supports Angular 17 to 21. The steps use 21. Building the demo runs Angular and its
+EFT supports Angular 17 to 22. The steps use 21, where the two settings are off when not written. Building the demo runs Angular and its
 dependencies from the npm registry. Of the EFT commands, only `setup check` runs anything from the
 project, inside an isolated sandbox.
 
