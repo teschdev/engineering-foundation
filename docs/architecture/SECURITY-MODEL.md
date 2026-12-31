@@ -165,8 +165,8 @@ The product owner approved running the build isolated, and installing bubblewrap
 
 ## Writing in the repository
 
-Designed in M19 and not implemented: [the threats and controls](WRITING.md#threats) of writing and installing
-in a real repository. What runs today is [safe apply](SAFE-APPLY.md).
+[The threats and controls](WRITING.md#threats) of writing and installing in a real repository were designed in
+M19 and built in M20. [Safe apply](SAFE-APPLY.md) describes what runs, installing a package included.
 
 ## Physical read protocol
 
