@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-import { local, relative, record, type Observer, type View } from '@eft/adapter-repository'
+import { local, onRelease, relative, record, type Observer, type View } from '@eft/adapter-repository'
 import { resolveConfig, type Config } from './config.js'
 
 export function configurations(
@@ -58,10 +58,10 @@ export function strictness(view: View, out: Observer, targets: readonly string[]
     'useUnknownInCatchVariables'
   ]
   if (ts?.state === 'known' && /^(?:5\.[6-9]|6)\./.test(ts.value)) keys.push('strictBuiltinIteratorReturn')
-  // From TypeScript 6, `strict` is on when nothing says otherwise.
-  const onByDefault = ts?.state === 'known' && ts.value.startsWith('6.')
   const checked = [...keys, 'exactOptionalPropertyTypes']
   for (const cfg of configurations(view, out, false, targets)) {
+    // From TypeScript 6, `strict` is on when nothing says otherwise.
+    const onByDefault = onRelease(view, cfg.path, 'typescript', /^6\.0\.\d+$/)
     const written = cfg.options.get('strict')
     const group = written ?? (onByDefault ? { value: true, source: cfg.path } : undefined)
     if (

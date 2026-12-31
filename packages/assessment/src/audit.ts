@@ -41,7 +41,11 @@ function projectView(data: Snapshot, { workspace, scope }: AssessmentContext): V
     owns: (path) =>
       !project ||
       ((root === '.' || path.startsWith(root + '/')) &&
-        !nested.some((p) => path.startsWith(p.relativePath + '/')))
+        !nested.some((p) => path.startsWith(p.relativePath + '/'))),
+    technologiesAt: (path) =>
+      workspace.projects
+        .filter((p) => p.relativePath === '.' || path.startsWith(p.relativePath + '/'))
+        .sort((a, b) => b.relativePath.length - a.relativePath.length)[0]?.technologies ?? []
   }
 }
 

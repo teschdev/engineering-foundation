@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-import { local, relative, record, type Observer, type View } from '@eft/adapter-repository'
+import { local, relative, record, type Observer, type View, onRelease } from '@eft/adapter-repository'
 
 function ordered(value: unknown): unknown[] {
   const data = record(value)
@@ -54,14 +54,17 @@ interface TemplateConfig {
   issues: readonly string[]
 }
 /** From Angular 22, templates are checked strictly when nothing says otherwise. */
-export function strictByDefault(view: View): boolean {
-  const core = view.technologies.find((t) => t.id === 'angular')
-  const found = core?.installedVersion.state === 'known' ? core.installedVersion : core?.resolvedVersion
-  return found?.state === 'known' && /^22\.\d+\.\d+$/.test(found.value)
+export function strictByDefault(view: View): (path: string) => boolean {
+  return (path) => onRelease(view, path, 'angular', /^22\.\d+\.\d+$/)
 }
-export function templates(configs: readonly TemplateConfig[], out: Observer, onByDefault = false): void {
+export function templates(
+  configs: readonly TemplateConfig[],
+  out: Observer,
+  onByDefault: (path: string) => boolean = () => false
+): void {
   for (const cfg of configs) {
-    if (!onByDefault && !cfg.options.has('strictTemplates')) out.limit('template-strictness-unspecified')
+    const stated = cfg.options.has('strictTemplates') || onByDefault(cfg.path)
+    if (!stated) out.limit('template-strictness-unspecified')
     if (cfg.issues.length) {
       out.limit('template-inheritance-incomplete')
       continue
@@ -88,7 +91,7 @@ export function templates(configs: readonly TemplateConfig[], out: Observer, onB
       )
       if (key === 'strictTemplates') out.control('present', 'verified')
     }
-    if (onByDefault && !cfg.options.has('strictTemplates')) {
+    if (stated && !cfg.options.has('strictTemplates')) {
       out.fact(
         cfg.path,
         'effective-template-option',
@@ -99,7 +102,7 @@ export function templates(configs: readonly TemplateConfig[], out: Observer, onB
       out.control('present', 'verified')
     }
   }
-  if (!onByDefault && !configs.some((c) => c.options.has('strictTemplates')))
+  if (!configs.some((c) => c.options.has('strictTemplates') || onByDefault(c.path)))
     out.limit('template-strictness-unspecified')
 }
 

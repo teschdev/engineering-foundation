@@ -17,6 +17,17 @@ export interface View {
   readonly blocked: ReadonlySet<string>
   readonly technologies: readonly Technology[]
   readonly owns: (path: string) => boolean
+  /** The technologies of the deepest project that holds a path, whatever the scope. */
+  readonly technologiesAt?: (path: string) => readonly Technology[]
+}
+
+/** Whether every version known for the project that holds a path is of this release. */
+export function onRelease(view: View, path: string, id: string, release: RegExp): boolean {
+  const found = view.technologiesAt?.(path).find((t) => t.id === id)
+  const known = [found?.installedVersion, found?.resolvedVersion].flatMap((v) =>
+    v?.state === 'known' ? [v.value] : []
+  )
+  return known.length > 0 && known.every((value) => release.test(value))
 }
 
 export interface Observer {

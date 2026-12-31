@@ -66,3 +66,55 @@ test.each([
   expect(pairs.length).toBeGreaterThan(0)
   expect(pairs.every((e) => e.payload?.compatible === compatible)).toBe(true)
 })
+
+test('a default is not borrowed from the root by a project on an older release', async () => {
+  const lock = (ts: string, core: string): Record<string, unknown> => ({
+    'node_modules/typescript': { version: ts },
+    'node_modules/@angular/core': { version: core }
+  })
+  const files = {
+    ...project('6.0.3', '22.0.0'),
+    'package.json': { workspaces: ['packages/*'], dependencies: { '@angular/core': '22.0.0' } },
+    'package-lock.json': {
+      lockfileVersion: 3,
+      packages: {
+        '': {},
+        ...lock('6.0.3', '22.0.0'),
+        'packages/old': {},
+        'packages/old/node_modules/typescript': { version: '5.9.3' },
+        'packages/old/node_modules/@angular/core': { version: '21.0.0' }
+      }
+    },
+    'packages/old/package.json': { dependencies: { '@angular/core': '21.0.0', typescript: '5.9.3' } },
+    'packages/old/tsconfig.json': {}
+  }
+  for (const [id, key] of [
+    [types, 'strict'],
+    [templates, 'strictTemplates']
+  ] as const) {
+    const entry = await evaluate(id, files)
+    const old = entry.result.evidence.filter(
+      (e) => e.payload?.key === key && e.source === 'packages/old/tsconfig.json'
+    )
+    expect(old).toEqual([])
+  }
+})
+
+test('an installed release that disagrees with the lockfile gives no default', async () => {
+  const files = {
+    ...project('5.9.3', '21.0.0'),
+    'node_modules/typescript/package.json': { name: 'typescript', version: '6.0.3' },
+    'node_modules/@angular/core/package.json': { name: '@angular/core', version: '22.0.0' }
+  }
+  expect((await read(types, files, 'strict')).flag).toBeUndefined()
+  expect((await read(templates, files, 'strictTemplates')).flag).toBeUndefined()
+})
+
+test('TypeScript 6 reads several bases', async () => {
+  const files = {
+    ...project('6.0.3', '22.0.0'),
+    'tsconfig.json': { extends: ['./tsconfig.a.json'] },
+    'tsconfig.a.json': {}
+  }
+  expect((await read(types, files, 'strict')).flag).toMatchObject({ value: true })
+})
