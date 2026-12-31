@@ -45,14 +45,16 @@ The Product Owner asked for rules that fail instead of advice alone. These rows 
 authorized, and each needs its own decision. EFT requires the tools to be installed and recommends rules,
 and whoever answers for the application accepts each one or not. An `eslint-disable` needs a written reason,
 for a reviewer to accept. EFT writes in a repository with uncommitted changes too, and shows its own
-differences.
+differences. Today it writes only in a directory marked as a disposable copy, and installs no package
+(ADR-029): M19 has to record the decisions that change either.
 
 | Milestone | Depends on | Scope | Exit evidence |
 |---|---|---|---|
-| M19 Writing foundation | M18 | Design of creating and changing files in the project, with review and undo | Design review and decisions recorded |
-| M20 Lint ratchet | M19 | Lint rules set up, existing violations recorded, their number only falls | Raising it, weakening the rule or disabling it without a reason fails |
-| M21 Module boundaries | M19 | First limits taken from the present imports, with the same ratchet | A new import across a limit fails |
-| M22 Verification | M19 | Types, tests and a coverage floor required in CI | Lowering any of them fails |
+| M19 Writing foundation | M18 | Design of creating and changing files in the project, with review and undo, of whether the disposable-copy rule is lifted and of how packages are installed | Design review and decisions recorded |
+| M19A Writer | M19 | The design built: files created and changed, shown before and undone after | Tried on copies, with interruption and recovery proofs, as M12 was |
+| M20 Lint ratchet | M19A | Lint rules set up with first limits, such as complexity and file size, and existing violations recorded. Limits only tighten and the number only falls | Loosening a limit, raising the number, weakening a rule or disabling it without a reason fails |
+| M21 Module boundaries | M20 | First limits taken from the present imports, with the same ratchet | A new import across a limit fails |
+| M22 Verification | M19A | Types, tests and a coverage floor required in CI | Lowering any of them fails |
 | M23 Text and rules | M20 | Find guidance for agents that nothing checks, and offer the check | A fixed catalogue with the same answer every time. Unrecognized guidance is listed as not checkable |
 
 Use representative Angular examples during design and synthetic inputs in M11–12
